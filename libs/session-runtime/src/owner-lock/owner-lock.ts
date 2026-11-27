@@ -85,7 +85,7 @@ const linuxBoot = (start: string | null | undefined) =>
  * every other case the rule is unchanged.
  */
 export async function isOwnerLockHolderLive(
-  holder: OwnerLockRecord,
+  holder: Pick<OwnerLockRecord, 'pid' | 'processStart' | 'processStartTimeNs'>,
   ports: OwnerLockPorts = ownerLockPorts,
 ): Promise<boolean> {
   if (holder.processStartTimeNs !== undefined && ports.timeNamespace) {
@@ -140,7 +140,7 @@ export function parseOwnerLockRecord(text: string): OwnerLockRecord | null {
 }
 
 /** Read through a descriptor that refuses symlinks; only a private file of `uid` counts. */
-async function readLockFile(
+export async function readPrivateLockFile(
   path: string,
   uid: number | undefined,
 ): Promise<{ text: string; info: Stats }> {
@@ -207,7 +207,9 @@ export async function readOwnerLock(
   uid: number | undefined = process.getuid?.(),
 ): Promise<OwnerLockRecord | null> {
   try {
-    return parseOwnerLockRecord((await readLockFile(join(agentDir, OWNER_LOCK_FILE), uid)).text)
+    return parseOwnerLockRecord(
+      (await readPrivateLockFile(join(agentDir, OWNER_LOCK_FILE), uid)).text,
+    )
   } catch {
     return null
   }
@@ -234,7 +236,7 @@ export async function acquireOwnerLock(
     gatePath,
     token,
     ports: linkPorts,
-    read: () => readLockFile(path, uid),
+    read: () => readPrivateLockFile(path, uid),
     parse: parseOwnerLockRecord,
     isLive: (holder) => isOwnerLockHolderLive(holder, ports),
     refuse: (refusal) => refuseOwnerLock(path, gatePath, refusal),
