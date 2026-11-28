@@ -38,6 +38,7 @@ import {
 import {
   createLocalDaemon,
   runLocalMode,
+  runtimeReleasePorts,
   type LocalSocket,
   type StartLocalSocket,
 } from './run-local'
@@ -150,7 +151,7 @@ async function startRun(
     ? createLocalDaemon(context, start.mode, {
         leases: () =>
           parts.socketLanes && !parts.runtimeDrain ? parts.runtime?.leases : undefined,
-        liveLanes: () => parts.runtime?.liveLanes() ?? 0,
+        ...runtimeReleasePorts(parts),
       })
     : undefined
   parts.restartInStandby = local?.restartRequested

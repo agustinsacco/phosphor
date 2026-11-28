@@ -104,8 +104,20 @@ export type StartLocalSocket = (
 export interface LocalDaemonPorts {
   leases?: LocalDaemon['leases']
   ownerLock?: OwnerLockPorts
-  /** Lanes with a live pi process; a release waits for none. */
+  /** Ordinary lanes with a live pi process; a release waits for none. */
   liveLanes?(): number
+  /** Brain Agent's reserved lanes mid-turn; a release waits for none. An idle one stops in the restart. */
+  busyReservedLanes?(): number
+}
+
+/** A release's view of run's runtime, as `run` wires it. */
+export function runtimeReleasePorts(
+  parts: Pick<RunParts, 'runtime'>,
+): Pick<LocalDaemonPorts, 'liveLanes' | 'busyReservedLanes'> {
+  return {
+    liveLanes: () => parts.runtime?.liveLanes() ?? 0,
+    busyReservedLanes: () => parts.runtime?.busyReservedLanes() ?? 0,
+  }
 }
 
 /** `machine.owner release` while lanes run. */
@@ -253,6 +265,8 @@ export function createLocalDaemon(
         throw new ReleaseRefused(
           `Stop this machine's ${live} running ${live === 1 ? 'lane' : 'lanes'} first.`,
         )
+      if ((ports.busyReservedLanes?.() ?? 0) > 0)
+        throw new ReleaseRefused('Brain Agent is working. Try again when its turn ends.')
       await writeStandby(state, context.uid)
       owning.log('owner.standby_entered')
       return true

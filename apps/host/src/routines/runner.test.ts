@@ -137,6 +137,7 @@ async function start() {
       expect(isRoutineSession(sessionId)).toBe(true)
     }),
     liveLanes: () => 0,
+    busyReservedLanes: () => 0,
     sessionFileBusy: () => false,
     refreshDirectives: vi.fn(async () => 0),
     abortTurns: vi.fn<HostRuntime['abortTurns']>(async () => []),

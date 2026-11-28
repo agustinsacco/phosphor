@@ -46,8 +46,8 @@ export function createHostRuntime(machine: HostMachine, options: RuntimeOptions 
     ...createRuntimeOperations(state, service, deleteLane, ownerDeleteLane),
     ...(options.leases ? { leases: options.leases } : {}),
     life: state.life,
-    /** Lanes with a live pi process, reserved lanes included. */
-    liveLanes: () => state.registry.list().length,
+    liveLanes: () => ordinaryLiveLanes(state),
+    busyReservedLanes: () => busyReservedLanes(state),
     /** Whether a live lane on this transcript is working: Brain waits before reading it. */
     sessionFileBusy: (path: string) => sessionFileBusy(state, path),
     async refreshDirectives(project?: string) {
@@ -93,6 +93,27 @@ export function createHostRuntime(machine: HostMachine, options: RuntimeOptions 
       return state.paths.withSessionPath(path, () => use(() => sessionOwner(path)))
     },
   }
+}
+
+function liveSessions(state: ReturnType<typeof createRuntimeState>) {
+  return state.registry.list().flatMap(({ sessionId }) => state.registry.get(sessionId) ?? [])
+}
+
+/** Ordinary lanes with a live pi process: what an owner release waits for the owner to stop. */
+function ordinaryLiveLanes(state: ReturnType<typeof createRuntimeState>): number {
+  return liveSessions(state).filter((session) => !session.reserved).length
+}
+
+/**
+ * Reserved lanes whose pi is working, asking or not yet known idle: a release waits for them. An
+ * idle one does not hold a release; the restart's drain saves and stops it before the owner lock
+ * frees.
+ */
+function busyReservedLanes(state: ReturnType<typeof createRuntimeState>): number {
+  return liveSessions(state).filter(
+    ({ reserved, client, sessionId }) =>
+      reserved && client.alive && !state.registry.isStopping(sessionId) && client.activity.busy,
+  ).length
 }
 
 function sessionFileBusy(state: ReturnType<typeof createRuntimeState>, path: string) {
