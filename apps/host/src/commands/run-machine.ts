@@ -300,7 +300,10 @@ function startServices(
     now: context.now ?? Date.now,
     log: log.write,
   })
-  return createRunServices(machine.shellEnvironment, ports.appServices, ports.headroom, pausePorts)
+  return createRunServices(machine.shellEnvironment, ports.appServices, ports.headroom, {
+    ...pausePorts,
+    warmOnOpen: ports.local === true,
+  })
 }
 
 /**

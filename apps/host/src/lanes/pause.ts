@@ -33,6 +33,8 @@ export interface PausableLane {
 }
 
 export interface LanePausePorts {
+  /** This service starts an idle lane when a client opens it. */
+  warmOnOpen?: boolean
   rows: Pick<LanePauseRows, 'list' | 'record' | 'remove'>
   liveLanes(): readonly PausableLane[]
   /** Routine runs in flight. */
@@ -162,6 +164,10 @@ class HostLanePauses implements LanePauses {
 
   pauseFor(laneId: string): LanePause | undefined {
     const row = this.stored.get(laneId)
+    // After a local service restart, a drained lane has no interrupted turn to
+    // protect. Opening it can start pi without sending a prompt. Keep its row
+    // until an admitted resume, just as for a lane that needs explicit Continue.
+    if (row && !this.active && this.ports.warmOnOpen && row.was === 'idle') return undefined
     if (row) return { reason: 'service-update', at: iso(row.pausedAt) }
     if (this.active && this.shown.has(laneId))
       return { reason: 'service-update', at: iso(this.active.since) }
