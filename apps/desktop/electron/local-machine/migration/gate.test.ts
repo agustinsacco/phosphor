@@ -155,6 +155,45 @@ describe('launch gate', () => {
     expect(v.journal()!.state).toBe('committed')
   })
 
+  it.each(['before', 'after'] as const)(
+    'a kill %s commit-request: the relaunch never starts in-app, leaves nothing staged and finishes',
+    async (side) => {
+      const w = gateWorld()
+      const crashing = {
+        ...w.ports,
+        runner: {
+          ...w.runner.ports,
+          crash: (step: string, at: string) => {
+            if (step !== 'commit-request' || at !== side) return
+            w.service.kill()
+            throw new Error('SIGKILL')
+          },
+        },
+      }
+      await createLaunchGate(crashing).run()
+      const killed = w.journal()!
+      expect(killed.state).toBe(side === 'before' ? 'running' : 'commit-requested')
+      w.service.revive()
+      const decide = vi.fn()
+      const gate = createLaunchGate({
+        ...w.ports,
+        openChannel: async () => w.service.channel,
+        decide,
+      })
+      expect(await gate.run()).toBe('daemon')
+      expect(decide).toHaveBeenCalledTimes(1)
+      expect(decide).not.toHaveBeenCalledWith('in-app', expect.anything())
+      const final = w.journal()!
+      expect(final).toMatchObject({ state: 'committed' })
+      expect(w.service.committed()).toBe(1)
+      expect(w.service.staged()).toBe(0)
+      if (side === 'before') {
+        expect(final.migrationId).not.toBe(killed.migrationId)
+        expect(w.service.states.get(killed.migrationId)).toBe('aborted')
+      } else expect(final.migrationId).toBe(killed.migrationId)
+    },
+  )
+
   it('an unforeseen failure while deciding never starts in-app once a commit was asked for', async () => {
     const failing = { readLock: () => Promise.reject(new Error('EIO')) }
     const w = gateWorld(failing)
