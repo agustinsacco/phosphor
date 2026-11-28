@@ -40,6 +40,10 @@ export interface VerifyPorts {
   readonly liveRoutines: () => number
   /** Routine rows in the backup's consistent copy (0 when there is none). */
   readonly copiedRoutines: () => number
+  /** Run-history rows in Desktop's live routines database (0 when there is none). */
+  readonly liveRuns: () => number
+  /** Run-history rows in the backup's consistent copy (0 when there is none). */
+  readonly copiedRuns: () => number
   /** Claude accounts in Desktop's prefs now. */
   readonly accounts: () => number
   /** The session witness as taken now, over the plan's files. */
@@ -159,7 +163,13 @@ export async function verifyMigration(input: VerifyInput, ports: VerifyPorts): P
     ['G2', () => g2(input)],
     ['G3', () => g3(input, ports)],
     ['G4', () => staged(input, 'marks') && staged(input, 'folders')],
-    ['G5', () => staged(input, 'routines') && ports.copiedRoutines() === ports.liveRoutines()],
+    [
+      'G5',
+      () =>
+        staged(input, 'routines') &&
+        ports.copiedRoutines() === ports.liveRoutines() &&
+        ports.copiedRuns() === ports.liveRuns(),
+    ],
     [
       'G6',
       () =>

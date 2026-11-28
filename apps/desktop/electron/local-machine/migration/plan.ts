@@ -16,6 +16,7 @@ import {
   policySection,
   routinesSection,
 } from './plan-sections'
+import { reconcilePlan, type ReconcileSection } from './reconcile'
 
 /**
  * Step 3: the migration plan, `plan.json` in the backup folder. A pure
@@ -45,10 +46,12 @@ export interface PlanCounts {
 /**
  * Why the plan refuses to migrate. `limits` keeps This Mac in-app with a
  * notice (N6); every other refusal is a gate failure with that code.
- * `incomplete-*` comes first: a source that could not be read in full.
+ * `incomplete-*` comes first: a source that could not be read in full;
+ * `reconcile-*` last: a section that does not account for the scan.
  */
 export type PlanRefusal =
   | `incomplete-${IncompleteSource}`
+  | `reconcile-${ReconcileSection}`
   | 'limits'
   | 'folder-spellings'
   | 'routine-folder'
@@ -189,7 +192,7 @@ export function buildPlan(
   const archived = facts.archives.flatMap(({ record }) =>
     record.transcript ? [record.transcript, `${record.transcript}.archived`] : [],
   )
-  return {
+  const plan: MigrationPlan = {
     version: 1,
     migrationId: facts.migrationId,
     machineId: facts.machineId,
@@ -214,6 +217,8 @@ export function buildPlan(
     },
     refusals: refusalsOf(facts, lanes.length, sections),
   }
+  const unaccounted = reconcilePlan(facts, plan).map((s) => `reconcile-${s}` as const)
+  return { ...plan, refusals: [...plan.refusals, ...unaccounted] }
 }
 
 export function writePlan(backupDir: string, plan: MigrationPlan): string {

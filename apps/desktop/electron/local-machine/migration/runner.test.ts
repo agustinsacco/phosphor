@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MACHINE_ID, planFacts } from './__fixtures__/plan-facts'
 import { fakeService } from './__fixtures__/fake-service'
@@ -17,6 +17,7 @@ import {
   type MigrationStep,
 } from './journal'
 import type { PostCommitSteps } from './post-commit'
+import { createPostCommitSteps } from './post-commit-steps'
 import { buildPlan } from './plan'
 import { runMigration, type RunnerPorts } from './runner'
 
@@ -263,6 +264,69 @@ describe('crash convergence', () => {
     expect(w.service.committed()).toBe(1)
     expect(w.service.staged()).toBe(0)
   })
+
+  /** Real transcripts for the fixture Mac's lanes and archive, plus one no folder moves. */
+  function transcripts() {
+    const dir = join(root, 'sessions')
+    mkdirSync(dir)
+    const at = (path: string) => join(dir, basename(path))
+    const base = planFacts()
+    const sessions = base.sessions.map((s) => ({ ...s, path: at(s.path) }))
+    const archives = base.archives.map((a) => ({
+      ...a,
+      record: { ...a.record, transcript: at(a.record.transcript!) },
+    }))
+    for (const path of [
+      ...sessions.map((s) => s.path),
+      `${archives[0]!.record.transcript}.archived`,
+      join(dir, 'not-moved.jsonl'),
+    ])
+      writeFileSync(path, `{"type":"session","path":${JSON.stringify(path)}}\n`)
+    const snapshot = () =>
+      Object.fromEntries(
+        readdirSync(dir).map((name) => [name, readFileSync(join(dir, name), 'utf8')]),
+      )
+    return { sessions, archives, snapshot }
+  }
+
+  it.each(['plan', 'verify', 'commit-request', 'commit', 'device', 'quarantine'] as const)(
+    'never deletes, truncates or rewrites a transcript, with a crash at %s and its replay',
+    async (at) => {
+      writeFileSync(join(root, 'config.json'), '{}')
+      const files = transcripts()
+      const before = files.snapshot()
+      const w = world({
+        scan: async ({ migrationId, machineId }) => ({
+          ...planFacts({ migrationId, machineId }),
+          sessions: files.sessions,
+          archives: files.archives,
+          routines: null,
+        }),
+        archives: async () => ({ entries: files.archives.map((a) => a.record), truncated: false }),
+        postCommit: createPostCommitSteps({ routinesFile: 'routines.sqlite' }),
+      })
+      let fired = false
+      const crashing: RunnerPorts = {
+        ...w.ports,
+        crash: (step) => {
+          if (fired || step !== at) return
+          fired = true
+          w.alive.value = false
+          w.service.kill()
+          throw new Crash(step)
+        },
+      }
+      await runMigration(crashing, { previous: null, machineId: MACHINE_ID }).catch((error) => {
+        if (!(error instanceof Crash)) throw error
+      })
+      expect(files.snapshot()).toEqual(before)
+      let outcome = await relaunch(w, w.ports)
+      if (outcome.kind === 'aborted') outcome = await relaunch(w, w.ports)
+      expect(outcome.kind).toBe('committed')
+      expect(stepDone(w.journal()!, 'quarantine')).toBe(true)
+      expect(files.snapshot()).toEqual(before)
+    },
+  )
 
   it('commit-requested with a service that lost the attempt is stuck, never in-app', async () => {
     const w = world()

@@ -17,6 +17,7 @@ import type { OwnerChannel } from './owner-channel'
 import { buildPlan, sectionHash, writePlan, type MigrationPlan } from './plan'
 import type { PlanFacts } from './plan-facts'
 import type { ArchiveListing } from './scan'
+import { unplannedMarks } from './reconcile'
 import { countRoutines } from './scan-routines'
 import { gateCode, verifyMigration, type VerifyPorts } from './verify'
 import { takeWitness, writeWitness, readWitness } from './witness'
@@ -45,7 +46,10 @@ export interface RunnerPorts extends CommitPorts {
     routinesCopy: string | null
   }) => Promise<PlanFacts>
   readonly archives: () => Promise<ArchiveListing>
-  readonly verify: Omit<VerifyPorts, 'witnessNow' | 'copiedRoutines' | 'liveRoutines'>
+  readonly verify: Omit<
+    VerifyPorts,
+    'witnessNow' | 'copiedRoutines' | 'liveRoutines' | 'copiedRuns' | 'liveRuns'
+  >
   readonly desktop: { readonly agentDir: string; readonly sessionsRoot: string }
   readonly budgetMs?: number
   /** Aborts when the user quits during the gate. */
@@ -139,6 +143,9 @@ async function stage(run: Run, plan: MigrationPlan): Promise<void> {
 async function verify(run: Run, plan: MigrationPlan, archives: ArchiveListing) {
   const { ports, backupDir } = run
   const live = join(ports.userData, ports.routinesFile)
+  const copy = plan.sections.routines?.database
+  const count = (path: string | undefined, table: 'routines' | 'runs') =>
+    path && ports.verify.exists(path) ? countRoutines(path, table) : 0
   const index = await indexPages(ports.owner)
   const result = await verifyMigration(
     {
@@ -153,9 +160,10 @@ async function verify(run: Run, plan: MigrationPlan, archives: ArchiveListing) {
     {
       ...ports.verify,
       witnessNow: () => takeWitness(plan.witness),
-      copiedRoutines: () =>
-        plan.sections.routines ? countRoutines(plan.sections.routines.database) : 0,
-      liveRoutines: () => (ports.verify.exists(live) ? countRoutines(live) : 0),
+      copiedRoutines: () => (copy ? countRoutines(copy) : 0),
+      liveRoutines: () => count(live, 'routines'),
+      copiedRuns: () => (copy ? countRoutines(copy, 'runs') : 0),
+      liveRuns: () => count(live, 'runs'),
     },
   )
   if (!result.ok) throw new StepFailed(gateCode(result.gate))
@@ -183,6 +191,8 @@ async function prepare(run: Run): Promise<void> {
     for (const [source, count] of Object.entries(facts.incomplete))
       ports.log('migration.incomplete', { source, count })
     const built = buildPlan(facts, await serviceLaneIds(ports.owner))
+    const outside = unplannedMarks(facts, built)
+    if (outside.pins + outside.markers > 0) ports.log('migration.unplanned', outside)
     if (built.refusals.length > 0) throw new StepFailed(built.refusals[0]!)
     const digest = writePlan(backupDir, built)
     writeWitness(backupDir, takeWitness(built.witness))
