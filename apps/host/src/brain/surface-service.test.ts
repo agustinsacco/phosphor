@@ -5,6 +5,7 @@ import type {
   BrainSurfaceRuntime,
 } from '@phosphor/brain-runtime/types'
 import { DEFAULT_BRAIN_PREFS, type BrainStatus } from '@phosphor/shared/brain'
+import type { HostBrainRequest } from '@phosphor/shared/host-brain-request'
 import { projectHostBrainResult } from '@phosphor/shared/host-brain-result'
 import type { BrainSurfaceAuthority } from '../api/brain-adapter'
 import { createBrainSurfaceHandlers, type BrainSurfaceAgent } from './surface-service'
@@ -75,6 +76,14 @@ function setup() {
             resume = resolve
           })
           checkAtCommit?.(status, substituted ? { ...lane, sessionId: 'kestrel-pi' } : lane)
+          committed()
+          return status
+        },
+        setPrefs: async () => {
+          await new Promise<void>((resolve) => {
+            resume = resolve
+          })
+          check(status)
           committed()
           return status
         },
@@ -199,6 +208,21 @@ it.each(['withdrawal', 'generation', 'substitute'] as const)(
     expect(s.committed).not.toHaveBeenCalled()
   },
 )
+
+it('checks editable preferences at the writer boundary even if the knowledge revision still matches', async () => {
+  const s = setup()
+  const baseline = s.status.prefs
+  const request = {
+    method: 'brain:setPrefs',
+    args: [{ ...baseline, recall: !baseline.recall }, baseline],
+    expected,
+  } as unknown as HostBrainRequest<'brain:setPrefs'>
+  const saving = s.handlers['brain:setPrefs'](request, s.caller)
+  s.status.prefs = { ...baseline, model: 'ledger/reader' }
+  s.resume()
+  expect(await saving).toEqual({ status: 'stale' })
+  expect(s.committed).not.toHaveBeenCalled()
+})
 
 it('revision-conflicts before a destructive change and only projects authorized source bookmarks', async () => {
   const s = setup()

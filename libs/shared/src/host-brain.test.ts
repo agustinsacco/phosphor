@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_BRAIN_PREFS } from './brain'
 import { parseGrantIssueRequest } from './control-api'
 import { parseHostBrainArgs } from './host-brain'
 import { parseHostBrainRequest } from './host-brain-request'
@@ -22,6 +23,27 @@ describe('Host Brain wire boundary', () => {
     ).toBeNull()
     expect(parseHostBrainRequest({ method: 'brain:reset', args: [] })).toBeNull()
     expect(parseHostBrainRequest({ method: 'brain:reset', args: [], expected })).not.toBeNull()
+  })
+
+  it('validates the optional Host prefs baseline without allowing stored exclusions on the wire', () => {
+    const next = { ...DEFAULT_BRAIN_PREFS, recall: false }
+    const baseline = { ...DEFAULT_BRAIN_PREFS, model: 'harbor/reader' }
+    const parse = (args: unknown[]) =>
+      parseHostBrainRequest({ method: 'brain:setPrefs', args, expected })
+    expect(parse([next])).toEqual({ method: 'brain:setPrefs', args: [next], expected })
+    expect(parse([next, baseline])).toEqual({
+      method: 'brain:setPrefs',
+      args: [next, baseline],
+      expected,
+    })
+    for (const invalid of [
+      null,
+      { recall: true },
+      { ...baseline, neverRead: { titles: [], sessionIds: ['harbor-pi'] } },
+    ])
+      expect(parse([next, invalid])).toBeNull()
+    expect(parse([next, baseline, baseline])).toBeNull()
+    expect(parseHostBrainRequest({ method: 'brain:setPrefs', args: [next, baseline] })).toBeNull()
   })
 
   it('stops only with the observed turn reference beside the fence', () => {

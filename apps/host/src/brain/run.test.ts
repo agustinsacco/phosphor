@@ -173,6 +173,65 @@ it('shows a fresh Host off to its signed owner, creates nothing, and enables onc
   expect(await once.again()).toMatchObject({ status: 'denied' })
 })
 
+it('guards Host settings against same-revision conflicts while accepting legacy full saves', async () => {
+  const h = await host()
+  const owner = bindBrainLink('owner', h.link, ['read', 'configure'])
+  const offPrefs = { ...DEFAULT_BRAIN_PREFS, enabled: false }
+  expect(
+    refusal(
+      await owner.run(
+        BRAIN_SURFACE,
+        { ...enable, args: [enable.args[0], { ...offPrefs, recall: !offPrefs.recall }] },
+        true,
+      ),
+    ),
+  ).toBe('stale')
+  expect(existsSync(h.run.brain.directory)).toBe(false)
+  expect(
+    await owner.run(BRAIN_SURFACE, { ...enable, args: [enable.args[0], offPrefs] }, true),
+  ).toMatchObject({ status: 'ok' })
+
+  const { data } = (await owner.run(BRAIN_SURFACE, { method: 'brain:status', args: [] })) as {
+    data: { generation: string; revision: number }
+  }
+  const expected = { generation: data.generation, revision: data.revision }
+  const save = (args: unknown[]) =>
+    owner.run(BRAIN_SURFACE, { method: 'brain:setPrefs', args, expected }, true)
+  const baseline = enable.args[0]!
+  const next = {
+    ...baseline,
+    model: 'harbor/reader',
+    neverRead: { titles: ['Harbor'], sessionIds: [] },
+  }
+  expect(
+    await owner.run(
+      BRAIN_SURFACE,
+      { method: 'brain:neverRead', args: [h.lane.laneId, true], expected },
+      true,
+    ),
+  ).toMatchObject({ status: 'ok' })
+  expect(await save([next, baseline])).toMatchObject({
+    status: 'ok',
+    data: { ...expected, prefs: { model: null } },
+  })
+  const stale = await save([{ ...baseline, enabled: false }, baseline])
+  expect(stale).toMatchObject({ status: 'ok', data: { brainRefusal: 'stale' } })
+  expect(JSON.stringify(stale)).not.toContain('Harbor')
+  expect(JSON.stringify(stale)).not.toContain('harbor/reader')
+  expect(await owner.run(BRAIN_SURFACE, { method: 'brain:prefs', args: [] })).toMatchObject({
+    status: 'ok',
+    data: next,
+  })
+  // A one-operand client still performs an explicit full replacement.
+  expect(await save([{ ...baseline, agentAuto: !baseline.agentAuto }])).toMatchObject({
+    status: 'ok',
+    data: { ...expected, prefs: { ...baseline, agentAuto: !baseline.agentAuto } },
+  })
+  expect(
+    await owner.run(BRAIN_SURFACE, { method: 'brain:laneState', args: [h.lane.laneId] }),
+  ).toMatchObject({ status: 'ok', data: { excluded: true } })
+})
+
 it('refuses to create a Brain while ownership is ambiguous, and serves nothing during a move', async () => {
   let moving = false
   const move = await host({
