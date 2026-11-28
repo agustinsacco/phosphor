@@ -7,10 +7,25 @@ import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { piSessionsRoot, sessionDirForCwd } from '../pi/pi-paths'
 import { listSessions } from '../pi/session-scanner'
+import { localRuntimeMode } from '../local-machine/mode'
+import { sameMachine } from '../local-machine/same-machine'
 import { workspaceHasLiveLane } from './reservation'
 import { getPrefs } from '../store'
 import { decideSession, history, sessionDecision, withWorkspace } from './history'
 import { sessionPathKey } from '@phosphor/session-runtime/pi/session-path-lock'
+
+/**
+ * Whether a lane pinned on This Mac's service runs in `cwd`. After the move
+ * pins live there, keyed by lane, not in Desktop's path-keyed prefs. In daemon
+ * mode with the service not connected, every folder counts as pinned.
+ */
+function pinnedOnService(cwd: string): boolean {
+  if (localRuntimeMode() !== 'daemon') return false
+  const view = sameMachine()
+  if (!view) return true
+  const key = sessionPathKey(cwd)
+  return view.lanes.some((lane) => lane.pinned && sessionPathKey(lane.cwd) === key)
+}
 
 function conversationPrefs() {
   const prefs = getPrefs()
@@ -65,7 +80,7 @@ export async function conversationFacts(path: string) {
     sessions: decisions,
     completedAtMs: complete ? Math.max(...decisions.map((s) => s.completedAt)) : null,
     lastWriteMs: Math.max(0, ...activity),
-    pinned: sessions.some((s) => prefs.pinned.has(sessionPathKey(s.path))),
+    pinned: pinnedOnService(path) || sessions.some((s) => prefs.pinned.has(sessionPathKey(s.path))),
   }
 }
 
@@ -121,7 +136,7 @@ export function conversationSnapshot(path: string, knownPaths: string[]) {
       statSync(dir).mtimeMs,
       ...decisions.map((s) => s.activityAt),
     ),
-    pinned: files.some((file) => prefs.pinned.has(sessionPathKey(file))),
+    pinned: pinnedOnService(path) || files.some((file) => prefs.pinned.has(sessionPathKey(file))),
   }
 }
 
