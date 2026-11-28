@@ -50,6 +50,7 @@ function world(options: { bound?: string | null } = {}) {
   const binding: BrainAgentBindingPort = {
     read: () => bound,
     bind: (file) => {
+      if (bound === file) return
       binds.push(file)
       bound = file
     },

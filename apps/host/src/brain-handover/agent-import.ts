@@ -5,9 +5,9 @@
  * `cwd` changed to the Host lane folder (pi resumes in the header's cwd, as for a lane move).
  * The binding that names it belongs to the agent lane's owner; this only asks it to bind.
  *
- * Running again is safe: an identical file is already imported, the same binding is already
- * made. A different file under the same name, a link, or a binding to another conversation
- * refuses rather than overwrite.
+ * Running again is safe: an identical file is already imported, and a matching binding only
+ * needs its durability confirmed. A different file under the same name, a link, or a binding
+ * to another conversation refuses rather than overwrite.
  */
 import { createHash } from 'node:crypto'
 import { isUuid } from '@phosphor/shared/control-api'
@@ -25,6 +25,7 @@ import { syncDirectory } from './layout'
  */
 export interface BrainAgentBindingPort {
   read(): string | null | Promise<string | null>
+  /** Resolves only when this exact pointer is durable, even if it was already visible. */
   bind(sessionFile: string | null): void | Promise<void>
 }
 
@@ -211,7 +212,7 @@ export function createBrainAgentTranscriptImport(
         input.migrationId,
       )
     syncDirectory(directory)
-    if (target !== null && current !== target) {
+    if (target !== null) {
       if (!lstatSync(target).isFile()) throw new AgentImportRefused('The bound file is missing.')
       await ports.binding.bind(target)
     }
