@@ -43,7 +43,8 @@ export function restoreServicePorts(
   ports: RestoreServicePorts,
 ): Pick<RestorePorts, 'stopLanes' | 'releaseToStandby'> {
   return {
-    // The service refuses a release while any lane runs, so its answer confirms none does.
+    // The service refuses a release while any visible lane runs or Brain Agent's turn does, so
+    // its answer confirms none does; its restart stops an idle Brain Agent lane before the lock frees.
     stopLanes: (machineId) =>
       withService(ports, machineId, async (channel) => {
         await channel.call('machine.owner', { action: 'release' })

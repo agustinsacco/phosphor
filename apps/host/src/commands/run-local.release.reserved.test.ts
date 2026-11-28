@@ -9,7 +9,7 @@ import { EXTENSIONS_ROOT } from '../__fixtures__/machine'
 import { prepareStateDirectory } from '../lanes/state-dir'
 import { createHostLog } from '../machine/log'
 import { createHostRuntime, type HostRuntime } from '../session/runtime'
-import { createLocalDaemon, ReleaseRefused } from './run-local'
+import { createLocalDaemon, ReleaseRefused, runtimeReleasePorts } from './run-local'
 import { localRunMachine } from './__fixtures__/run-local'
 
 const FAKE_PI = join(import.meta.dirname, '../__fixtures__/fake-pi.cjs')
@@ -66,9 +66,11 @@ async function daemonOver(host: HostRuntime) {
   const machine = await localRunMachine({ enrolled: false, marker: true, heartbeat: 'accepted' })
   hosts.push(machine)
   prepareStateDirectory(machine.state, machine.control.context.uid)
-  const { daemon } = createLocalDaemon(machine.context(), MODE, {
-    liveLanes: () => host.liveLanes(),
-  })
+  const { daemon } = createLocalDaemon(
+    machine.context(),
+    MODE,
+    runtimeReleasePorts({ runtime: host }),
+  )
   return { daemon, marker: join(machine.state, HOST_SIDECARS.standby) }
 }
 
