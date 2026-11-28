@@ -11,6 +11,10 @@ import {
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import {
+  abortedBeforeVerifyRecord,
+  writeAbortedBeforeVerify,
+} from '@phosphor/session-runtime/host-install/__fixtures__/brain-handover-history'
 import { MACHINE_ID, fakeSetup, scratchMachine } from './__fixtures__/machine'
 import { attemptDaemonInstall, createDaemonInstall, type DaemonInstallStatus } from './install'
 
@@ -148,6 +152,25 @@ describe('attemptDaemonInstall', () => {
     expect(readlinkSync(join(m.roots.lib, 'current'))).toBe('versions/1.2.0')
     expect(readdirSync(join(m.roots.lib, 'versions'))).toEqual(['1.2.0'])
     expect(existsSync(join(m.roots.home, 'setup-args'))).toBe(false)
+  })
+  it.each([
+    ['admits', 'a move aborted before verify'],
+    ['refuses', 'a staged move'],
+  ])('%s a replacement over %s', async (verdict, history) => {
+    const m = machine()
+    m.installed('1.2.0', ['local-mode', 'owner-socket'])
+    m.mirror.publish({ files: { 'bin/phosphor': fakeSetup() } })
+    const record = join(writeAbortedBeforeVerify(m.roots.stateDir), 'state.json')
+    if (history === 'a staged move')
+      writeFileSync(record, abortedBeforeVerifyRecord().replace('"aborted"', '"staged"'))
+    const status = await attemptDaemonInstall(m.ports, signal())
+    if (verdict === 'admits') {
+      expect(status).toMatchObject({ state: 'installed', version: '1.2.3' })
+      expect(readFileSync(record, 'utf8')).toBe(abortedBeforeVerifyRecord())
+    } else {
+      expect(status).toMatchObject({ state: 'failed', detail: expect.stringContaining('Brain') })
+      expect(readlinkSync(join(m.roots.lib, 'current'))).toBe('versions/1.2.0')
+    }
   })
   it('finishes a newer release an earlier attempt unpacked but never made current', async () => {
     const m = machine()

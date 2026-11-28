@@ -1,8 +1,10 @@
 // Signed Host bundle suite: manifest signing, pinned keys and signed-release rejection.
 import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import {
   chmodSync,
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -20,6 +22,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { verifyReleaseManifest } from '@phosphor/session-runtime/host-install/verify'
 import { decompressRelease, extractRelease } from '@phosphor/session-runtime/host-install/archive'
 import { tar } from '@phosphor/session-runtime/host-install/__fixtures__/tar'
+import {
+  abortedBeforeVerifyRecord,
+  writeAbortedBeforeVerify,
+} from '@phosphor/session-runtime/host-install/__fixtures__/brain-handover-history'
 import { brainPackageFixture } from '../../apps/host/src/update/__fixtures__/brain-package'
 import { packagedNodeVersion } from '../../apps/host/src/brain/packaged-runtime'
 import { HOST_PROTOCOL_VERSION } from '../../libs/shared/src/remote-host'
@@ -192,6 +198,57 @@ describe('signed Host bundle tools', { timeout: 60_000 }, () => {
     expect(result.status).not.toBe(0)
     expect(result.stderr).toContain('Brain')
     expect(readdirSync(join(old, 'versions'))).toEqual(['old'])
+    expect(execFileSync('readlink', [join(old, 'current')], { encoding: 'utf8' }).trim()).toBe(
+      'versions/old',
+    )
+  })
+  it('installs over a move aborted before verify and keeps its history', () => {
+    let record = ''
+    const { result } = install(fixture, {
+      prepare(home) {
+        const state = join(home, 'alternative-state/phosphor-host')
+        record = join(writeAbortedBeforeVerify(state), 'state.json')
+        writeAbortedBeforeVerify(join(home, '.local/state/phosphor-host'), randomUUID())
+        return { XDG_STATE_HOME: join(home, 'alternative-state') }
+      },
+    })
+    expect(result.status, result.stderr).toBe(0)
+    expect(readFileSync(record, 'utf8')).toBe(abortedBeforeVerifyRecord())
+  })
+  it.each([
+    'a live claim',
+    'a staged move',
+    'trailing bytes',
+    'a NUL byte',
+    'an unknown entry',
+    'a record under another id',
+    'a linked record',
+    'a hard-linked record',
+  ])('refuses installer replacement when handover history has %s', (reason) => {
+    const { result, old } = install(fixture, {
+      prepare(home) {
+        const state = join(home, '.local/state/phosphor-host')
+        const move = writeAbortedBeforeVerify(state)
+        const record = join(move, 'state.json')
+        const bytes = abortedBeforeVerifyRecord()
+        if (reason === 'a live claim')
+          writeFileSync(join(state, 'brain-handover/active.json'), '{}\n')
+        if (reason === 'a staged move') writeFileSync(record, bytes.replace('aborted', 'staged'))
+        if (reason === 'trailing bytes') writeFileSync(record, `${bytes}x`)
+        if (reason === 'a NUL byte') writeFileSync(record, bytes.replace('1.2.3', '1.2.3\0'))
+        if (reason === 'an unknown entry') mkdirSync(join(move, 'sealed'))
+        if (reason === 'a record under another id')
+          renameSync(move, join(state, 'brain-handover', randomUUID()))
+        if (reason === 'a linked record') {
+          renameSync(record, join(state, 'elsewhere.json'))
+          symlinkSync(join(state, 'elsewhere.json'), record)
+        }
+        if (reason === 'a hard-linked record') linkSync(record, join(state, 'second-name.json'))
+        return {}
+      },
+    })
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toContain('Brain')
     expect(execFileSync('readlink', [join(old, 'current')], { encoding: 'utf8' }).trim()).toBe(
       'versions/old',
     )
