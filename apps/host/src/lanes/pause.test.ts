@@ -253,6 +253,22 @@ describe('service pause admission and Continue', () => {
     pauses.close()
   })
 
+  it.each(['idle', 'aborted'] as const)('on a local service restart: lane was %s', async (was) => {
+    const local = { warmOnOpen: true, abortTurns: async () => ['pi-live'] }
+    const live = () => [{ laneId: f.lane.laneId, sessionId: 'pi-live', working: was === 'aborted' }]
+    const { pauses } = setup(live, local)
+    const outcome = pauses.begin('update')
+    if (was === 'aborted') await pauses.abortNow()
+    expect(await outcome).toBe('paused')
+    expect(pauses.pauseFor(f.lane.laneId)?.reason).toBe('service-update')
+    pauses.close()
+
+    const restarted = setup(() => [], local).pauses
+    expect(restarted.pauseFor(f.lane.laneId)?.reason).toBe(
+      was === 'aborted' ? 'service-update' : undefined,
+    )
+  })
+
   it('ends a stored pause on an admitted prompt after the restart, not on a refused one', async () => {
     f.store.pauses.record([{ laneId: f.lane.laneId, pausedAt: 1000, was: 'idle' }])
     const { pauses, changed } = setup(() => [])
