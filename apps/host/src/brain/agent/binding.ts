@@ -6,10 +6,11 @@
  * second identity.
  */
 import { randomUUID } from 'node:crypto'
-import { renameSync } from 'node:fs'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { closeSync, constants, fsyncSync, openSync, renameSync } from 'node:fs'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute } from 'node:path'
 import { isUuid } from '@phosphor/shared/control-api'
+import { syncDirectory } from '../../brain-handover/layout'
 
 export interface BrainAgentBinding {
   /** Opaque and stable: what clients and the CLI name the lane by. */
@@ -56,27 +57,53 @@ function parse(text: string): BrainAgentBinding {
   return { ref: file.ref, sessionFile: file.sessionFile, fence: file.fence }
 }
 
-/** The binding at `path`, created on first read; writes are serialized and atomic. */
+function syncFile(path: string): void {
+  const fd = openSync(path, constants.O_RDONLY)
+  try {
+    fsyncSync(fd)
+  } finally {
+    closeSync(fd)
+  }
+}
+
+/** The binding under an existing state root; creates it on first read and serializes writes. */
 export function createBrainAgentBinding(path: string) {
+  const directory = dirname(path)
+  const temporary = `${path}.${process.pid}.tmp`
   let current: BrainAgentBinding | undefined
+  let directoryPending = false
   let queue: Promise<unknown> = Promise.resolve()
   const serial = <T>(work: () => Promise<T>): Promise<T> => {
     const next = queue.then(work, work)
     queue = next.catch(() => undefined)
     return next
   }
-  const temporary = `${path}.${process.pid}.tmp`
-  async function stage(binding: BrainAgentBinding): Promise<void> {
-    await mkdir(dirname(path), { recursive: true, mode: 0o700 })
-    const file: BindingFile = { version: 1, ...binding }
-    await writeFile(temporary, JSON.stringify(file) + '\n', { mode: 0o600 })
+  async function staged<T>(binding: BrainAgentBinding, commit: () => T): Promise<T> {
+    try {
+      await mkdir(directory, { recursive: true, mode: 0o700 })
+      const file: BindingFile = { version: 1, ...binding }
+      await writeFile(temporary, JSON.stringify(file) + '\n', { mode: 0o600 })
+      syncFile(temporary)
+      return commit()
+    } finally {
+      await rm(temporary, { force: true }).catch(() => {})
+    }
   }
-  async function save(binding: BrainAgentBinding): Promise<BrainAgentBinding> {
-    await stage(binding)
-    await rename(temporary, path)
+  function syncBindingDirectory(): void {
+    syncDirectory(directory)
+    // Also persist the Brain directory's entry, even if a previous mkdir left it visible.
+    syncDirectory(dirname(directory))
+    directoryPending = false
+  }
+  function replace(binding: BrainAgentBinding): BrainAgentBinding {
+    renameSync(temporary, path)
+    // Keep the visible ref/fence even if directory sync fails; a retry must not reuse a fence.
     current = binding
+    directoryPending = true
+    syncBindingDirectory()
     return binding
   }
+  const save = (binding: BrainAgentBinding) => staged(binding, () => replace(binding))
   async function load(): Promise<BrainAgentBinding> {
     if (current) return current
     const text = await readFile(path, 'utf8').catch((error: NodeJS.ErrnoException) => {
@@ -88,31 +115,34 @@ export function createBrainAgentBinding(path: string) {
     return current
   }
   return {
-    read: () => serial(load),
-    /** Records the transcript the lane continues; the ref stays. */
+    read: () =>
+      serial(async () => {
+        const binding = await load()
+        if (directoryPending) syncBindingDirectory()
+        return binding
+      }),
+    /** Durably records the transcript the lane continues; the ref stays. */
     bind: (sessionFile: string | null) =>
       serial(async () => {
         const binding = await load()
-        return binding.sessionFile === sessionFile ? binding : save({ ...binding, sessionFile })
+        if (binding.sessionFile !== sessionFile) return save({ ...binding, sessionFile })
+        // A matching pointer may come from an older or interrupted writer, even after reopen.
+        syncFile(path)
+        syncBindingDirectory()
+        return binding
       }),
     /** Advances only if admitted at commit, then publishes the persisted fence synchronously. */
     advance: (admit: () => boolean, publish: (fence: number) => void) =>
       serial(async () => {
         const binding = await load()
         const next = { ...binding, fence: binding.fence + 1 }
-        let committed = false
-        try {
-          await stage(next)
+        return staged(next, () => {
           if (!admit()) return false
-          // No yield between authorization, the atomic replacement, and controller publication.
-          renameSync(temporary, path)
-          current = next
-          committed = true
+          // No yield between authorization, durable replacement, and controller publication.
+          replace(next)
           publish(next.fence)
           return true
-        } finally {
-          if (!committed) await rm(temporary, { force: true }).catch(() => {})
-        }
+        })
       }),
   }
 }
