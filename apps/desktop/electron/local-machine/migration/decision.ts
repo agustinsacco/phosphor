@@ -19,7 +19,10 @@ export interface LaunchFacts {
   readonly lock: LockFact
   /** Desktop installed the service and recorded both features (or the gated e2e override). */
   readonly recorded: boolean
-  /** In-app data a migration would move: recents, pins or a last session. */
+  /**
+   * In-app data a migration would move (`hasLegacyData`): lane prefs, Claude
+   * accounts, archives, routines, sandboxes or artifacts.
+   */
   readonly legacyKeys: boolean
   /** `prefs.localRuntime`: an earlier launch finished a migration. */
   readonly localRuntime: boolean

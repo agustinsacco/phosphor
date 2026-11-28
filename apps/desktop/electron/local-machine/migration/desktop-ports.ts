@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -34,6 +34,7 @@ import { localDaemonLocation } from '../transport'
 import type { CrashSide } from './commit'
 import type { GatePorts } from './gate'
 import { MIGRATION_DIR, migrationPermit, type MigrationStep } from './journal'
+import { hasLegacyData } from './legacy-data'
 import { openOwnerChannel, type OwnerChannel } from './owner-channel'
 import type { PostCommitSteps } from './post-commit'
 import { scanPlanFacts } from './scan'
@@ -122,9 +123,24 @@ function migrationPrefs() {
   return { ...getPrefs(), claudeAccounts: getClaudeAccountPrefs() }
 }
 
-function legacyKeys(): boolean {
-  const p = getPrefs()
-  return p.recentWorkspaces.length > 0 || p.pinnedSessions.length > 0 || !!p.lastSessionPath
+/** Names in `dir` that pass `keep`; none when it cannot be read. */
+const entries = (dir: string, keep: (name: string) => boolean = () => true): boolean => {
+  try {
+    return readdirSync(dir).some(keep)
+  } catch {
+    return false
+  }
+}
+
+function legacyKeys(userData: string): boolean {
+  return hasLegacyData({
+    prefs: getPrefs(),
+    claudeAccounts: getClaudeAccountPrefs().accounts.length,
+    archives: () => entries(join(userData, 'lane-archive'), (name) => name.endsWith('.json')),
+    routines: () => existsSync(join(userData, routinesFileName())),
+    sandboxes: () => listSandboxFolders(sandboxBase()).length,
+    artifacts: () => entries(join(userData, 'artifacts')),
+  })
 }
 
 async function readLock(): Promise<'free' | 'daemon'> {
@@ -149,7 +165,7 @@ export function desktopGatePorts(postCommit: PostCommitSteps): GatePorts {
     permit,
     packaged: app.isPackaged,
     readLock,
-    legacyKeys,
+    legacyKeys: () => legacyKeys(userData),
     localRuntime: () => !!prefs().get('localRuntime'),
     recordedFeatures: () =>
       recordedFeatures({
