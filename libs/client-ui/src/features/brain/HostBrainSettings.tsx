@@ -69,15 +69,16 @@ function HostSettingsSession({
 }
 
 function HostPreferences({ brain, hostId }: { brain: ReadyBrainSurface; hostId: string }) {
-  const { navigate } = useNavigation()
-  const { prefs, supported } = brain.status
+  const { supported } = brain.status
   const mayConfigure = supported && brain.access.includes('configure')
   const saved = useBrainRequest<'brain:prefs'>(
     brain,
     mayConfigure ? { method: 'brain:prefs', args: [] } : null,
+    { invalidateOnRetry: true },
   )
+  const prefs = saved.data ?? brain.status.prefs
   const editable = mayConfigure && !!saved.data
-  const { save, run, busy, error } = useHostSettingsActions(brain, saved.data)
+  const { save, run, busy, error } = useHostSettingsActions(brain, saved.data, saved.retry)
   return (
     <>
       {!supported && <p role="status">Brain cannot run on this Host.</p>}
@@ -131,48 +132,70 @@ function HostPreferences({ brain, hostId }: { brain: ReadyBrainSurface; hostId: 
         save={(model) => void save({ model })}
       />
       <BrainNeverRead
-        prefs={(saved.data ?? prefs).neverRead}
+        prefs={prefs.neverRead}
         saving={!editable || busy}
         onChange={(neverRead) => save({ neverRead })}
       />
-      <HostSettingsStorage brain={brain} disabled={!editable || busy} run={run} />
-      <Button
-        onClick={() => {
-          useSettingsUiStore.getState().setOpen(false)
-          navigate({ to: 'page', page: 'brain', machine: hostId })
-        }}
-      >
-        Open Brain
-      </Button>
+      <HostSettingsStorage
+        brain={brain}
+        enabled={prefs.enabled}
+        disabled={!editable || busy}
+        run={run}
+      />
+      <OpenHostBrain hostId={hostId} />
     </>
   )
 }
 
-function useHostSettingsActions(brain: ReadyBrainSurface, prefs?: BrainPrefs) {
+function OpenHostBrain({ hostId }: { hostId: string }) {
+  const { navigate } = useNavigation()
+  return (
+    <Button
+      onClick={() => {
+        useSettingsUiStore.getState().setOpen(false)
+        navigate({ to: 'page', page: 'brain', machine: hostId })
+      }}
+    >
+      Open Brain
+    </Button>
+  )
+}
+
+function useHostSettingsActions(
+  brain: ReadyBrainSurface,
+  prefs: BrainPrefs | undefined,
+  reloadPrefs: () => void,
+) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const expected = { generation: brain.status.generation, revision: brain.status.revision }
   const editable = brain.status.supported && brain.access.includes('configure') && !!prefs
   const act = async (operation: () => Promise<unknown>) => {
     if (busy || !editable) return false
+    const current = brain.capture()
     setBusy(true)
     setError('')
     try {
       return await runHostSettingsAction(operation, brain.refresh, () =>
-        setError('The Host did not confirm that change. Refresh before trying again.'),
+        setError('The Host did not confirm that change. Review the settings before trying again.'),
       )
     } finally {
+      // Status and receipts redact the model, and settings writes don't advance knowledge revision.
+      // Invalidate even after a refusal or lost receipt; neither proves the old prefs are current.
+      if (current()) reloadPrefs()
       setBusy(false)
     }
   }
   const save = (patch: Partial<BrainPrefs>) =>
-    act(() =>
-      brain.invoke<'brain:setPrefs'>({
-        method: 'brain:setPrefs',
-        args: [{ ...prefs!, ...patch }],
-        expected,
-      }),
-    )
+    prefs
+      ? act(() =>
+          brain.invoke<'brain:setPrefs'>({
+            method: 'brain:setPrefs',
+            args: [{ ...prefs, ...patch }, prefs],
+            expected,
+          }),
+        )
+      : Promise.resolve(false)
   const run = (method: 'brain:download' | 'brain:removeModel' | 'brain:reset') =>
     act(() => brain.invoke({ method, args: [], expected }))
   return { save, run, busy, error }
@@ -180,14 +203,16 @@ function useHostSettingsActions(brain: ReadyBrainSurface, prefs?: BrainPrefs) {
 
 function HostSettingsStorage({
   brain,
+  enabled,
   disabled,
   run,
 }: {
   brain: ReadyBrainSurface
+  enabled: boolean
   disabled: boolean
   run: (method: 'brain:download' | 'brain:removeModel' | 'brain:reset') => Promise<boolean>
 }) {
-  const { prefs, embedding } = brain.status
+  const { embedding } = brain.status
   const reset = async () => {
     const current = brain.capture()
     const value = await promptText({
@@ -216,7 +241,7 @@ function HostSettingsStorage({
             Retry download
           </Button>
         )}
-        {!prefs.enabled && embedding.phase === 'ready' && (
+        {!enabled && embedding.phase === 'ready' && (
           <Button disabled={disabled} onClick={() => void run('brain:removeModel')}>
             Remove model
           </Button>

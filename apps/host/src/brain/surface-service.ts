@@ -1,4 +1,4 @@
-import type { BrainStatus } from '@phosphor/shared/brain'
+import type { BrainPrefs, BrainStatus } from '@phosphor/shared/brain'
 import { BrainResetBusy } from '@phosphor/brain-runtime/api'
 import type {
   BrainApi,
@@ -58,6 +58,21 @@ export interface BrainSurfacePorts {
 
 const ok = (data: unknown): BrainSurfaceOutcome => ({ status: 'ok', data })
 
+/** Compare only the fields a configuring client can read and replace. */
+export function checkPrefsBaseline(current: BrainPrefs, baseline?: BrainPrefs) {
+  if (!baseline) return
+  const titles = current.neverRead.titles
+  if (
+    current.enabled !== baseline.enabled ||
+    current.recall !== baseline.recall ||
+    current.agentAuto !== baseline.agentAuto ||
+    current.model !== baseline.model ||
+    titles.length !== baseline.neverRead.titles.length ||
+    titles.some((title, index) => title !== baseline.neverRead.titles[index])
+  )
+    refuse('stale')
+}
+
 /** Build an owner-local writer handle for this one request, not for the socket's lifetime. */
 function writer(
   ports: BrainSurfacePorts,
@@ -75,6 +90,7 @@ function writer(
         (mode === 'revision' && status.revision !== request.expected.revision))
     )
       refuse('stale')
+    if (request.method === 'brain:setPrefs') checkPrefsBaseline(status.prefs, request.args[1])
     if (lane) new LaneScope(ports.lanes, caller).check(lane, source)
     if (!status.prefs.enabled && !OFF_WRITABLE.has(request.method)) refuse('disabled')
   }
@@ -259,7 +275,7 @@ function writes(ports: BrainSurfacePorts) {
       visibleJobs(await task(writer(ports, request, caller)), new LaneScope(ports.lanes, caller)),
     )
   return {
-    'brain:setPrefs': (r, c) => write(r, c, (a) => a.setPrefs(...r.args)),
+    'brain:setPrefs': (r, c) => write(r, c, (a) => a.setPrefs(r.args[0])),
     'brain:download': (r, c) => write(r, c, (a) => a.download()),
     'brain:removeModel': (r, c) => write(r, c, (a) => a.removeModel()),
     'brain:reset': (r, c) => write(r, c, (a) => a.reset()),

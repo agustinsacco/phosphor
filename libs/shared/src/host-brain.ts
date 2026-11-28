@@ -85,6 +85,7 @@ export type HostBrainMap = Omit<
   BrainInvokeMap,
   | StatusMethod
   | 'brain:tell'
+  | 'brain:setPrefs'
   | 'brain:extraction'
   | 'brain:laneRead'
   | 'brain:ask'
@@ -93,9 +94,13 @@ export type HostBrainMap = Omit<
   | 'brain:memory'
   | 'brain:path'
 > & {
-  [K in Exclude<StatusMethod, 'brain:queue'>]: Entry<BrainInvokeMap[K]['args'], StatusResult<K>>
+  [K in Exclude<StatusMethod, 'brain:queue' | 'brain:setPrefs'>]: Entry<
+    BrainInvokeMap[K]['args'],
+    StatusResult<K>
+  >
 } & {
   'brain:prefs': Entry<[], BrainPrefs>
+  'brain:setPrefs': Entry<[prefs: BrainPrefs, baseline?: BrainPrefs], HostBrainStatus>
   'brain:queue': Entry<[laneId: string], HostBrainStatus>
   'brain:tell': Entry<[message: string], null>
   'brain:laneState': Entry<[laneId: string], HostBrainLaneState>
@@ -248,7 +253,7 @@ function basicArgs(method: HostBrainMethod, value: readonly unknown[]): boolean 
     case 'brain:reset':
       return n === 0
     case 'brain:setPrefs':
-      return n === 1 && prefs(a)
+      return prefs(a) && (n === 1 || (n === 2 && prefs(b)))
     case 'brain:laneRead':
     case 'brain:laneState':
     case 'brain:queue':

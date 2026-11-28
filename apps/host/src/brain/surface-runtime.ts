@@ -13,7 +13,9 @@ import type {
   BrainSurfaceOutcome,
 } from '../api/brain-adapter'
 import type { GuardedBrainService, HostBrain } from './runtime'
+import { Refused } from './surface-sources'
 import {
+  checkPrefsBaseline,
   createBrainSurfaceHandlers,
   type BrainSurfaceAgent,
   type BrainSurfaceInventory,
@@ -105,7 +107,7 @@ export function createHostBrainSurfaceHandlers(ports: HostBrainSurfacePorts): Br
     request: HostBrainRequest<'brain:setPrefs'>,
     caller: BrainSurfaceAuthority,
   ): Promise<BrainSurfaceOutcome> {
-    const [prefs] = request.args
+    const [prefs, baseline] = request.args
     if (!prefs.enabled) return { status: 'disabled' }
     if (
       creating ||
@@ -116,13 +118,16 @@ export function createHostBrainSurfaceHandlers(ports: HostBrainSurfacePorts): Br
     if (!caller.admit() || !ports.mayCreate()) return unavailable
     creating = true
     try {
+      // Refuse an obsolete off-state edit without creating a store for it.
+      checkPrefsBaseline(OFF_PREFS, baseline)
       const service = await ports.brain.open()
-      const writer = service.guarded(() => {
+      const writer = service.guarded((status) => {
         if (!caller.admit() || !ports.mayCreate()) throw new Error('Brain ownership changed.')
+        checkPrefsBaseline(status.prefs, baseline)
       })
       return { status: 'ok', data: await writer.setPrefs(prefs) }
-    } catch {
-      return unavailable
+    } catch (error) {
+      return error instanceof Refused ? { status: error.status } : unavailable
     } finally {
       creating = false
     }

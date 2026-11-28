@@ -150,12 +150,20 @@ export type ReadyBrainSurface = HostBrainSurface & { status: HostBrainStatus }
 export function useBrainRequest<K extends HostBrainMethod>(
   brain: HostBrainSurface,
   request: HostBrainRequest<K> | null,
-  { trackRevision = true }: { trackRevision?: boolean } = {},
+  {
+    trackRevision = true,
+    invalidateOnRetry = false,
+  }: { trackRevision?: boolean; invalidateOnRetry?: boolean } = {},
 ) {
   const { invoke, status } = brain
   const [attempt, setAttempt] = useState(0)
   const [reply, setReply] = useState<{ key: string; data?: HostBrainMap[K]['result'] }>()
-  const key = JSON.stringify([request, status?.generation, trackRevision ? status?.revision : null])
+  const key = JSON.stringify([
+    request,
+    status?.generation,
+    trackRevision ? status?.revision : null,
+    invalidateOnRetry ? attempt : null,
+  ])
   useEffect(() => {
     if (!request) return undefined
     let active = true
