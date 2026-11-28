@@ -109,6 +109,23 @@ it('explains protected storage and offers an explicit key access retry after fai
   expect(el.textContent).not.toContain('Retry key access')
 })
 
+it('says when the move committed but this Mac’s old settings still need repair', async () => {
+  current = {
+    ...ready,
+    migration: 'repairing',
+    step: 'quarantine',
+    failure: { step: 'quarantine', code: 'post-commit-pending' },
+  }
+  await show()
+  expect(el.textContent).toContain('This Mac’s lanes are on the Phosphor service')
+  expect(el.textContent).toContain('tries again the next time Phosphor starts')
+  expect(el.textContent).toContain('quarantine: post-commit-pending')
+  await click('Export diagnostics')
+  expect(action).toHaveBeenCalledWith('export-diagnostics')
+  push(ready)
+  expect(el.textContent).not.toContain('tries again the next time')
+})
+
 it('offers Start service for a genuine outage, not a shutdown during an update', async () => {
   current = { ...ready, service: 'down' }
   await show()

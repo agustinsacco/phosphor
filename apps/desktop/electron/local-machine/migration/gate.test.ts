@@ -95,6 +95,28 @@ describe('launch gate', () => {
     expect(w.journal()!.state).toBe('committed')
   })
 
+  it('a post-commit step that does not finish shows repair, and a later launch finishes it', async () => {
+    const w = gateWorld()
+    const quarantine = vi.fn(() => Promise.reject(new Error('config locked')))
+    const ports = { ...w.ports, runner: { ...w.runner.ports, postCommit: { quarantine } } }
+    const migrating = createLaunchGate(ports)
+    expect(await migrating.run()).toBe('daemon')
+    const repair = {
+      mode: 'daemon',
+      migration: 'repairing',
+      step: 'device',
+      failure: { step: 'device', code: 'post-commit-pending' },
+    }
+    expect(migrating.status()).toEqual(repair)
+    const relaunched = createLaunchGate(ports)
+    expect(await relaunched.run()).toBe('daemon')
+    expect(relaunched.status()).toEqual(repair)
+    expect(w.journal()!.state).toBe('committed')
+    const healed = createLaunchGate(w.ports)
+    expect(await healed.run()).toBe('daemon')
+    expect(healed.status()).toEqual({ mode: 'daemon', migration: 'committed' })
+  })
+
   it('a service without both features, or not in standby, never triggers a migration', async () => {
     const w = gateWorld()
     const noFeatures = fakeService({ features: ['local-mode'] })

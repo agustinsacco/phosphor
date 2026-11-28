@@ -174,4 +174,12 @@ it('only delegates the migration actions legal at the time of the click', async 
   status = { mode: 'in-app', migration: 'committed' }
   await act('restart-to-finish')
   expect(h.restart).toHaveBeenCalledOnce()
+  status = {
+    mode: 'daemon',
+    migration: 'repairing',
+    step: 'quarantine',
+    failure: { step: 'quarantine', code: 'post-commit-pending' },
+  }
+  await act('export-diagnostics')
+  expect(h.diagnostics).toHaveBeenLastCalledWith(status)
 })
