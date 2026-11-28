@@ -20,6 +20,7 @@ export interface FakeLocalService {
     laneId: string
     cwd: string
     activity: HostConnectionSnapshot['lanes'][number]['activity']
+    pinned?: true
   }[]
   leases: Map<string, string[]>
   /** Forces the next take to be refused with this reason. */

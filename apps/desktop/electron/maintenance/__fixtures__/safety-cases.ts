@@ -297,6 +297,21 @@ function liveLaneCases(): void {
   })
 }
 
+/**
+ * Daemon mode only: after the move a pin lives on the service, keyed by lane,
+ * and Desktop's path-keyed pins no longer hold it. `pin` pins a stopped
+ * service lane whose folder is `cwd`.
+ */
+export function migratedPinCases(pin: (cwd: string) => void): void {
+  it('protects a finished worktree whose lane is pinned on This Mac’s service', async () => {
+    decideSession(transcript, true)
+    pin(lane)
+    const report = await run()
+    expect(report.reclaimed).toEqual([])
+    expect(report.held.find((w) => w.path === lane)?.reason).toBe('pinned')
+  })
+}
+
 export function safetyCases(suiteState: SafetyState): void {
   state = suiteState
   setup()
