@@ -237,6 +237,69 @@ describe('scanPlanFacts', () => {
   })
 })
 
+describe('scanPlanFacts: a complete inventory or none', () => {
+  const record = (n: number) => ({ id: String(n).repeat(64) }) as unknown as ArchiveRecord
+
+  it('refuses a truncated archive list before the commit point, never a subset', async () => {
+    const entries = [record(1), record(2)]
+    const facts = await scanPlanFacts(ports({ archives: async () => ({ entries, truncated: true }) }))
+    expect(facts.incomplete).toEqual({ archives: 2 })
+    expect(buildPlan(facts).refusals).toContain('incomplete-archives')
+  })
+
+  it('refuses when a folder’s session directory cannot be read', async () => {
+    const facts = await scanPlanFacts(
+      ports({
+        sessionFiles: async (dir) => {
+          if (dir === WT) throw Object.assign(new Error('denied'), { code: 'EACCES' })
+          return []
+        },
+        listSessions: async (dir) => (dir === WT ? [] : ports().listSessions(dir)),
+      }),
+    )
+    expect(facts.incomplete).toEqual({ sessions: 1 })
+    expect(buildPlan(facts).refusals).toContain('incomplete-sessions')
+  })
+
+  it('refuses a transcript the scanner dropped, but not a file without a session header', async () => {
+    const base = ports()
+    const unreadable = `${S}/--fx-src-app--/unreadable.jsonl`
+    const headerless = `${S}/--fx-src-app--/headerless.jsonl`
+    const facts = await scanPlanFacts({
+      ...base,
+      sessionFiles: async (dir) => [
+        ...(await base.listSessions(dir)).map((m) => m.path),
+        ...(dir === REPO ? [unreadable, headerless] : []),
+      ],
+      isSession: async (path) => {
+        if (path === unreadable) throw new Error('EIO')
+        return false
+      },
+    })
+    expect(facts.incomplete).toEqual({ sessions: 1 })
+    expect(buildPlan(facts).refusals).toEqual(['incomplete-sessions'])
+  })
+
+  it('refuses when a repository’s worktrees cannot be listed; a plain folder has none', async () => {
+    const failing = () => Promise.reject(new Error('git failed'))
+    const repo = await scanPlanFacts(ports({ listWorktrees: failing }))
+    expect(repo.incomplete).toEqual({ worktrees: 1 })
+    expect(buildPlan(repo).refusals).toContain('incomplete-worktrees')
+    const retained = await scanPlanFacts(ports({ retainedWorkspaces: failing }))
+    expect(retained.incomplete).toEqual({ worktrees: 1 })
+    const plain = await scanPlanFacts(
+      ports({ listWorktrees: failing, exists: (p) => p !== GONE && !p.endsWith('/.git') }),
+    )
+    expect(plain.incomplete).toEqual({})
+  })
+
+  it('a complete inventory refuses nothing', async () => {
+    const facts = await scanPlanFacts(ports())
+    expect(facts.incomplete).toEqual({})
+    expect(buildPlan(facts).refusals).toEqual([])
+  })
+})
+
 describe('archiveFolder', () => {
   const folders = [
     { path: REPO, name: 'app', sandbox: false },
