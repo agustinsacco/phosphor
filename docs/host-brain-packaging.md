@@ -89,7 +89,13 @@ leave the private, pathless `.brain-required` marker in `~/.local/lib/phosphor-h
 A fresh standalone Host does not pin anything just by starting. The protection
 follows the install even when `XDG_STATE_HOME` changes. For older installs without
 a pin, replacement also checks the caller's and default Host state directories for
-Brain state; it does not search other roots.
+Brain state; it does not search other roots. Brain state is a `brain` entry, or a
+`brain-handover` entry holding anything but moves aborted before `verify`. Such a
+move never pinned the install or owned a Brain, so its exact aborted record, or the
+empty folder an aborted claim leaves, is history: it stays, and does not require a
+qualified bundle. A claim, any other state or entry, a link, a second hard link or a
+record that is not byte-for-byte the one `abort` writes still does. The Host, Desktop
+and the POSIX installer read it the same way.
 
 When Brain compatibility is required, the Host checks the candidate under the
 lock before staging or selecting it, including automatic update, applying an

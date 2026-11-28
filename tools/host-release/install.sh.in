@@ -233,11 +233,39 @@ printf '%s\n' "$$" > "$lock/pid" || fail
 end_critical
 # A stateful install is protected even after uninstall or with a different XDG root.
 # Inspect parents first so a dangling link cannot look like absent state.
-state_has_brain() {
-  for name in brain brain-handover; do
-    if [ -L "$1/$name" ] || [ -e "$1/$name" ]; then return 0; fi
+# A move aborted before verify leaves only its exact record: it never pinned the install nor
+# owned a Brain. A claim, any other state or entry, a link or an unreadable record still counts.
+# Mirrors historyOnlyHandover in libs/session-runtime/src/host-install/brain-compatibility.ts.
+aborted_before_verify() {
+  case $2 in *[!0-9a-f-]*) return 1 ;; esac
+  printf '%s\n' "$2" | LC_ALL=C grep -Eqx '[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}' || return 1
+  handover_move=$1/$2
+  [ ! -L "$handover_move" ] && [ -d "$handover_move" ] || return 1
+  for handover_entry in "$handover_move"/* "$handover_move"/.[!.]* "$handover_move"/..?*; do
+    [ -e "$handover_entry" ] || [ -L "$handover_entry" ] || continue
+    [ "$handover_entry" = "$handover_move/state.json" ] || return 1
   done
-  return 1
+  handover_record=$handover_move/state.json
+  [ ! -L "$handover_record" ] && [ -f "$handover_record" ] || return 1
+  [ -n "$(find "$handover_record" -links 1 -size -1025c)" ] || return 1
+  handover_line=$(head -n 1 "$handover_record") || return 1
+  printf '%s\n' "$handover_line" | LC_ALL=C grep -Eqx '\{"version":1,"migrationId":"'"$2"'","state":"aborted","sourceSchema":[78],"sourceGeneration":"[A-Za-z0-9._:-]{1,200}","desktopVersion":"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}([-+][0-9A-Za-z.-]{1,64})?"\}' || return 1
+  # Byte for byte: no second line, missing newline or stripped NUL.
+  printf '%s\n' "$handover_line" | cmp -s - "$handover_record"
+}
+history_only_handover() {
+  [ ! -L "$1" ] && [ -d "$1" ] || return 1
+  for handover_id in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+    [ -e "$handover_id" ] || [ -L "$handover_id" ] || continue
+    aborted_before_verify "$1" "${handover_id##*/}" || return 1
+  done
+}
+# History before brain: a move that begins after this scan is no different from empty state.
+state_has_brain() {
+  if [ -L "$1/brain-handover" ] || [ -e "$1/brain-handover" ]; then
+    history_only_handover "$1/brain-handover" || return 0
+  fi
+  [ -L "$1/brain" ] || [ -e "$1/brain" ]
 }
 safe_state_path() (
   [ "$1" != / ] || return 0
