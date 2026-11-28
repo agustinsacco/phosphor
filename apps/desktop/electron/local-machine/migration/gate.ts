@@ -4,8 +4,10 @@ import { rollForward, type CommitOutcome } from './commit'
 import { decideLaunch, type LaunchFacts, type LaunchPlan, type LockFact } from './decision'
 import { consentMigration, retryMigration, type ActionResult } from './gate-actions'
 import {
+  POST_COMMIT_STEPS,
   journalWriter,
   readJournal,
+  stepDone,
   withState,
   type JournalRead,
   type JournalWriter,
@@ -95,10 +97,28 @@ function decide(gate: Gate, mode: LocalRuntimeMode, next: LocalMachineStatus): L
 const serviceDown = (gate: Gate, migration: LocalMachineStatus['migration']) =>
   decide(gate, 'daemon', { mode: 'daemon', migration, service: 'down' })
 
+/**
+ * Committed: the service owns the lanes. A post-commit step (device re-key,
+ * quarantine) that did not finish is repair the next launch replays, shown
+ * as such rather than as a finished move.
+ */
 function afterCommit(gate: Gate, outcome: CommitOutcome): LocalRuntimeMode {
   const { failure } = outcome.journal
-  if (outcome.kind === 'committed')
-    return decide(gate, 'daemon', { mode: 'daemon', migration: 'committed' })
+  if (outcome.kind === 'committed') {
+    const pending = POST_COMMIT_STEPS.find((step) => !stepDone(outcome.journal, step))
+    return decide(
+      gate,
+      'daemon',
+      pending
+        ? {
+            mode: 'daemon',
+            migration: 'repairing',
+            step: pending,
+            failure: { step: pending, code: 'post-commit-pending' },
+          }
+        : { mode: 'daemon', migration: 'committed' },
+    )
+  }
   return decide(gate, 'daemon', {
     mode: 'daemon',
     migration: 'failed',

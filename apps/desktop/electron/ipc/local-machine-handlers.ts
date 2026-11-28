@@ -126,7 +126,10 @@ async function action(current: LocalMachineGate, name: LocalMachineAction): Prom
       return current.consent()
     if (name === 'restart-to-finish' && base.migration === 'committed') return restartToFinish()
   }
-  if (name === 'export-diagnostics' && base.migration === 'failed')
+  if (
+    name === 'export-diagnostics' &&
+    (base.migration === 'failed' || base.migration === 'repairing')
+  )
     return exportServiceDiagnostics(snapshot())
   if (base.mode !== 'daemon') return refused('This action is not available now.')
   const service = sameMachine()

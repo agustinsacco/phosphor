@@ -84,6 +84,21 @@ function migrationRow(status: LocalMachineStatus, button: Click) {
         </>
       )
     case 'repairing':
+      if (status.mode === 'daemon' && status.failure)
+        return (
+          <>
+            <p>
+              This Mac’s lanes are on the Phosphor service, but Phosphor couldn’t finish moving this
+              Mac’s own settings. It tries again the next time Phosphor starts.
+            </p>
+            <details>
+              <TooltipSummary>Setup details</TooltipSummary>
+              {status.failure.step}: {status.failure.code}
+            </details>
+            {button('export-diagnostics', 'Export diagnostics')}
+          </>
+        )
+      return <p>Setting up the Phosphor service: {status.step}</p>
     case 'running':
       return <p>Setting up the Phosphor service: {status.step}</p>
     default:

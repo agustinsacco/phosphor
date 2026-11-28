@@ -181,5 +181,5 @@ it('only delegates the migration actions legal at the time of the click', async 
     failure: { step: 'quarantine', code: 'post-commit-pending' },
   }
   await act('export-diagnostics')
-  expect(h.diagnostics).toHaveBeenLastCalledWith(status)
+  expect(h.diagnostics).toHaveBeenLastCalledWith(expect.objectContaining(status))
 })

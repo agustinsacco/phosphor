@@ -119,6 +119,10 @@ export type LocalRuntimeMode = 'in-app' | 'daemon'
 /** This Mac's runtime, its one-time move to the Phosphor service and that service's health. */
 export interface LocalMachineStatus {
   mode: LocalRuntimeMode
+  /**
+   * `repairing` in daemon mode with a `failure`: the commit landed but a
+   * post-commit step (device re-key, quarantine) is pending; the next launch replays it.
+   */
   migration:
     | 'not-needed'
     | 'waiting'
