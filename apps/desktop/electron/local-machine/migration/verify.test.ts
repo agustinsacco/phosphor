@@ -67,7 +67,7 @@ function setup() {
     journal: stagedJournal(plan),
     index: indexFor(plan),
     witness: WITNESS,
-    archives: [archive()],
+    archives: { entries: [archive()], truncated: false },
     desktop: { agentDir: AGENT, sessionsRoot: SESSIONS },
     signal: new AbortController().signal,
   }
@@ -123,7 +123,12 @@ describe('verifyMigration', () => {
     ],
     ['G5', ({ ports }) => Object.assign(ports, { liveRoutines: () => 2 })],
     ['G6', ({ ports }) => Object.assign(ports, { exists: () => false })],
-    ['G6', ({ input }) => Object.assign(input, { archives: [] })],
+    ['G6', ({ input }) => Object.assign(input, { archives: { entries: [], truncated: false } })],
+    [
+      'G6',
+      ({ input }) =>
+        Object.assign(input, { archives: { entries: input.archives.entries, truncated: true } }),
+    ],
     ['G7', ({ ports }) => Object.assign(ports, { accounts: () => 99 })],
     [
       'G8',

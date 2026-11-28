@@ -6,6 +6,7 @@ import type { ArchiveRecord } from '@phosphor/session-runtime/lane-archive/stora
 import { sessionPathKey } from '@phosphor/session-runtime/pi/session-path-lock'
 import { IMPORT_STEPS, stepDone, type ImportStep, type MigrationJournal } from './journal'
 import { sectionHash, type MigrationPlan } from './plan'
+import type { ArchiveListing } from './scan'
 import { witnessChanges, type SessionWitness } from './witness'
 
 /**
@@ -52,7 +53,8 @@ export interface VerifyInput {
   readonly journal: MigrationJournal
   readonly index: OwnerIndex
   readonly witness: SessionWitness | null
-  readonly archives: readonly ArchiveRecord[]
+  /** Desktop's archive list now; a truncated one fails G6. */
+  readonly archives: ArchiveListing
   readonly desktop: { readonly agentDir: string; readonly sessionsRoot: string }
   readonly signal: AbortSignal
 }
@@ -162,8 +164,9 @@ export async function verifyMigration(input: VerifyInput, ports: VerifyPorts): P
       'G6',
       () =>
         staged(input, 'archives') &&
-        input.archives.length === input.plan.expected.archives &&
-        input.archives.every((record) => parkedPresent(record, ports.exists)),
+        !input.archives.truncated &&
+        input.archives.entries.length === input.plan.expected.archives &&
+        input.archives.entries.every((record) => parkedPresent(record, ports.exists)),
     ],
     [
       'G7',

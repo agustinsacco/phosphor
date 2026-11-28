@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, realpathSync, statSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { app } from 'electron'
+import { errnoIs } from '@phosphor/session-runtime/fs-safety'
 import { createLaneArchiveStorage } from '@phosphor/session-runtime/lane-archive/storage'
 import {
   isOwnerLockHolderLive,
@@ -15,9 +17,11 @@ import { listWorktrees } from '../../fs/git-worktrees'
 import { retainedWorkspaces } from '../../maintenance/conversations'
 import {
   listSessions,
+  parseSessionFile,
   piAgentDir,
   piSessionsRoot,
   readSavedTranscript,
+  sessionDirForCwd,
 } from '../../pi/session-scanner'
 import { prefs } from '../../prefs/backend'
 import { routinesFileName } from '../../routines'
@@ -102,6 +106,17 @@ function crashHook(
   }
 }
 
+/** Every transcript file in `folder`'s session directory, whether or not the scanner lists it. */
+async function sessionFiles(folder: string): Promise<string[]> {
+  const dir = sessionDirForCwd(folder)
+  try {
+    return (await readdir(dir)).filter((f) => f.endsWith('.jsonl')).map((f) => join(dir, f))
+  } catch (error) {
+    if (errnoIs(error, 'ENOENT')) return []
+    throw error
+  }
+}
+
 /** Claude accounts are their own pref, which getPrefs() never returns: the plan needs both. */
 function migrationPrefs() {
   return { ...getPrefs(), claudeAccounts: getClaudeAccountPrefs() }
@@ -171,12 +186,14 @@ export function desktopGatePorts(postCommit: PostCommitSteps): GatePorts {
           listSessions,
           listWorktrees,
           retainedWorkspaces,
-          archives: async () => (await lanes.list()).entries,
+          archives: () => lanes.list(),
+          sessionFiles,
+          isSession: async (path) => (await parseSessionFile(path, 0)) !== null,
           exists: existsSync,
           size: (path) => statSync(path, { throwIfNoEntry: false })?.size ?? 0,
           routinesCopy,
         }),
-      archives: async () => (await lanes.list()).entries,
+      archives: () => lanes.list(),
       verify: {
         ...fileVerifyPorts,
         readTranscript: readSavedTranscript,

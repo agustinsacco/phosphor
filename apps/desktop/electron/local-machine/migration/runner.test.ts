@@ -60,7 +60,10 @@ function world(over: Partial<RunnerPorts> = {}) {
       ...planFacts({ migrationId, machineId }),
       routines: null,
     }),
-    archives: async () => planFacts().archives.map((a) => a.record),
+    archives: async () => ({
+      entries: planFacts().archives.map((a) => a.record),
+      truncated: false,
+    }),
     verify: {
       readTranscript: async () => [],
       identity: (path) => ({ real: path, dev: 1, ino: 1, size: 1, isFile: true }),
@@ -160,6 +163,21 @@ describe('runMigration', () => {
       code: 'internal',
       error: 'TypeError: cannot read the archive list',
     })
+  })
+
+  it('an incomplete inventory aborts at the plan with its counts logged, before anything is staged', async () => {
+    const w = world()
+    const scan: RunnerPorts['scan'] = async (input) => ({
+      ...(await w.ports.scan(input)),
+      incomplete: { archives: 1000 },
+    })
+    const outcome = await runMigration(
+      { ...w.ports, scan },
+      { previous: null, machineId: MACHINE_ID },
+    )
+    expect(outcome).toMatchObject({ kind: 'aborted', code: 'incomplete-archives' })
+    expect(w.log).toHaveBeenCalledWith('migration.incomplete', { source: 'archives', count: 1000 })
+    expect(w.service.calls).not.toContain('owner.migrate.import')
   })
 
   it('the 120 s budget aborts before the commit point', async () => {

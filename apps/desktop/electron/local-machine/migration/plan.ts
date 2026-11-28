@@ -5,7 +5,7 @@ import { repositoryIdForPath } from '@phosphor/session-runtime/host-local/reposi
 import { atomicRecord, readBounded } from '@phosphor/session-runtime/host-install/files'
 import { canonicalJson, sha256Hex } from '@phosphor/session-runtime/ops/redact'
 import type { ImportStep } from './journal'
-import type { PlanFacts, PlanSessionFact } from './plan-facts'
+import type { IncompleteSource, PlanFacts, PlanSessionFact } from './plan-facts'
 import {
   accountsSection,
   archivesSection,
@@ -45,8 +45,14 @@ export interface PlanCounts {
 /**
  * Why the plan refuses to migrate. `limits` keeps This Mac in-app with a
  * notice (N6); every other refusal is a gate failure with that code.
+ * `incomplete-*` comes first: a source that could not be read in full.
  */
-export type PlanRefusal = 'limits' | 'folder-spellings' | 'routine-folder' | `invalid-${ImportStep}`
+export type PlanRefusal =
+  | `incomplete-${IncompleteSource}`
+  | 'limits'
+  | 'folder-spellings'
+  | 'routine-folder'
+  | `invalid-${ImportStep}`
 
 export interface MigrationPlan {
   readonly version: 1
@@ -118,7 +124,9 @@ export function spotLanes(facts: PlanFacts, lanes: readonly PlanSessionFact[]): 
 }
 
 function refusalsOf(facts: PlanFacts, lanes: number, sections: PlanSections): PlanRefusal[] {
-  const refusals: PlanRefusal[] = []
+  const refusals: PlanRefusal[] = (Object.keys(facts.incomplete) as IncompleteSource[])
+    .sort()
+    .map((source) => `incomplete-${source}` as const)
   if (facts.folders.length > HOST_LIMITS.repositoriesPerHost || lanes > HOST_LIMITS.lanesPerHost)
     refusals.push('limits')
   if (facts.duplicateFolders.length > 0) refusals.push('folder-spellings')

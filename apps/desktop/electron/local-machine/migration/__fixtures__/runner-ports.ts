@@ -27,7 +27,10 @@ export function runnerPorts(userData: string, over: Partial<GateRunnerPorts> = {
       ...planFacts({ migrationId, machineId }),
       routines: null,
     }),
-    archives: async () => planFacts().archives.map((a) => a.record),
+    archives: async () => ({
+      entries: planFacts().archives.map((a) => a.record),
+      truncated: false,
+    }),
     verify: {
       readTranscript: async () => [],
       identity: (path) => ({ real: path, dev: 1, ino: 1, size: 1, isFile: true }),

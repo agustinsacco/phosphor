@@ -113,7 +113,9 @@ function ports(over: Partial<ScanPorts> = {}): ScanPorts {
       worktree('/fx/stale', { prunable: true }),
     ],
     retainedWorkspaces: async () => [GONE],
-    archives: async () => [],
+    archives: async () => ({ entries: [], truncated: false }),
+    sessionFiles: async (dir) => (sessions[dir] ?? []).map((m) => m.path),
+    isSession: async () => true,
     exists: (p) => p !== GONE,
     size: () => 10,
     routinesCopy: null,
@@ -238,11 +240,21 @@ describe('scanPlanFacts', () => {
 })
 
 describe('scanPlanFacts: a complete inventory or none', () => {
-  const record = (n: number) => ({ id: String(n).repeat(64) }) as unknown as ArchiveRecord
+  const record = (n: number) =>
+    ({
+      version: 1,
+      id: String(n).repeat(64),
+      title: 'A',
+      cwd: REPO,
+      archivedAt: n,
+      state: 'archived',
+    }) as ArchiveRecord
 
   it('refuses a truncated archive list before the commit point, never a subset', async () => {
     const entries = [record(1), record(2)]
-    const facts = await scanPlanFacts(ports({ archives: async () => ({ entries, truncated: true }) }))
+    const facts = await scanPlanFacts(
+      ports({ archives: async () => ({ entries, truncated: true }) }),
+    )
     expect(facts.incomplete).toEqual({ archives: 2 })
     expect(buildPlan(facts).refusals).toContain('incomplete-archives')
   })

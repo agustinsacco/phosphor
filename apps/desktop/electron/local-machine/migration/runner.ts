@@ -1,7 +1,6 @@
 import { join } from 'node:path'
 import { OwnerCallError } from '@phosphor/host-client/owner'
 import type { OwnerIndex, OwnerLaneRow } from '@phosphor/shared/host-protocol-owner'
-import type { ArchiveRecord } from '@phosphor/session-runtime/lane-archive/storage'
 import { canonicalJson, sha256Hex } from '@phosphor/session-runtime/ops/redact'
 import { BackupFailed, backupDirFor, backupUserData } from './backup'
 import { rollForward, type CommitOutcome, type CommitPorts } from './commit'
@@ -17,6 +16,7 @@ import {
 import type { OwnerChannel } from './owner-channel'
 import { buildPlan, sectionHash, writePlan, type MigrationPlan } from './plan'
 import type { PlanFacts } from './plan-facts'
+import type { ArchiveListing } from './scan'
 import { countRoutines } from './scan-routines'
 import { gateCode, verifyMigration, type VerifyPorts } from './verify'
 import { takeWitness, writeWitness, readWitness } from './witness'
@@ -44,7 +44,7 @@ export interface RunnerPorts extends CommitPorts {
     backupDir: string
     routinesCopy: string | null
   }) => Promise<PlanFacts>
-  readonly archives: () => Promise<readonly ArchiveRecord[]>
+  readonly archives: () => Promise<ArchiveListing>
   readonly verify: Omit<VerifyPorts, 'witnessNow' | 'copiedRoutines' | 'liveRoutines'>
   readonly desktop: { readonly agentDir: string; readonly sessionsRoot: string }
   readonly budgetMs?: number
@@ -136,7 +136,7 @@ async function stage(run: Run, plan: MigrationPlan): Promise<void> {
   }
 }
 
-async function verify(run: Run, plan: MigrationPlan, archives: readonly ArchiveRecord[]) {
+async function verify(run: Run, plan: MigrationPlan, archives: ArchiveListing) {
   const { ports, backupDir } = run
   const live = join(ports.userData, ports.routinesFile)
   const index = await indexPages(ports.owner)
@@ -180,6 +180,8 @@ async function prepare(run: Run): Promise<void> {
   const plan = await step(run, 'plan', async () => {
     const routinesCopy = manifest.routines ? join(backupDir, manifest.routines.name) : null
     const facts = await ports.scan({ migrationId, machineId, backupDir, routinesCopy })
+    for (const [source, count] of Object.entries(facts.incomplete))
+      ports.log('migration.incomplete', { source, count })
     const built = buildPlan(facts, await serviceLaneIds(ports.owner))
     if (built.refusals.length > 0) throw new StepFailed(built.refusals[0]!)
     const digest = writePlan(backupDir, built)
