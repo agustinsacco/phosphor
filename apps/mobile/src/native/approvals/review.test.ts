@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import type { ReviewAnswer } from './session'
 import { createExpoApprovals, type ReviewOutcome } from './review'
 import {
+  choose,
   CLIENT,
   confirmRecord,
   plainDialog,
@@ -21,15 +22,15 @@ interface Case {
 
 /** Resolves the sheet only after `during` changed the world mid-prompt. */
 const answerAfter =
-  (during: (h: Harness, approvals: Approvals) => void, answer: ReviewAnswer = 'approve') =>
+  (during: (h: Harness, approvals: Approvals) => void, answer = 'approve') =>
   (h: Harness, approvals: Approvals) => {
-    h.t.answer = async () => {
+    h.t.answer = async (sheet) => {
       during(h, approvals)
-      return answer
+      return choose(answer)(sheet)
     }
   }
 const deny = (h: Harness) => {
-  h.t.answer = async () => 'deny'
+  h.t.answer = choose('deny')
   h.t.biometric = async () => {
     throw new Error('Deny needs no biometric.')
   }
@@ -64,7 +65,7 @@ const CASES: Case[] = [
   {
     kinds: ['plain'],
     name: 'expired',
-    setup: (h) => (h.t.dialog.receivedAt = Date.now() - 61_000),
+    setup: (h) => (h.t.dialog.expires = Date.now() - 1),
     outcome: 'expired',
     decisions: 0,
   },
@@ -105,7 +106,7 @@ const CASES: Case[] = [
   {
     kinds: ['plain'],
     name: 'restored timed plain dialog: approve',
-    setup: (h) => (h.t.dialog.restored = true),
+    setup: (h) => (h.t.dialog.ageUnknown = true),
     outcome: 'changed',
     decisions: 0,
   },
@@ -113,7 +114,7 @@ const CASES: Case[] = [
     kinds: ['plain'],
     name: 'restored timed plain dialog: deny',
     setup: (h) => {
-      h.t.dialog.restored = true
+      h.t.dialog.ageUnknown = true
       deny(h)
     },
     outcome: 'denied',
@@ -122,7 +123,7 @@ const CASES: Case[] = [
   {
     kinds: ALL,
     name: 'cancel',
-    setup: (h) => (h.t.answer = async () => 'cancel'),
+    setup: (h) => (h.t.answer = async () => 'cancel' as const),
     outcome: 'cancelled',
     decisions: 0,
   },
@@ -185,8 +186,10 @@ const CASES: Case[] = [
     kinds: ALL,
     name: 'expiry while the sheet is open',
     setup: (h) => {
-      if (h.t.kind === 'plain') h.t.dialog.request = plainDialog(40)
-      else h.t.record = confirmRecord(h.t.kind, { expiresAt: Date.now() + 40 })
+      if (h.t.kind === 'plain') {
+        h.t.dialog.request = plainDialog(40)
+        h.t.dialog.expires = Date.now() + 40
+      } else h.t.record = confirmRecord(h.t.kind, { expiresAt: Date.now() + 40 })
       h.t.answer = () => new Promise(() => {})
     },
     outcome: 'expired',
@@ -254,7 +257,7 @@ it('a second review while one is open is busy, and the first still sends exactly
   h.t.answer = () => new Promise((r) => (release = r))
   const first = approvals.review(h.ref)
   await expect(approvals.review(h.ref)).resolves.toBe('busy')
-  release('approve')
+  release(1)
   await expect(first).resolves.toBe('approved')
   expect(h.t.decisions).toHaveLength(1)
 })
@@ -295,7 +298,7 @@ it('answers a permission-gate select with its own allow and deny options', async
       title: 'Dangerous command (rm -rf):\n\n  rm -rf build\n\nAllow?',
       options: ['Yes', 'No'],
     }
-    h.t.answer = async () => answer
+    h.t.answer = choose(answer === 'approve' ? 'Yes' : 'deny')
     await createExpoApprovals(h.deps).review(h.ref)
     expect(h.t.decisions).toEqual([
       [
@@ -315,11 +318,14 @@ it('shows the Host record, not realm text, and reopens a cancelled lane dialog',
     {
       title: 'Phosphor: Stop',
       message: 'Requested by Studio · lane.stop\n\nStop this lane',
-      approvable: true,
+      choices: [
+        { label: 'Deny', tone: 'deny' },
+        { label: 'Approve', tone: 'approve' },
+      ],
     },
   ])
   const lane = reviewHarness('bound')
-  lane.t.answer = async () => 'cancel'
+  lane.t.answer = async () => 'cancel' as const
   await createExpoApprovals(lane.deps).review(lane.ref)
   expect(lane.t.reopened).toEqual([['remote-0123456789abcdef', lane.t.dialog.request]])
   expect(lane.t.authority?.client).toBe(CLIENT)

@@ -1,6 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
 import type { ExtensionUIRequest } from '@phosphor/shared/rpc'
 import { CONFIRM, confirmInfo, expoHost, HOST } from './__fixtures__/expo-host'
+import { choose } from './__fixtures__/review-harness'
 
 // Dispatcher-level: every realm route to an approval reaches the REAL Host ops adapter zero
 // times; the native review sends exactly one decision. `realm` is the broker's guard then R;
@@ -89,7 +90,20 @@ it('realm extensionUiResponse confirmed is refused on both layers', async () => 
   expect(t.world.laneAnswers).toEqual([])
 })
 
-it('a realm value reply to a select-based dangerous-command prompt is refused; an ordinary select is not', async () => {
+it('a realm cancel of a confirm is refused inside R: on the Host it would be a deny', async () => {
+  const t = await setup()
+  const info = await lane(t)
+  t.host.emitUi(info.laneId, bound)
+  await settle()
+  const cancel = { type: 'extension_ui_response', id: 'bound', cancelled: true }
+  await expect(t.realm('pi:extensionUiResponse', info.sessionId, cancel)).resolves.toMatchObject({
+    error: expect.stringContaining('review screen'),
+  })
+  await settle()
+  expect(t.world.laneAnswers).toEqual([])
+})
+
+it('a realm reply or cancel to any select is refused; an input reply is not', async () => {
   const t = await setup()
   const info = await lane(t)
   t.host.emitUi(info.laneId, dangerous)
@@ -99,18 +113,28 @@ it('a realm value reply to a select-based dangerous-command prompt is refused; a
     title: 'Pick a colour',
     options: ['Red', 'Blue'],
   })
-  await settle()
-  const yes = { type: 'extension_ui_response', id: 'gate', value: 'Yes' }
-  await expect(t.realm('pi:extensionUiResponse', info.sessionId, yes)).resolves.toMatchObject({
-    error: expect.stringContaining('review screen'),
+  t.host.emitUi(info.laneId, {
+    type: 'extension_ui_request',
+    id: 'name',
+    method: 'input',
+    title: 'Name it',
   })
+  await settle()
+  for (const reply of [
+    { type: 'extension_ui_response', id: 'gate', value: 'Yes' },
+    { type: 'extension_ui_response', id: 'pick', value: 'Red' },
+    { type: 'extension_ui_response', id: 'pick', cancelled: true },
+  ])
+    await expect(t.realm('pi:extensionUiResponse', info.sessionId, reply)).resolves.toMatchObject({
+      error: expect.stringContaining('review screen'),
+    })
   await settle()
   expect(t.world.laneAnswers).toEqual([])
-  const red = { type: 'extension_ui_response', id: 'pick', value: 'Red' }
-  await expect(t.realm('pi:extensionUiResponse', info.sessionId, red)).resolves.toEqual({
+  const name = { type: 'extension_ui_response', id: 'name', value: 'topic' }
+  await expect(t.realm('pi:extensionUiResponse', info.sessionId, name)).resolves.toEqual({
     value: undefined,
   })
-  expect(t.world.laneAnswers).toEqual([{ ...red }])
+  expect(t.world.laneAnswers).toEqual([{ ...name }])
 })
 
 it('a realm Brain approval write is refused by channel, by op and inside R', async () => {
@@ -137,7 +161,7 @@ it.each(['approve', 'deny'] as const)(
   'native review of a machine ask sends exactly one %s',
   async (answer) => {
     const t = await setup()
-    t.world.answer = async () => answer
+    t.world.answer = choose(answer)
     await expect(t.approvals.review({ hostId: HOST, confirmId: CONFIRM })).resolves.toBe(
       answer === 'approve' ? 'approved' : 'denied',
     )
@@ -172,7 +196,7 @@ it('an approval in flight across a reconnect settles unknown and is never resent
   for (let i = 0; i < 100 && !t.world.opsFrames.some((f) => f.type === 'command'); i++)
     await settle()
   t.world.pairs.at(-1)!.sever()
-  await expect(outcome).resolves.toBe('changed')
+  await expect(outcome).resolves.toBe('unknown')
   await t.bypass('hosts:reconnect', HOST)
   await t.ready()
   await settle()

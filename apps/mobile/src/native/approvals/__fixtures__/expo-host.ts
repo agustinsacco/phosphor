@@ -12,7 +12,8 @@ import { createOpsAdapter } from '../../../../../host/src/ops/adapter'
 import { createOpsGuard } from '../../../bridge/ops-guard'
 import type { ApprovalResult } from '../../approval'
 import { createExpoApprovals } from '../review'
-import type { ReviewAnswer } from '../session'
+import type { ReviewAnswer, ReviewSheet } from '../session'
+import { choose } from './review-harness'
 
 export const OWNER = '11111111-1111-4111-8111-111111111111'
 export const CLIENT = '22222222-2222-4222-8222-222222222222'
@@ -53,7 +54,7 @@ export async function expoHost() {
     connection: (hostId) => remote.hosts.connection(hostId),
     lanes: () => remote.lanes,
     gate: { confirm: () => world.biometric() },
-    ui: { ask: () => world.answer() },
+    ui: { ask: (sheet) => world.answer(sheet) },
     authority: () => ({ owner: OWNER, client: CLIENT, document: 'doc', epoch: 1 }),
     now: Date.now,
   })
@@ -129,7 +130,7 @@ function createWorld() {
     /** Ops whose dispatch never answers, to hold a decision in flight. */
     hang: new Set<string>(),
     pairs: [] as ReturnType<typeof createLoopbackPair>[],
-    answer: async (): Promise<ReviewAnswer> => 'approve',
+    answer: choose('approve') as (sheet: ReviewSheet) => Promise<ReviewAnswer>,
     biometric: async (): Promise<ApprovalResult> => 'approved',
   }
 }
