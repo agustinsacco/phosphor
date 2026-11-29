@@ -140,9 +140,14 @@ rows that open the same Review as Settings → Agent. Home and Settings → Agen
 them through one query (`features/agent-control/approvalQuery.ts`): on focus, on the
 machine's approvals change, after a decision, on a reconnect (a new connection reads
 again and never shows the old connection's list) and every 30 s while Home or that
-Settings section is open. A failed read keeps the last list with a quiet "Could not
-refresh requests" marker. An ask past its expiry leaves the list; an open Review whose
-ask expires says "This request expired." and disables Approve. Over every machine's
+Settings section is open. A read is sent only on the machine's current connection, and a
+reply that lands after its connection, a newer read or a change of the client's owner
+(`clearCompactUi`) is dropped. A failed read keeps the last list with a quiet "Could not
+refresh requests" marker. An ask leaves the list and the badge at its expiry, whether or not
+a read succeeds. An open Review is held outside the board, so a refresh that drops its ask
+leaves it open; when the ask expires it says "This request expired." and disables Approve.
+A Review belongs to the connection its ask was read on: it closes when that connection goes,
+and a decision checks it again before each send. Over every machine's
 lanes, a Host that is not connected is named, since its lanes and asks cannot be
 read. The Home tab badges what Needs you counts: lanes that need you plus machine asks. Machine chips under the title
 scope the list to one machine's `/lanes/:machine` page, the same Host lane tree
@@ -195,13 +200,14 @@ the Host lane's pi only while this browser holds a running lane
 The [Slack thread links](lanes.md#slack-thread-links) follow the PR button in
 both headers once the lane's transcript mentions a thread.
 A confirmed action closes the sheet; a refusal stays to say why.
-At both widths the lane's chat stays mounted, hidden and inert, under the other panes, as
-Desktop's chat stays under a global page: Chat → Changes → Chat returns to the row the
+At both widths the lane's chat mounts when the lane first shows Chat (a pane opened
+directly mounts no transcript) and then stays mounted, hidden and inert, under the other
+panes, as Desktop's chat stays under a global page: Chat → Changes → Chat returns to the row the
 reader left, or to the tail while it was following, through a reconnect too. A lane opens
 on its latest turn, and another lane does not inherit the place
 (`apps/web/e2e/scroll-memory.spec.ts`). While covered, its transcript holds the rows it
-showed and catches up when Chat returns (`useShownChat`), and its composer, status strip and
-fork picker are unmounted, so no menu they portal outlives the switch; the draft is kept.
+showed and catches up when Chat returns (`useShownChat`); its rows read the transcript's held
+tools, not their own subscription. Its composer, status strip and fork picker are unmounted, so no menu they portal outlives the switch; the draft is kept.
 There are no tabs, machine filter or pane tab strip inside a lane. A
 reader sees the locked composer at both widths, as on Desktop ([chat](chat.md#remote-lanes)).
 Wider browsers keep the pane tabs, whose Subagents tab carries Desktop's badge and which end with the Session options button, and the control row
@@ -278,7 +284,8 @@ not available, and a `!command` is refused with its draft kept. It shows model-a
 blocks, Host files) as escaped source, with no Blob, frame or staging request
 (`htmlPreview`). Machine management (add, rename, reach, remove) needs only
 Control, not `machineSettings`, so the phone app keeps it. `dismissTopLayer()` in
-`components/Modal.tsx`, exported from `@phosphor/client-ui/compact`, closes what Escape would close, for a Back that is not a key.
+`components/Modal.tsx`, exported from `@phosphor/client-ui/compact`, closes what Escape would close, for a Back that is not a key,
+including an extension's select, confirm, input or editor dialog.
 The Settings page frames Desktop's `SettingsSurface`: the same search field, section
 navigation and sections, listed by platform capability
 ([settings](settings.md#sections-and-capabilities)). The browser shows Appearance,
