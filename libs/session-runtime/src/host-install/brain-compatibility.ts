@@ -36,11 +36,19 @@ const abortedBeforeVerify = (id: string) =>
       '"desktopVersion":"[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}([-+][0-9A-Za-z.-]{1,64})?"\\}\\n$',
   )
 
+function readHistoryDirectory(path: string): string[] | undefined {
+  if (!lstatSync(path).isDirectory()) return undefined
+  // Listing checks read permission but can succeed without search permission. Looking up
+  // the literal `/.` checks search using the process's effective credentials.
+  lstatSync(`${path}/.`)
+  return readdirSync(path)
+}
+
 function abortedBeforeVerifyMove(root: string, id: string): boolean {
+  if (!MOVE_ID.test(id)) return false
   const move = join(root, id)
-  if (!MOVE_ID.test(id) || !lstatSync(move).isDirectory()) return false
-  const entries = readdirSync(move)
-  if (entries.length !== 1 || entries[0] !== 'state.json') return false
+  const entries = readHistoryDirectory(move)
+  if (entries?.length !== 1 || entries[0] !== 'state.json') return false
   const record = join(move, 'state.json')
   const info = lstatSync(record)
   return (
@@ -51,13 +59,12 @@ function abortedBeforeVerifyMove(root: string, id: string): boolean {
 /**
  * Whether `brain-handover` holds only moves aborted before `verify` (or nothing, after an
  * aborted claim). Such a move never pinned the install nor owned a Brain, so it is history. A
- * claim, any other state or entry, a link or an unreadable record still requires a qualified
+ * claim, any other state or entry, a link, or inaccessible history still requires a qualified
  * bundle. Mirrored by `history_only_handover` in tools/host-release/install.sh.in.
  */
 function historyOnlyHandover(root: string): boolean {
   try {
-    if (!lstatSync(root).isDirectory()) return false
-    return readdirSync(root).every((id) => abortedBeforeVerifyMove(root, id))
+    return readHistoryDirectory(root)?.every((id) => abortedBeforeVerifyMove(root, id)) ?? false
   } catch {
     return false
   }
