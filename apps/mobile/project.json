@@ -1,0 +1,9 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "mobile",
+  "root": "apps/mobile",
+  "sourceRoot": "apps/mobile/src",
+  "projectType": "application",
+  "tags": ["scope:client"],
+  "implicitDependencies": ["host-client", "shared"]
+}
