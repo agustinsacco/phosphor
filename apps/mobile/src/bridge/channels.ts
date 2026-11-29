@@ -26,7 +26,6 @@ export const NO_TERMINAL = 'Terminals aren’t available in the phone app.'
 export const NO_FILE_WRITES = 'File editing isn’t available in the phone app.'
 export const NO_CONFIGURE = 'Machine settings are managed on Desktop or in the browser.'
 export const NO_LIVE_HTML = 'Live HTML previews aren’t available in the phone app.'
-export const ATTACHMENTS_TOO_LARGE = 'Attachments over 16 MB can’t be sent from the phone yet.'
 
 const admit = (decode: ArgDecoder, phase: AccountPhase = 'ready') =>
   ({ kind: 'admit', decode, phase }) as const

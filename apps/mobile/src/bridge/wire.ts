@@ -43,7 +43,7 @@ export function fitsEnvelope(text: string): boolean {
   return text.length <= max && (text.length <= max / 3 || utf8Length(text) <= max)
 }
 
-/** Base64 for a decoded byte count; a stream must fit the bridge's 16 MiB. */
+/** A message whose encoding exceeds one bridge stream (16 MiB) is refused with this text. */
 export const STREAM_TOO_LARGE = 'This answer is too large for the phone app.'
 
 /**
@@ -60,8 +60,8 @@ export function createOutbound(endpoint: RealmEndpoint, document: string, epoch:
   function stream(text: string, first: number, at: number) {
     const bytes = new TextEncoder().encode(text)
     const size = MOBILE_BRIDGE_LIMITS.partBytes
-    const parts = Math.ceil(bytes.length / size)
     if (bytes.length > MOBILE_BRIDGE_LIMITS.streamBytes) return false
+    const parts = Math.ceil(bytes.length / size)
     seq = first + parts - 1
     for (let index = 0; index < parts; index++) {
       const part = {

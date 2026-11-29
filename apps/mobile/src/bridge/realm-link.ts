@@ -9,7 +9,7 @@ import {
 import type { PhosphorPlatform } from '@phosphor/shared/ipc'
 import { createForwarder, type Forwarder } from './forward'
 import { laneTopic } from './topics'
-import { createOutbound, type Outbound, type RealmEndpoint } from './wire'
+import { STREAM_TOO_LARGE, createOutbound, type Outbound, type RealmEndpoint } from './wire'
 
 export type InvokeOutcome =
   { status: 'ok'; value: unknown } | { status: 'error' | 'not-sent' | 'unknown'; message: string }
@@ -139,6 +139,19 @@ interface Session {
   offGlobal: () => void
 }
 
+/** Results for the current document; one too large for a stream still gets an answer. */
+function replier(s: Session): Reply {
+  return (replyTo, outcome) => {
+    const sent = s.out?.send(
+      outcome.status === 'ok'
+        ? { type: 'result', replyTo, status: 'ok', value: (outcome.value ?? null) as never }
+        : { type: 'result', replyTo, status: outcome.status, message: outcome.message },
+    )
+    if (sent === 0)
+      s.out?.send({ type: 'result', replyTo, status: 'error', message: STREAM_TOO_LARGE })
+  }
+}
+
 /**
  * One realm document over one endpoint: STATE.md fencing (document, epoch, seq), the call
  * window, event forwarding and the lane topics this document opened.
@@ -146,12 +159,7 @@ interface Session {
 export function createRealmLink(endpoint: RealmEndpoint, core: LinkCore) {
   const s: Session = { lastSeq: 0, offGlobal: () => {} }
   const parts = createBridgeReassembler('to-native')
-  const reply: Reply = (replyTo, outcome) =>
-    s.out?.send(
-      outcome.status === 'ok'
-        ? { type: 'result', replyTo, status: 'ok', value: (outcome.value ?? null) as never }
-        : { type: 'result', replyTo, status: outcome.status, message: outcome.message },
-    )
+  const reply = replier(s)
   const enqueue = (topic: string, args: unknown[]) => s.forwarder?.enqueue(topic, args)
   const lanes = laneWatch(core, enqueue)
   const calls = callWindow(core, reply, lanes.track)
