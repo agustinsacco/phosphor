@@ -370,9 +370,8 @@ export function quietDraftRevision(key: DraftKey): number | null {
 /**
  * Fill `key`'s composer with a copy of `record` (a recovered draft), once its
  * images have loaded, only if the composer is still empty, unedited since
- * `revision` and has no write pending. The images lose their blob ids, so the
- * normal save path writes blobs of its own and owns the new draft. False when
- * the composer changed meanwhile.
+ * `revision` and has no write pending; false otherwise. Images lose their blob
+ * ids, so the normal save path writes its own and owns the new draft.
  */
 export async function fillDraftCopy(
   key: DraftKey,

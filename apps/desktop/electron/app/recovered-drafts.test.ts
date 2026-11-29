@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, expect, it } from 'vitest'
 import type { ComposerDraftRecord } from '@shared/models'
 import {
   actOnRecoveredDraft,
