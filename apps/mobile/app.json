@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "Phosphor",
+    "slug": "phosphor-mobile",
+    "version": "0.1.0",
+    "scheme": "phosphor",
+    "platforms": ["ios", "android"],
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "works.phosphor.mobile",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "works.phosphor.mobile"
+    },
+    "plugins": ["expo-router", "expo-status-bar"],
+    "experiments": {
+      "tsconfigPaths": false
+    }
+  }
+}

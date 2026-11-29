@@ -1,0 +1,45 @@
+{
+  "name": "phosphor-mobile",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Phosphor for iOS and Android (Expo). Not released.",
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start --dev-client",
+    "ios": "expo run:ios",
+    "android": "expo run:android",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.tests.json",
+    "test": "jest",
+    "check:deps": "expo install --check",
+    "check:config": "expo config --type public --json",
+    "bundle": "expo export --platform ios --platform android --output-dir dist --clear"
+  },
+  "dependencies": {
+    "cron-parser": "^5.10.1",
+    "expo": "~58.1.0",
+    "expo-constants": "~58.0.16",
+    "expo-dev-client": "~58.0.22",
+    "expo-linking": "~58.0.17",
+    "expo-router": "~58.0.33",
+    "expo-status-bar": "~58.0.5",
+    "luxon": "^3.7.2",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.30.1",
+    "react-native-svg": "15.16.0",
+    "typebox": "^1.3.10"
+  },
+  "overrides": {
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/luxon": "^3.7.6",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "jest": "^30.5.2",
+    "jest-expo": "~58.0.16",
+    "typescript": "~6.0.3"
+  }
+}
