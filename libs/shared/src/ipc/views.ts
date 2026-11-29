@@ -119,6 +119,10 @@ export type LocalRuntimeMode = 'in-app' | 'daemon'
 /** This Mac's runtime, its one-time move to the Phosphor service and that service's health. */
 export interface LocalMachineStatus {
   mode: LocalRuntimeMode
+  /**
+   * `repairing` in daemon mode with a `failure`: the commit landed but a
+   * post-commit step (device re-key, quarantine) is pending; the next launch replays it.
+   */
   migration:
     | 'not-needed'
     | 'waiting'
@@ -150,6 +154,47 @@ export interface LocalMachineStatus {
    * cannot finish says why. `detail` is the installer's own text; `version` the release.
    */
   install?: LocalServiceInstall
+  /**
+   * Packaged builds only: This Mac is locked (daemon mode, no in-app lanes)
+   * until its lanes move to the Phosphor service. Absent otherwise.
+   */
+  blocked?: LocalMachineBlock
+  /**
+   * With `notice: 'limits'`: This Mac's folder and lane counts and the service's
+   * limits. It keeps running in-app; the next launch under the limits moves it.
+   */
+  limits?: LocalMachineLimits
+  /**
+   * With `migration: 'failed'` in-app: what the last move refused and what it
+   * names (folders, repositories, files), so the notice says what to change.
+   */
+  refusal?: LocalMachineRefusal
+}
+
+export interface LocalMachineRefusal {
+  /** The journal's failure code (`folder-spellings`, `incomplete-worktrees`, `budget`, …). */
+  code: string
+  /** The folders, repositories or files it names; at most 20. */
+  items?: string[]
+  /** How many there were, when that is the point. */
+  count?: number
+}
+
+export interface LocalMachineLimits {
+  folders: number
+  lanes: number
+  maxFolders: number
+  maxLanes: number
+}
+
+export interface LocalMachineBlock {
+  /**
+   * `setup`: the service is not set up and in standby yet; `unsupported`: no
+   * service location for this computer.
+   */
+  reason: 'setup' | 'unsupported'
+  /** Transcripts in Desktop's folders waiting to move, when counted. */
+  waitingLanes?: number
 }
 
 export interface LocalServiceInstall {

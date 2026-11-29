@@ -109,6 +109,84 @@ it('explains protected storage and offers an explicit key access retry after fai
   expect(el.textContent).not.toContain('Retry key access')
 })
 
+it('says when the move committed but this Mac’s old settings still need repair', async () => {
+  current = {
+    ...ready,
+    migration: 'repairing',
+    step: 'quarantine',
+    failure: { step: 'quarantine', code: 'post-commit-pending' },
+  }
+  await show()
+  expect(el.textContent).toContain('This Mac’s lanes are on the Phosphor service')
+  expect(el.textContent).toContain('tries again the next time Phosphor starts')
+  expect(el.textContent).toContain('quarantine: post-commit-pending')
+  await click('Export diagnostics')
+  expect(action).toHaveBeenCalledWith('export-diagnostics')
+  push(ready)
+  expect(el.textContent).not.toContain('tries again the next time')
+})
+
+it('locks This Mac until its lanes move: says how many wait, why, and offers Retry', async () => {
+  current = {
+    mode: 'daemon',
+    migration: 'not-needed',
+    service: 'down',
+    blocked: { reason: 'setup', waitingLanes: 12 },
+    install: { state: 'failed', detail: 'systemctl --user: no user session' },
+  }
+  await show()
+  expect(el.textContent).toContain('This Mac’s lanes are moving to the Phosphor service')
+  expect(el.textContent).toContain('12 lanes are waiting to move. Nothing was deleted.')
+  expect(el.textContent).toContain('systemctl --user: no user session')
+  expect(el.textContent).not.toContain('Start service')
+  await click('Retry')
+  expect(action).toHaveBeenCalledWith('retry-migration')
+  push({ ...current, blocked: { reason: 'unsupported' } })
+  expect(el.textContent).toContain('isn’t available for this computer')
+})
+
+it('a refusal the user must fix: in-app, naming the folder, repo or routine and what to do', async () => {
+  current = {
+    mode: 'in-app',
+    migration: 'failed',
+    failure: { step: 'plan', code: 'folder-spellings' },
+    refusal: { code: 'folder-spellings', items: ['/Users/me/link-to-app'] },
+  }
+  await show()
+  expect(el.textContent).toContain('/Users/me/link-to-app')
+  expect(el.textContent).toContain('Remove the extra')
+  // An unchanged refusal is shown again, not retried, until Retry or a day passes.
+  expect(el.textContent).toContain('press Retry')
+  expect(el.textContent).not.toContain('next time Phosphor starts')
+  expect(el.textContent).not.toContain('Couldn’t finish setting up')
+  push({
+    ...current,
+    failure: { step: 'plan', code: 'incomplete-worktrees' },
+    refusal: { code: 'incomplete-worktrees', count: 1, items: ['/Users/me/repo'] },
+  })
+  expect(el.textContent).toContain('/Users/me/repo')
+  expect(el.textContent).toContain('git worktree list')
+  await click('Export diagnostics')
+  expect(action).toHaveBeenCalledWith('export-diagnostics')
+})
+
+it('over the limits: names the counts, the limits and what to archive or remove', async () => {
+  current = {
+    mode: 'in-app',
+    migration: 'failed',
+    failure: { step: 'plan', code: 'limits' },
+    notice: 'limits',
+    limits: { folders: 70, lanes: 1200, maxFolders: 64, maxLanes: 1000 },
+  }
+  await show()
+  expect(el.textContent).toContain('70 folders and 1200 lanes')
+  expect(el.textContent).toContain('at most 64 folders and 1000 lanes')
+  expect(el.textContent).toContain('Remove at least 6 folders from the sidebar')
+  expect(el.textContent).toContain('Archive or delete at least 200 lanes')
+  expect(el.textContent).toContain('next time Phosphor starts')
+  expect(el.textContent).not.toContain('Couldn’t finish setting up')
+})
+
 it('offers Start service for a genuine outage, not a shutdown during an update', async () => {
   current = { ...ready, service: 'down' }
   await show()

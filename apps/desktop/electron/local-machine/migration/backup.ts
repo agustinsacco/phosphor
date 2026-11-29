@@ -12,7 +12,8 @@ import { loadSqlite } from '@phosphor/session-runtime/sqlite'
  * written by the migration, so they are not copied. The routines database is
  * copied twice: raw with its `-wal` and `-shm`, and consistent through
  * SQLite's own `VACUUM INTO`, which is what the plan and the import read.
- * Kept until the release that removes the in-app runtime; never pruned here.
+ * An aborted attempt's backup is removed once the next attempt's is written
+ * (`runner.ts`); one past `commit-requested` is never removed.
  */
 
 export const BACKUP_MANIFEST = 'backup.json'
@@ -95,11 +96,13 @@ function copyVerified(input: BackupInput, name: string): BackupEntry | null {
   return { name, bytes: source.length, sha256: digest }
 }
 
-/** A consistent copy of the routines database; redone whenever the step reruns. */
-function consistentRoutines(input: BackupInput): BackupEntry | null {
-  const source = join(input.userData, input.routinesFile)
-  if (!readIfFile(source)) return null
-  const target = join(input.backupDir, ROUTINES_CONSISTENT)
+/**
+ * A standalone, consistent copy of a live SQLite database at `target`, WAL
+ * included, through SQLite's own `VACUUM INTO`. False when there is no source.
+ * The backup and the pre-lock inventory both read routines through it.
+ */
+export function snapshotSqlite(source: string, target: string): boolean {
+  if (!readIfFile(source)) return false
   rmSync(target, { force: true })
   const { DatabaseSync } = loadSqlite()
   const db = new DatabaseSync(source, { readOnly: true })
@@ -108,6 +111,13 @@ function consistentRoutines(input: BackupInput): BackupEntry | null {
   } finally {
     db.close()
   }
+  return true
+}
+
+/** A consistent copy of the routines database; redone whenever the step reruns. */
+function consistentRoutines(input: BackupInput): BackupEntry | null {
+  const target = join(input.backupDir, ROUTINES_CONSISTENT)
+  if (!snapshotSqlite(join(input.userData, input.routinesFile), target)) return null
   const copied = readIfFile(target)
   if (!copied) throw new BackupFailed('backup-routines')
   return { name: ROUTINES_CONSISTENT, bytes: copied.length, sha256: sha256(copied) }

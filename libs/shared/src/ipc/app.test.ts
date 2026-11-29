@@ -14,6 +14,8 @@ import type {
   WorktreePrefs,
   ComposerDraftRecord,
   LanePrefs,
+  RecoveredDraftResult,
+  RecoveredDrafts,
 } from '../models'
 import type { LocalMachineAction, LocalMachineStatus } from './views'
 export interface BaselineAppInvokeMap {
@@ -176,6 +178,14 @@ export interface BaselineAppInvokeMap {
    * blob no surviving draft refers to. Returns the surviving drafts.
    */
   'app:sweepDrafts': { args: []; result: Record<string, ComposerDraftRecord> }
+
+  /** Drafts This Mac's move had no place for, and This Mac's home draft key to restore into. */
+  'app:recoveredDrafts': { args: []; result: RecoveredDrafts }
+
+  'app:recoveredDraftAction': {
+    args: [request: { id: string; action: 'restore' | 'discard' }]
+    result: RecoveredDraftResult
+  }
 
   /** `awsProfile` lets error remedies suggest the right `aws sso login`. */
   'app:userInfo': { args: []; result: { username: string; awsProfile?: string } }

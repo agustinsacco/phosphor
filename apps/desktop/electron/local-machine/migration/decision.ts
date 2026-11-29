@@ -19,7 +19,10 @@ export interface LaunchFacts {
   readonly lock: LockFact
   /** Desktop installed the service and recorded both features (or the gated e2e override). */
   readonly recorded: boolean
-  /** In-app data a migration would move: recents, pins or a last session. */
+  /**
+   * In-app data a migration would move (`hasLegacyData`): lane prefs, Claude
+   * accounts, archives, routines, sandboxes or artifacts.
+   */
   readonly legacyKeys: boolean
   /** `prefs.localRuntime`: an earlier launch finished a migration. */
   readonly localRuntime: boolean
@@ -28,11 +31,7 @@ export interface LaunchFacts {
   readonly packaged: boolean
   /** E1's gated hook: an unpackaged run pointed at a fixture service. */
   readonly e2eDaemon: boolean
-  /** Automatic attempts already made by this Desktop version. */
-  readonly attempts: number
 }
-
-export const MAX_ATTEMPTS = 3
 
 export type LaunchPlan =
   | { readonly kind: 'in-app'; readonly status: LocalMachineStatus }
@@ -99,10 +98,6 @@ export function decideLaunch(facts: LaunchFacts): LaunchPlan {
     return inApp({ migration: 'reverted' })
   if (!facts.permitted || !facts.reachable || !facts.recorded)
     return inApp({ migration: 'not-needed' })
-  if (facts.attempts >= MAX_ATTEMPTS && !journal?.retryRequested)
-    return inApp({
-      migration: 'failed',
-      ...(journal?.failure ? { failure: journal.failure } : {}),
-    })
+  // No attempt limit: every launch tries again until the move commits.
   return { kind: 'migrate', previous: journal }
 }

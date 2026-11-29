@@ -4,8 +4,10 @@ import { rollForward, type CommitOutcome } from './commit'
 import { decideLaunch, type LaunchFacts, type LaunchPlan, type LockFact } from './decision'
 import { consentMigration, retryMigration, type ActionResult } from './gate-actions'
 import {
+  POST_COMMIT_STEPS,
   journalWriter,
   readJournal,
+  stepDone,
   withState,
   type JournalRead,
   type JournalWriter,
@@ -13,7 +15,9 @@ import {
   type MigrationPermit,
 } from './journal'
 import type { OwnerChannel } from './owner-channel'
-import { runMigration, type RunnerPorts, type RunOutcome } from './runner'
+import { MIGRATION_BUDGET_MS, runMigration, type RunnerPorts, type RunOutcome } from './runner'
+import { holdThisMac, lockedRetry, locksThisMac, type LockPorts } from './gate-lock'
+import { rememberedRefusal, writeRefusalMemo } from './refusal-memo'
 import { hasLocalServiceFeatures } from './service-record'
 
 /**
@@ -30,10 +34,22 @@ export interface GatePorts {
   readonly migrationDir: string
   readonly permit: MigrationPermit
   readonly packaged: boolean
+  /**
+   * The locked policy (packaged builds, or the gated e2e hook): no outcome
+   * starts the in-app runtime except a break-glass revert; This Mac is locked
+   * in daemon mode over `unreachable` until a launch moves it.
+   */
+  readonly locked: boolean
+  readonly waitingLanes?: LockPorts['waitingLanes']
+  readonly inventory?: LockPorts['inventory']
+  /** A cheap fingerprint of the move's inputs; an unchanged refusal is not planned again. */
+  readonly fingerprint?: () => string
   readonly readLock: () => Promise<LockFact>
   readonly legacyKeys: () => boolean
   readonly localRuntime: () => boolean
   readonly recordedFeatures: () => readonly string[] | null
+  /** Writes Desktop's install record for an authenticated standby service (`service-record.ts`). */
+  readonly recordService?: (installed: { version: string; machineId: string }) => void
   /** How to reach This Mac's service, or null when this process cannot. */
   readonly access: LocalDaemonAccess | null
   /** Stands in for `access` when daemon mode must show a service it cannot reach. */
@@ -82,11 +98,21 @@ async function facts(ports: GatePorts, read: JournalRead): Promise<LaunchFacts> 
     reachable: ports.access !== null,
     packaged: ports.packaged,
     e2eDaemon: ports.e2eDaemon,
-    attempts: journal?.attempts[ports.runner.desktopVersion] ?? 0,
   }
 }
 
-function decide(gate: Gate, mode: LocalRuntimeMode, next: LocalMachineStatus): LocalRuntimeMode {
+async function decide(
+  gate: Gate,
+  mode: LocalRuntimeMode,
+  next: LocalMachineStatus,
+): Promise<LocalRuntimeMode> {
+  if (mode === 'in-app' && gate.ports.locked && locksThisMac(next)) {
+    const budgetMs = gate.ports.runner.budgetMs ?? MIGRATION_BUDGET_MS
+    const held = await holdThisMac({ ...gate.ports, budgetMs }, next)
+    publish(gate, held.status)
+    gate.ports.decide(held.mode, gate.ports.unreachable)
+    return held.mode
+  }
   publish(gate, { ...next, mode })
   gate.ports.decide(mode, gate.ports.access ?? gate.ports.unreachable)
   return mode
@@ -95,10 +121,28 @@ function decide(gate: Gate, mode: LocalRuntimeMode, next: LocalMachineStatus): L
 const serviceDown = (gate: Gate, migration: LocalMachineStatus['migration']) =>
   decide(gate, 'daemon', { mode: 'daemon', migration, service: 'down' })
 
-function afterCommit(gate: Gate, outcome: CommitOutcome): LocalRuntimeMode {
+/**
+ * Committed: the service owns the lanes. A post-commit step (device re-key,
+ * quarantine) that did not finish is repair the next launch replays, shown
+ * as such rather than as a finished move.
+ */
+function afterCommit(gate: Gate, outcome: CommitOutcome): Promise<LocalRuntimeMode> {
   const { failure } = outcome.journal
-  if (outcome.kind === 'committed')
-    return decide(gate, 'daemon', { mode: 'daemon', migration: 'committed' })
+  if (outcome.kind === 'committed') {
+    const pending = POST_COMMIT_STEPS.find((step) => !stepDone(outcome.journal, step))
+    return decide(
+      gate,
+      'daemon',
+      pending
+        ? {
+            mode: 'daemon',
+            migration: 'repairing',
+            step: pending,
+            failure: { step: pending, code: 'post-commit-pending' },
+          }
+        : { mode: 'daemon', migration: 'committed' },
+    )
+  }
   return decide(gate, 'daemon', {
     mode: 'daemon',
     migration: 'failed',
@@ -148,17 +192,27 @@ function interrupted(gate: Gate, previous: MigrationJournal | null): MigrationJo
   return aborted
 }
 
-function afterRun(gate: Gate, outcome: RunOutcome): LocalRuntimeMode {
+function afterRun(gate: Gate, outcome: RunOutcome): Promise<LocalRuntimeMode> {
   if (outcome.kind !== 'aborted') return afterCommit(gate, outcome)
   const { failure } = outcome.journal
   return decide(gate, 'in-app', {
     mode: 'in-app',
     migration: 'failed',
     ...(failure ? { failure } : {}),
+    ...(outcome.limits ? { notice: 'limits' as const, limits: outcome.limits } : {}),
+    // Only a plan refusal or the time budget asks the user to change data; any other failure shows as failed.
+    ...(!outcome.limits &&
+    (outcome.refusal || failure?.step === 'plan' || outcome.code === 'budget')
+      ? { refusal: outcome.refusal ?? { code: outcome.code } }
+      : {}),
   })
 }
 
 async function migrate(gate: Gate, plan: Extract<LaunchPlan, { kind: 'migrate' }>) {
+  const fingerprint = gate.ports.fingerprint?.()
+  const now = gate.ports.runner.now()
+  const remembered = rememberedRefusal(gate.ports.migrationDir, plan.previous, fingerprint, now)
+  if (remembered) return decide(gate, 'in-app', remembered)
   const previous = interrupted(gate, plan.previous)
   const { access } = gate.ports
   const channel =
@@ -178,14 +232,48 @@ async function migrate(gate: Gate, plan: Extract<LaunchPlan, { kind: 'migrate' }
       previous,
       machineId: local.machineId,
     })
-    return afterRun(gate, outcome)
+    const mode = await afterRun(gate, outcome)
+    // Only a stable plan refusal is remembered; a transient failure (owner.index) is not.
+    const stable = outcome.kind === 'aborted' && (outcome.refusal || outcome.limits)
+    if (stable && outcome.journal.failure?.step === 'plan' && fingerprint)
+      writeRefusalMemo(gate.ports.migrationDir, {
+        migrationId: outcome.journal.migrationId,
+        fingerprint,
+        at: now,
+        status: gate.status,
+      })
+    return mode
   } finally {
     channel.close()
   }
 }
 
+/** Whether Desktop's owner key opens the running service's owner socket. */
+async function ownerKeyOpens(gate: Gate): Promise<boolean> {
+  const { access } = gate.ports
+  const channel =
+    access && !gate.quitting.signal.aborted ? await gate.ports.openChannel(access) : null
+  channel?.close()
+  return !!channel
+}
+
+/**
+ * A running service Desktop did not record, with nothing to move, under the
+ * locked policy: adopted as This Mac's service (no import) when Desktop's
+ * owner key opens it; otherwise in-app with the other-service notice.
+ */
+async function otherService(gate: Gate, status: LocalMachineStatus): Promise<LocalRuntimeMode> {
+  if (!(await ownerKeyOpens(gate))) return decide(gate, 'in-app', status)
+  return decide(gate, 'daemon', { mode: 'daemon', migration: 'not-needed' })
+}
+
+const otherServiceStatus = (status: LocalMachineStatus) =>
+  status.notice === 'other-daemon' && status.migration === 'not-needed'
+
 async function decideAndRun(gate: Gate): Promise<LocalRuntimeMode> {
   const plan = decideLaunch(await facts(gate.ports, readJournal(gate.ports.migrationDir)))
+  if (plan.kind === 'in-app' && gate.ports.locked && otherServiceStatus(plan.status))
+    return otherService(gate, plan.status)
   if (plan.kind === 'in-app') return decide(gate, 'in-app', plan.status)
   if (plan.kind === 'daemon') return decide(gate, 'daemon', plan.status)
   if (plan.kind === 'resume') return resume(gate, plan.journal)
@@ -204,11 +292,15 @@ async function run(gate: Gate): Promise<LocalRuntimeMode> {
     if (read.kind === 'unreadable') return serviceDown(gate, 'running')
     const state = journalOf(read)?.state
     if (state === 'commit-requested' || state === 'committed') return serviceDown(gate, 'running')
-    return decide(gate, 'in-app', {
-      mode: 'in-app',
-      migration: read.kind === 'none' ? 'not-needed' : 'failed',
-    })
+    return failed(gate, read.kind === 'none' ? 'not-needed' : 'failed')
   }
+}
+
+/** Anything unforeseen before a commit: in-app as before, never locked (nothing to retry). */
+function failed(gate: Gate, migration: 'not-needed' | 'failed' = 'failed'): LocalRuntimeMode {
+  publish(gate, { mode: 'in-app', migration })
+  gate.ports.decide('in-app', gate.ports.unreachable)
+  return 'in-app'
 }
 
 /**
@@ -256,11 +348,15 @@ export function createLaunchGate(ports: GatePorts) {
       return gate.running
     },
     retry: (): Promise<ActionResult> => retryMigration(actionPorts),
+    lockedRetry: () => lockedRetry(ports),
+    /** The caller's own failure around `run()`: decides once, as `run()` would on an error. */
+    fail: (): LocalRuntimeMode => failed(gate, 'failed'),
     consent: (): Promise<ActionResult> => consentMigration(actionPorts),
     quit: () => quit(gate),
     /** The installer set up Desktop's service while in-app: the next launch moves This Mac. */
     serviceInstalled(): void {
-      if (gate.status.mode === 'in-app' && gate.status.migration === 'not-needed')
+      const waiting = gate.status.mode === 'in-app' || gate.status.blocked?.reason === 'setup'
+      if (waiting && gate.status.migration === 'not-needed')
         publish(gate, { ...gate.status, migration: 'waiting' })
     },
   }

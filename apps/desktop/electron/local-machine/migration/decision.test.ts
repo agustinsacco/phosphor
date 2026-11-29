@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MIGRATION_ID } from './__fixtures__/plan-facts'
-import { MAX_ATTEMPTS, decideLaunch, type LaunchFacts } from './decision'
+import { decideLaunch, type LaunchFacts } from './decision'
 import {
   POST_COMMIT_STEPS,
   newJournal,
@@ -40,7 +40,6 @@ const facts = (over: Partial<LaunchFacts> = {}): LaunchFacts => ({
   reachable: true,
   packaged: true,
   e2eDaemon: false,
-  attempts: 0,
   ...over,
 })
 const ok = (j: MigrationJournal) => ({ kind: 'ok' as const, journal: j })
@@ -61,18 +60,12 @@ describe('decideLaunch: every row', () => {
     expect(decideLaunch(facts())).toEqual({ kind: 'migrate', previous: null })
   })
 
-  it('aborted: migrate again under the attempt limit, then stop with the failure', () => {
+  it('aborted: migrate again on every launch, with no attempt limit', () => {
     const aborted = journal('aborted', { failure: { step: 'verify', code: 'gate-g1' } })
-    expect(decideLaunch(facts({ journal: ok(aborted), attempts: 2 }))).toEqual({
-      kind: 'migrate',
-      previous: aborted,
-    })
-    expect(decideLaunch(facts({ journal: ok(aborted), attempts: MAX_ATTEMPTS }))).toEqual({
-      kind: 'in-app',
-      status: { mode: 'in-app', migration: 'failed', failure: aborted.failure },
-    })
-    const retry = { ...aborted, retryRequested: true as const }
-    expect(decideLaunch(facts({ journal: ok(retry), attempts: MAX_ATTEMPTS })).kind).toBe('migrate')
+    for (const attempts of [2, 3, 50])
+      expect(
+        decideLaunch(facts({ journal: ok({ ...aborted, attempts: { '2.0.0': attempts } }) })),
+      ).toEqual({ kind: 'migrate', previous: { ...aborted, attempts: { '2.0.0': attempts } } })
   })
 
   it('running (a crash before commit-requested): abort it and migrate', () => {

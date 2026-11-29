@@ -38,6 +38,7 @@ it('Desktop and the browser differ only in the capabilities each declares', () =
     'nativeImageClipboard',
     'notificationPermission',
     'pageZoom',
+    'recoveredDrafts',
     'savedFontPrefs',
     'scriptedArtifacts',
     'splitPanes',

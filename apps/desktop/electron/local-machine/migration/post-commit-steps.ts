@@ -1,3 +1,4 @@
+import { mergeRecovered, type RecoveredDraft } from '../../app/recovered-drafts'
 import { readMigrationBackup, liveConfig, writeConfig } from '../../prefs/migration-config'
 import type { PostCommitInput, PostCommitSteps } from './post-commit'
 import { parkRoutines, quarantineConfig, type RoutinesFile } from './quarantine'
@@ -22,7 +23,15 @@ export function createPostCommitSteps(ports: { routinesFile: RoutinesFile }): Po
     device: async (input) => {
       const { config, host } = saved(input, ports.routinesFile)
       const { fields, orphans } = rekeyDevice(config, input.plan, host)
-      writeConfig(input.userData, { ...liveConfig(input.userData), ...fields })
+      const live = liveConfig(input.userData)
+      writeConfig(input.userData, {
+        ...live,
+        ...fields,
+        recoveredDrafts: mergeRecovered(
+          live.recoveredDrafts as RecoveredDraft[] | undefined,
+          fields.recoveredDrafts as RecoveredDraft[],
+        ),
+      })
       input.log('device-rekey', { orphans })
     },
     quarantine: async (input) => {

@@ -18,20 +18,52 @@ export async function sessionCwd(path: string): Promise<string | null> {
   }
 }
 
-/** Header-based discovery survives checkout deletion, including pre-upgrade losses. */
-export async function discoverRetainedWorkspaces(
+/**
+ * Header-based discovery survives checkout deletion, including pre-upgrade
+ * losses. Lenient: a directory or transcript it cannot read is skipped.
+ */
+export function discoverRetainedWorkspaces(
   repoPath: string,
   root: string,
   removals: readonly string[] = [],
   signal?: AbortSignal,
 ): Promise<string[]> {
+  return discover(repoPath, root, removals, { signal, strict: false })
+}
+
+/**
+ * The same discovery for This Mac's move: an unreadable sessions root,
+ * directory or transcript rejects instead of hiding a lane, so the move
+ * refuses rather than leaving it behind. Missing paths and a file with no
+ * session header are still not lanes.
+ */
+export function discoverRetainedWorkspacesStrict(
+  repoPath: string,
+  root: string,
+  removals: readonly string[] = [],
+): Promise<string[]> {
+  return discover(repoPath, root, removals, { strict: true })
+}
+
+const missing = (error: unknown) => (error as NodeJS.ErrnoException)?.code === 'ENOENT'
+
+async function discover(
+  repoPath: string,
+  root: string,
+  removals: readonly string[],
+  { signal, strict }: { signal?: AbortSignal; strict: boolean },
+): Promise<string[]> {
   const found = new Set(removals)
+  const fail = (error: unknown) => {
+    if (strict && !missing(error)) throw error
+  }
   let dirs: string[]
   try {
     dirs = (await readdir(root, { withFileTypes: true }))
       .filter((d) => d.isDirectory())
       .map((d) => d.name)
-  } catch {
+  } catch (error) {
+    fail(error)
     return [...found]
   }
   const prefix = sessionDirNameForCwd(repoPath).slice(0, -2)
@@ -42,19 +74,20 @@ export async function discoverRetainedWorkspaces(
       files = (await readdir(join(root, dir), { withFileTypes: true }))
         .filter((f) => f.isFile())
         .map((f) => f.name)
-    } catch {
+    } catch (error) {
+      fail(error)
       continue
     }
     for (const file of files.filter((name) => name.endsWith('.jsonl'))) {
       signal?.throwIfAborted()
-      try {
-        const cwd = await sessionCwd(join(root, dir, file))
-        if (!cwd) continue
-        const rel = relative(join(repoPath, '.phosphor', 'worktrees'), cwd)
-        if (rel && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)) found.add(cwd)
-      } catch {
-        /* A malformed or concurrently deleted transcript does not hide other histories. */
-      }
+      const cwd = await sessionCwd(join(root, dir, file)).catch((error: unknown) => {
+        // A malformed header is not a lane; a concurrently deleted file is gone.
+        if (!(error instanceof SyntaxError)) fail(error)
+        return null
+      })
+      if (!cwd) continue
+      const rel = relative(join(repoPath, '.phosphor', 'worktrees'), cwd)
+      if (rel && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)) found.add(cwd)
     }
   }
   return [...found].filter((path) => path !== repoPath)

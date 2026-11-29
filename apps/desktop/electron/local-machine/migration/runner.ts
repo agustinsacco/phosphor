@@ -1,9 +1,11 @@
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { OwnerCallError } from '@phosphor/host-client/owner'
+import { HOST_LIMITS } from '@phosphor/shared/host-protocol'
 import type { OwnerIndex, OwnerLaneRow } from '@phosphor/shared/host-protocol-owner'
-import type { ArchiveRecord } from '@phosphor/session-runtime/lane-archive/storage'
+import type { LocalMachineLimits, LocalMachineRefusal } from '@phosphor/shared/ipc'
 import { canonicalJson, sha256Hex } from '@phosphor/session-runtime/ops/redact'
-import { BackupFailed, backupDirFor, backupUserData } from './backup'
+import { BackupFailed, backupDirFor, backupUserData, readBackupManifest } from './backup'
 import { rollForward, type CommitOutcome, type CommitPorts } from './commit'
 import {
   IMPORT_STEPS,
@@ -17,6 +19,11 @@ import {
 import type { OwnerChannel } from './owner-channel'
 import { buildPlan, sectionHash, writePlan, type MigrationPlan } from './plan'
 import type { PlanFacts } from './plan-facts'
+import type { ArchiveListing } from './scan'
+import { readMigrationBackup } from '../../prefs/migration-config'
+import { unplannedMarks } from './reconcile'
+import { draftsAccounted, rekeyDevice } from './rekey'
+import { refusalDetail } from './refusal'
 import { countRoutines } from './scan-routines'
 import { gateCode, verifyMigration, type VerifyPorts } from './verify'
 import { takeWitness, writeWitness, readWitness } from './witness'
@@ -43,9 +50,14 @@ export interface RunnerPorts extends CommitPorts {
     machineId: string
     backupDir: string
     routinesCopy: string | null
+    /** The budget or quit; the scan stops at its next step once it aborts. */
+    readonly signal?: AbortSignal
   }) => Promise<PlanFacts>
-  readonly archives: () => Promise<readonly ArchiveRecord[]>
-  readonly verify: Omit<VerifyPorts, 'witnessNow' | 'copiedRoutines' | 'liveRoutines'>
+  readonly archives: () => Promise<ArchiveListing>
+  readonly verify: Omit<
+    VerifyPorts,
+    'witnessNow' | 'copiedRoutines' | 'liveRoutines' | 'copiedRuns' | 'liveRuns'
+  >
   readonly desktop: { readonly agentDir: string; readonly sessionsRoot: string }
   readonly budgetMs?: number
   /** Aborts when the user quits during the gate. */
@@ -54,11 +66,23 @@ export interface RunnerPorts extends CommitPorts {
 
 export type RunOutcome =
   | CommitOutcome
-  | { readonly kind: 'aborted'; readonly journal: MigrationJournal; readonly code: string }
+  | {
+      readonly kind: 'aborted'
+      readonly journal: MigrationJournal
+      readonly code: string
+      readonly limits?: LocalMachineLimits
+      readonly refusal?: LocalMachineRefusal
+    }
 
 /** A step that cannot go on; `code` is the journal's fixed failure code. */
 export class StepFailed extends Error {
-  constructor(readonly code: string) {
+  constructor(
+    readonly code: string,
+    /** With `limits`: the counts the plan refused. */
+    readonly limits?: LocalMachineLimits,
+    /** What a plan refusal names, for the in-app notice. */
+    readonly refusal?: LocalMachineRefusal,
+  ) {
     super(`The migration stopped (${code}).`)
     this.name = 'StepFailed'
   }
@@ -66,6 +90,8 @@ export class StepFailed extends Error {
 
 interface Run {
   readonly ports: RunnerPorts
+  /** The attempt before this one; an aborted one's backup goes once this one's is written. */
+  readonly previous: MigrationJournal | null
   readonly signal: AbortSignal
   readonly backupDir: string
   journal: MigrationJournal
@@ -136,9 +162,12 @@ async function stage(run: Run, plan: MigrationPlan): Promise<void> {
   }
 }
 
-async function verify(run: Run, plan: MigrationPlan, archives: readonly ArchiveRecord[]) {
+async function verify(run: Run, plan: MigrationPlan, archives: ArchiveListing) {
   const { ports, backupDir } = run
   const live = join(ports.userData, ports.routinesFile)
+  const copy = plan.sections.routines?.database
+  const count = (path: string | undefined, table: 'routines' | 'runs') =>
+    path && ports.verify.exists(path) ? countRoutines(path, table) : 0
   const index = await indexPages(ports.owner)
   const result = await verifyMigration(
     {
@@ -153,9 +182,10 @@ async function verify(run: Run, plan: MigrationPlan, archives: readonly ArchiveR
     {
       ...ports.verify,
       witnessNow: () => takeWitness(plan.witness),
-      copiedRoutines: () =>
-        plan.sections.routines ? countRoutines(plan.sections.routines.database) : 0,
-      liveRoutines: () => (ports.verify.exists(live) ? countRoutines(live) : 0),
+      copiedRoutines: () => (copy ? countRoutines(copy) : 0),
+      liveRoutines: () => count(live, 'routines'),
+      copiedRuns: () => (copy ? countRoutines(copy, 'runs') : 0),
+      liveRuns: () => count(live, 'runs'),
     },
   )
   if (!result.ok) throw new StepFailed(gateCode(result.gate))
@@ -169,6 +199,8 @@ async function prepare(run: Run): Promise<void> {
   const machineId = run.journal.machineId ?? ''
   await step(run, 'preflight', async () => ({ value: undefined }))
   const manifest = await step(run, 'backup', async () => {
+    // A previous attempt whose own backup never finished has nothing worth keeping.
+    if (!previousBackupComplete(run)) pruneAborted(run)
     const made = backupUserData({
       userData: ports.userData,
       backupDir,
@@ -177,11 +209,30 @@ async function prepare(run: Run): Promise<void> {
     })
     return { value: made, digest: sha256Hex(canonicalJson(made)) }
   })
+  pruneAborted(run)
   const plan = await step(run, 'plan', async () => {
     const routinesCopy = manifest.routines ? join(backupDir, manifest.routines.name) : null
-    const facts = await ports.scan({ migrationId, machineId, backupDir, routinesCopy })
+    const facts = await ports.scan({
+      migrationId,
+      machineId,
+      backupDir,
+      routinesCopy,
+      signal: run.signal,
+    })
+    for (const [source, count] of Object.entries(facts.incomplete))
+      ports.log('migration.incomplete', { source, count })
     const built = buildPlan(facts, await serviceLaneIds(ports.owner))
-    if (built.refusals.length > 0) throw new StepFailed(built.refusals[0]!)
+    const outside = unplannedMarks(facts, built)
+    if (outside.pins + outside.markers > 0) ports.log('migration.unplanned', outside)
+    const refusal = built.refusals[0] ?? draftsRefusal(run, built)
+    if (refusal === 'limits')
+      throw new StepFailed(refusal, {
+        folders: built.expected.folders,
+        lanes: built.expected.lanes,
+        maxFolders: HOST_LIMITS.repositoriesPerHost,
+        maxLanes: HOST_LIMITS.lanesPerHost,
+      })
+    if (refusal) throw new StepFailed(refusal, undefined, refusalDetail(facts, refusal))
     const digest = writePlan(backupDir, built)
     writeWitness(backupDir, takeWitness(built.witness))
     return { value: built, digest }
@@ -197,6 +248,31 @@ async function prepare(run: Run): Promise<void> {
   })
   await stage(run, plan)
   await step(run, 'verify', () => verify(run, plan, archives))
+}
+
+/** (Pre-commit) a dry run of the device re-key must give every saved draft one place. */
+function draftsRefusal(run: Run, plan: MigrationPlan): 'reconcile-drafts' | undefined {
+  const { ports, backupDir } = run
+  const { config } = readMigrationBackup(backupDir, run.journal.migrationId, ports.routinesFile)
+  const placed = rekeyDevice(config, plan, run.journal.machineId ?? '')
+  return draftsAccounted(config, placed) ? undefined : 'reconcile-drafts'
+}
+
+const previousBackupComplete = (run: Run): boolean =>
+  !!run.previous &&
+  !!readBackupManifest(backupDirFor(run.ports.migrationDir, run.previous.migrationId))
+
+/**
+ * The previous attempt's backup, deleted only when its journal proves that
+ * attempt aborted before `commit-requested` (an `aborted` journal never got
+ * past it). A complete one goes once this attempt's own backup is written; an
+ * incomplete one before it, so a backup that keeps failing leaves one partial.
+ * Nothing else is deleted: a backup no journal accounts for stays.
+ */
+function pruneAborted(run: Run): void {
+  const { previous, ports } = run
+  if (previous?.state !== 'aborted' || previous.migrationId === run.journal.migrationId) return
+  rmSync(backupDirFor(ports.migrationDir, previous.migrationId), { recursive: true, force: true })
 }
 
 function errorSummary(error: unknown): string {
@@ -232,7 +308,14 @@ async function abortRun(run: Run, error: unknown): Promise<RunOutcome> {
     : run.journal.attempts
   const aborted = withState({ ...run.journal, attempts }, 'aborted', iso(ports), failure)
   save(run, aborted)
-  return { kind: 'aborted', journal: aborted, code: failure.code }
+  const { limits, refusal } = error instanceof StepFailed ? error : {}
+  return {
+    kind: 'aborted',
+    journal: aborted,
+    code: failure.code,
+    ...(limits ? { limits } : {}),
+    ...(refusal ? { refusal } : {}),
+  }
 }
 
 /**
@@ -265,6 +348,7 @@ export async function runMigration(
   })
   const run: Run = {
     ports,
+    previous,
     signal: budget.signal,
     backupDir: backupDirFor(ports.migrationDir, migrationId),
     journal: { ...journal, machineId: input.machineId },

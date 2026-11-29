@@ -34,3 +34,26 @@ export const MAX_DRAFTS = 30
 
 /** Total bytes of draft image blobs allowed on disk. */
 export const MAX_DRAFT_BLOB_BYTES = 50 * 1024 * 1024
+
+/** One draft This Mac's move had no lane or folder for (`AppPrefs.recoveredDrafts`). */
+export interface RecoveredDraftView {
+  id: string
+  /** The folder the draft was written in, by name. */
+  folder: string
+  firstLine: string
+  updatedAt: number
+}
+
+export interface RecoveredDrafts {
+  /** This Mac's home draft key a restore fills; null before This Mac has a machine id. */
+  homeKey: string | null
+  drafts: RecoveredDraftView[]
+}
+
+export interface RecoveredDraftResult {
+  ok: boolean
+  message?: string
+  /** Restore: This Mac's home draft key and a copy of the draft for it; nothing is saved. */
+  key?: string
+  draft?: ComposerDraftRecord
+}

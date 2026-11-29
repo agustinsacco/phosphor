@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { app } from 'electron'
+import { errnoIs } from '@phosphor/session-runtime/fs-safety'
 import { createLaneArchiveStorage } from '@phosphor/session-runtime/lane-archive/storage'
 import {
   isOwnerLockHolderLive,
@@ -12,12 +14,14 @@ import { listSandboxFolders } from '@phosphor/session-runtime/sandboxes/folders'
 import { log } from '../../debug-log'
 import { daemonRoots } from '../../daemon/roots'
 import { listWorktrees } from '../../fs/git-worktrees'
-import { retainedWorkspaces } from '../../maintenance/conversations'
+import { retainedWorkspacesStrict } from '../../maintenance/conversations'
 import {
   listSessions,
+  parseSessionFile,
   piAgentDir,
   piSessionsRoot,
   readSavedTranscript,
+  sessionDirForCwd,
 } from '../../pi/session-scanner'
 import { prefs } from '../../prefs/backend'
 import { routinesFileName } from '../../routines'
@@ -30,10 +34,13 @@ import { localDaemonLocation } from '../transport'
 import type { CrashSide } from './commit'
 import type { GatePorts } from './gate'
 import { MIGRATION_DIR, migrationPermit, type MigrationStep } from './journal'
+import { inputFingerprint } from './fingerprint'
+import { scanInventory } from './inventory'
+import { hasLegacyData } from './legacy-data'
 import { openOwnerChannel, type OwnerChannel } from './owner-channel'
 import type { PostCommitSteps } from './post-commit'
 import { scanPlanFacts } from './scan'
-import { recordedFeatures } from './service-record'
+import { recordedFeatures, writeServiceRecord } from './service-record'
 import { fileVerifyPorts } from './verify'
 
 /**
@@ -45,6 +52,31 @@ import { fileVerifyPorts } from './verify'
 
 /** Unpackaged and permitted only: `<step>:<before|after>` ends the process there (E2E crash cases). */
 export const MIGRATION_CRASH_ENV = 'PHOSPHOR_MIGRATION_CRASH_AT'
+
+/** Unpackaged only, with `PHOSPHOR_TEST_USER_DATA`: `1` runs the packaged builds' locked policy (E2E). */
+export const E2E_LOCKED_POLICY_ENV = 'PHOSPHOR_E2E_LOCKED_POLICY'
+
+/** Packaged builds never run in-app lanes; an unpackaged e2e run opts in through the gated hook. */
+function lockedPolicy(): boolean {
+  if (app.isPackaged) return true
+  return process.env[E2E_LOCKED_POLICY_ENV] === '1' && !!process.env.PHOSPHOR_TEST_USER_DATA
+}
+
+/** Transcripts in the recents' and sandboxes' session directories: what a locked Mac has waiting. */
+function waitingLanes(): number {
+  const folders = new Set([
+    ...getPrefs().recentWorkspaces.map((w) => w.path),
+    ...listSandboxFolders(sandboxBase()).map((s) => s.path),
+  ])
+  let count = 0
+  for (const folder of folders)
+    try {
+      count += readdirSync(sessionDirForCwd(folder)).filter((f) => f.endsWith('.jsonl')).length
+    } catch {
+      // No session directory: nothing waits there.
+    }
+  return count
+}
 
 const realpath = (path: string): string | null => {
   try {
@@ -102,14 +134,40 @@ function crashHook(
   }
 }
 
+/** Every transcript file in `folder`'s session directory, whether or not the scanner lists it. */
+async function sessionFiles(folder: string): Promise<string[]> {
+  const dir = sessionDirForCwd(folder)
+  try {
+    return (await readdir(dir)).filter((f) => f.endsWith('.jsonl')).map((f) => join(dir, f))
+  } catch (error) {
+    if (errnoIs(error, 'ENOENT')) return []
+    throw error
+  }
+}
+
 /** Claude accounts are their own pref, which getPrefs() never returns: the plan needs both. */
 function migrationPrefs() {
   return { ...getPrefs(), claudeAccounts: getClaudeAccountPrefs() }
 }
 
-function legacyKeys(): boolean {
-  const p = getPrefs()
-  return p.recentWorkspaces.length > 0 || p.pinnedSessions.length > 0 || !!p.lastSessionPath
+/** Names in `dir` that pass `keep`; none when it cannot be read. */
+const entries = (dir: string, keep: (name: string) => boolean = () => true): boolean => {
+  try {
+    return readdirSync(dir).some(keep)
+  } catch {
+    return false
+  }
+}
+
+function legacyKeys(userData: string): boolean {
+  return hasLegacyData({
+    prefs: getPrefs(),
+    claudeAccounts: getClaudeAccountPrefs().accounts.length,
+    archives: () => entries(join(userData, 'lane-archive'), (name) => name.endsWith('.json')),
+    routines: () => existsSync(join(userData, routinesFileName())),
+    sandboxes: () => listSandboxFolders(sandboxBase()).length,
+    artifacts: () => entries(join(userData, 'artifacts')),
+  })
 }
 
 async function readLock(): Promise<'free' | 'daemon'> {
@@ -124,17 +182,65 @@ export function openServiceChannel(): Promise<OwnerChannel | null> {
   return access ? openOwnerChannel({ ...access, uid: process.getuid?.() }) : Promise.resolve(null)
 }
 
+/** The move's folders and lanes from the scan alone (`inventory.ts`). */
+function moveInventory(userData: string, scan: GatePorts['runner']['scan'], signal: AbortSignal) {
+  return scanInventory({
+    scan,
+    migrationDir: join(userData, MIGRATION_DIR),
+    routinesFile: join(userData, routinesFileName()),
+    signal,
+  })
+}
+
+/** The inputs a move plans from, as `fingerprint.ts` hashes them. */
+function moveFingerprint(userData: string): string {
+  return inputFingerprint({
+    userData,
+    routinesFile: routinesFileName(),
+    sessionsRoot: piSessionsRoot(),
+    folders: [
+      ...getPrefs().recentWorkspaces.map((w) => w.path),
+      ...listSandboxFolders(sandboxBase()).map((s) => s.path),
+    ],
+    sessionDir: sessionDirForCwd,
+    desktopVersion: app.getVersion(),
+  })
+}
+
 export function desktopGatePorts(postCommit: PostCommitSteps): GatePorts {
   const userData = app.getPath('userData')
   const permit = migrationPermit({ isPackaged: app.isPackaged, env: process.env })
   const hook = e2eDaemonHook()
   const lanes = createLaneArchiveStorage(join(userData, 'lane-archive'), piSessionsRoot())
+  // The runner's input: ids, the attempt's backupDir, its routines copy and the budget signal.
+  const scan: GatePorts['runner']['scan'] = (input) =>
+    scanPlanFacts({
+      ...input,
+      userData,
+      prefs: migrationPrefs(),
+      sandboxBase: sandboxBase(),
+      sandboxes: () => listSandboxFolders(sandboxBase()),
+      realpath,
+      listSessions,
+      listWorktrees,
+      retainedWorkspaces: retainedWorkspacesStrict,
+      archives: () => lanes.list(),
+      sessionFiles,
+      isSession: async (path) => (await parseSessionFile(path, 0)) !== null,
+      exists: existsSync,
+      size: (path) => statSync(path, { throwIfNoEntry: false })?.size ?? 0,
+    })
   return {
     migrationDir: join(userData, MIGRATION_DIR),
     permit,
     packaged: app.isPackaged,
+    locked: lockedPolicy(),
+    waitingLanes,
+    fingerprint: () => moveFingerprint(userData),
+    inventory: (signal) => moveInventory(userData, scan, signal),
+    recordService: (installed) => writeServiceRecord(userData, installed, new Date().toISOString()),
     readLock,
-    legacyKeys,
+    legacyKeys: () => legacyKeys(userData),
     localRuntime: () => !!prefs().get('localRuntime'),
     recordedFeatures: () =>
       recordedFeatures({
@@ -158,25 +264,8 @@ export function desktopGatePorts(postCommit: PostCommitSteps): GatePorts {
       newId: randomUUID,
       desktopVersion: app.getVersion(),
       routinesFile: routinesFileName(),
-      scan: ({ migrationId, machineId, backupDir, routinesCopy }) =>
-        scanPlanFacts({
-          migrationId,
-          machineId,
-          userData,
-          backupDir,
-          prefs: migrationPrefs(),
-          sandboxBase: sandboxBase(),
-          sandboxes: () => listSandboxFolders(sandboxBase()),
-          realpath,
-          listSessions,
-          listWorktrees,
-          retainedWorkspaces,
-          archives: async () => (await lanes.list()).entries,
-          exists: existsSync,
-          size: (path) => statSync(path, { throwIfNoEntry: false })?.size ?? 0,
-          routinesCopy,
-        }),
-      archives: async () => (await lanes.list()).entries,
+      scan,
+      archives: () => lanes.list(),
       verify: {
         ...fileVerifyPorts,
         readTranscript: readSavedTranscript,

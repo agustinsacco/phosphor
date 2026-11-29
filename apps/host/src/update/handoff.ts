@@ -6,6 +6,7 @@ import { serviceRunner, type ServiceRunner } from '../machine/systemd'
 import type { UpdateContext, UpdateOptions } from '../commands/update'
 import { fetchSignedRelease, UpdateFailure } from '@phosphor/session-runtime/host-install/fetch'
 import { commandLayout } from '@phosphor/session-runtime/host-install/layout'
+import { USER_SESSION_ENV } from '@phosphor/session-runtime/host-install/session-env'
 import { hostStateDirectory } from '@phosphor/shared/host-local'
 import { servicePid, startUpdateJob, updateJob } from './launchd-job'
 import { HOST_PID_ENV } from './host-pid'
@@ -48,8 +49,7 @@ export function hostUpdateProgram(
   if (!layout || (platform !== 'linux' && platform !== 'darwin')) return null
   const folder = join(layout.lib, 'versions', layout.version)
   const passed = PASSED_ENV.filter((name) => name !== 'HOME' && name !== 'PATH')
-  const names =
-    platform === 'linux' ? [...passed, 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS'] : passed
+  const names = platform === 'linux' ? [...passed, ...USER_SESSION_ENV] : passed
   return {
     node: join(folder, 'node/bin/node'),
     bundle: join(folder, 'lib/phosphor.mjs'),

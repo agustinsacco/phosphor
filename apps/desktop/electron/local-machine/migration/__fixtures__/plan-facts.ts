@@ -95,6 +95,7 @@ export function planFacts(over: Partial<PlanFacts> = {}): PlanFacts {
       runs: 3,
     },
     accountBindings: {},
+    incomplete: {},
     ...over,
   }
 }

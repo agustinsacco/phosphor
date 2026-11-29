@@ -70,6 +70,13 @@ export interface PlanRoutinesFact {
   readonly runs: number
 }
 
+/**
+ * A source whose enumeration did not complete: a truncated archive list, a
+ * session directory or transcript that could not be read, a repository whose
+ * worktrees could not be listed. Any one refuses the plan: a subset never moves.
+ */
+export type IncompleteSource = 'sessions' | 'worktrees' | 'archives'
+
 export interface PlanFacts {
   readonly migrationId: string
   /** The service's machine id: lane keys on this Mac embed it. */
@@ -90,4 +97,11 @@ export interface PlanFacts {
   readonly routines: PlanRoutinesFact | null
   /** Account bindings whose session file still exists (Desktop's `tidy` rule). */
   readonly accountBindings: Readonly<Record<string, string>>
+  /**
+   * Per incomplete source, what it counted: unread directories and transcripts,
+   * repositories whose worktrees were not listed, archives listed before the cut.
+   */
+  readonly incomplete: Readonly<Partial<Record<IncompleteSource, number>>>
+  /** The directories, files and repositories `incomplete` counts, for the notice. */
+  readonly unread?: readonly string[]
 }

@@ -5,6 +5,12 @@ import type {
   LocalServiceInstall,
 } from '@phosphor/shared/ipc'
 import { Button, SectionTitle } from '@/components/form'
+import {
+  LOCKED_HEADLINE,
+  limitsLines,
+  refusalLines,
+  waitingLanesLine,
+} from '@/lib/localMachineNotice'
 import { TooltipSummary } from '@/components/Tooltip'
 import { useOpAction } from '@/features/agent-control/useOpRead'
 import { holdUpdatePage } from '@/features/updates/machineUpdateState'
@@ -46,7 +52,57 @@ function installLine(install: LocalServiceInstall | undefined): string | null {
   }
 }
 
+function lockReason(status: LocalMachineStatus, button: Click) {
+  switch (status.blocked?.reason) {
+    case 'unsupported':
+      return <p>The Phosphor service isn’t available for this computer yet.</p>
+    default:
+      return (
+        <>
+          <p role="status">{installLine(status.install) ?? 'Setting up the Phosphor service…'}</p>
+          {button('retry-migration', 'Retry')}
+        </>
+      )
+  }
+}
+
+/** Packaged builds: This Mac runs no lanes in Desktop until they move to the service. */
+function lockedRow(status: LocalMachineStatus, button: Click) {
+  const waiting = waitingLanesLine(status)
+  return (
+    <>
+      <p>{LOCKED_HEADLINE}</p>
+      {waiting && <p>{waiting}</p>}
+      {lockReason(status, button)}
+    </>
+  )
+}
+
+/** A move refused for something the user must change: in-app, what to change, and the way on. */
+function refusalRow(status: LocalMachineStatus, button: Click) {
+  return (
+    <>
+      {refusalLines(status.refusal!).map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+      {status.failure && (
+        <details>
+          <TooltipSummary>Setup details</TooltipSummary>
+          {status.failure.step}: {status.failure.code}
+        </details>
+      )}
+      {button('retry-migration', 'Retry')}
+      {button('export-diagnostics', 'Export diagnostics')}
+    </>
+  )
+}
+
 function migrationRow(status: LocalMachineStatus, button: Click) {
+  if (status.blocked) return lockedRow(status, button)
+  if (status.mode === 'in-app' && status.migration === 'failed' && status.refusal)
+    return refusalRow(status, button)
+  if (status.notice === 'limits' && status.limits)
+    return limitsLines(status.limits).map((line) => <p key={line}>{line}</p>)
   if (status.mode === 'in-app' && status.migration === 'committed')
     return (
       <>
@@ -84,6 +140,21 @@ function migrationRow(status: LocalMachineStatus, button: Click) {
         </>
       )
     case 'repairing':
+      if (status.mode === 'daemon' && status.failure)
+        return (
+          <>
+            <p>
+              This Mac’s lanes are on the Phosphor service, but Phosphor couldn’t finish moving this
+              Mac’s own settings. It tries again the next time Phosphor starts.
+            </p>
+            <details>
+              <TooltipSummary>Setup details</TooltipSummary>
+              {status.failure.step}: {status.failure.code}
+            </details>
+            {button('export-diagnostics', 'Export diagnostics')}
+          </>
+        )
+      return <p>Setting up the Phosphor service: {status.step}</p>
     case 'running':
       return <p>Setting up the Phosphor service: {status.step}</p>
     default:
@@ -148,7 +219,7 @@ function ServiceCard({ machine, children }: { machine: string; children?: ReactN
       {label}
     </Button>
   )
-  const recovery = status?.mode === 'daemon' && status.service !== 'ready'
+  const recovery = status?.mode === 'daemon' && status.service !== 'ready' && !status.blocked
   const migration = status && migrationRow(status, button)
   const keyAccess = status?.ownerKeyAccess
   if (keyAccess || (!updating && (error || recovery || migration || message || action.error))) {

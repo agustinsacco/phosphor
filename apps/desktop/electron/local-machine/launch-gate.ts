@@ -1,11 +1,15 @@
 import { homedir } from 'node:os'
 import { app } from 'electron'
 import type { LocalMachineStatus, LocalRuntimeMode } from '@phosphor/shared/ipc'
+import { serviceSetupEnv } from '@phosphor/session-runtime/host-install/session-env'
 import { getLoginShellPath } from '@phosphor/session-runtime/pi/shell-env'
 import { log } from '../debug-log'
 import { createDaemonInstall, type DaemonInstall } from '../daemon/install'
 import { daemonRoots } from '../daemon/roots'
+import { restartToFinish } from '../ipc/local-service-actions'
 import { resolveBinary } from '../pi/binary-lookup'
+import { prefs } from '../prefs/backend'
+import { claimAutoRelaunch } from './auto-relaunch'
 import { desktopGatePorts } from './migration/desktop-ports'
 import { createLaunchGate, type LaunchGate } from './migration/gate'
 import type { ActionResult } from './migration/gate-actions'
@@ -19,9 +23,10 @@ import { ownerKeyAccess } from './owner-key-access'
  * This Mac's launch gate in Desktop main (D1 §3.6-3.7): called once after
  * IPC registers and before any service, window or session starts. It decides
  * in-app or daemon mode once per process, migrating or rolling a migration
- * forward first when the journal and the service say so. While in-app it
- * keeps M1's installer looking for the Phosphor service and records the one
- * it installs, so a later launch can move This Mac onto it.
+ * forward first when the journal and the service say so. While in-app, or
+ * locked (packaged builds never run in-app), it keeps M1's installer looking
+ * for the Phosphor service and records the one it installs. A locked launch
+ * then relaunches once, so the pre-window gate moves This Mac onto it.
  */
 
 const BEFORE_GATE: LocalMachineStatus = { mode: 'in-app', migration: 'not-needed' }
@@ -46,12 +51,14 @@ export async function runLaunchGate(options: LaunchGateOptions = {}): Promise<Lo
     mode = await gate.run()
   } catch (error) {
     log('migration', 'launch gate failed', { error: String(error) })
-    mode = 'in-app'
+    mode = gate.fail()
   }
   log('migration', 'mode decided', { mode, migration: gate.status().migration })
-  if (mode === 'in-app') startServiceInstall()
+  if (mode === 'in-app' || gate.status().blocked) startServiceInstall()
   return mode
 }
+
+const locked = () => !!gate?.status().blocked
 
 /** The gate's status; while in-app, with the background service install's progress. */
 export function launchGateStatus(): LocalMachineStatus {
@@ -59,7 +66,7 @@ export function launchGateStatus(): LocalMachineStatus {
   const ownerKeyAccessStatus = ownerKeyAccess.status()
   return {
     ...status,
-    ...(status.mode === 'in-app' && installing ? { install: installing } : {}),
+    ...((status.mode === 'in-app' || status.blocked) && installing ? { install: installing } : {}),
     ...(ownerKeyAccessStatus ? { ownerKeyAccess: ownerKeyAccessStatus } : {}),
   }
 }
@@ -76,8 +83,22 @@ export function onLaunchGateStatus(listener: (status: LocalMachineStatus) => voi
 
 const NOT_READY: ActionResult = { ok: false, message: 'Phosphor is still starting.' }
 
-export function requestMigrationRetry(): Promise<ActionResult> {
-  return gate ? gate.retry() : Promise.resolve(NOT_READY)
+/**
+ * In-app: journals Retry for the next launch. Locked: relaunches when the
+ * service answers in standby, since only the pre-window gate moves This Mac;
+ * otherwise runs the service setup again. Decided from the service itself,
+ * not this process's last installer event, so it works offline.
+ */
+export async function requestMigrationRetry(): Promise<ActionResult> {
+  if (!gate) return NOT_READY
+  if (!locked()) return gate.retry()
+  if ((await gate.lockedRetry()) === 'relaunch') {
+    await gate.retry()
+    return restartToFinish()
+  }
+  if (!install) return { ok: false, message: 'The Phosphor service is not answering yet.' }
+  install.retry()
+  return { ok: true, message: 'Trying to set up the Phosphor service again.' }
 }
 
 export async function retryOwnerKeyAccess(): Promise<ActionResult> {
@@ -95,8 +116,28 @@ export async function retryOwnerKeyAccess(): Promise<ActionResult> {
   }
 }
 
-export function consentMigration(): Promise<ActionResult> {
-  return gate ? gate.consent() : Promise.resolve(NOT_READY)
+/** In-app: journals the consent; the next launch moves This Mac. */
+export async function consentMigration(): Promise<ActionResult> {
+  if (!gate) return NOT_READY
+  return gate.consent()
+}
+
+/** Once the service is set up in standby during a locked setup launch: relaunch, at most once. */
+function relaunchToMove(): void {
+  const status = gate?.status()
+  if (status?.blocked?.reason !== 'setup') return
+  const store = {
+    get: () => prefs().get('autoRelaunches'),
+    set: (claims: string[]) => prefs().set('autoRelaunches', claims),
+  }
+  if (!claimAutoRelaunch(store, app.getVersion(), 'setup')) {
+    log('migration', 'auto relaunch already used', { version: app.getVersion() })
+    return
+  }
+  log('migration', 'auto relaunch to move')
+  restartToFinish().catch((error: unknown) =>
+    log('migration', 'auto relaunch failed', { error: String(error) }),
+  )
 }
 
 /** Before quit teardown: aborts a migration before its commit point, or waits a bounded time after it. */
@@ -115,11 +156,7 @@ function startServiceInstall(): void {
     platform: process.platform,
     arch: process.arch,
   })
-  const baseEnv: Record<string, string> = {}
-  for (const name of ['USER', 'LOGNAME', 'LANG', 'TMPDIR']) {
-    const value = process.env[name]
-    if (value) baseEnv[name] = value
-  }
+  const baseEnv = serviceSetupEnv(process.env, process.platform)
   install = createDaemonInstall(roots, {
     ownerKey: ownerKeyAccess.get,
     findPi: () => resolveBinary('pi'),
@@ -136,6 +173,7 @@ function startServiceInstall(): void {
     if (status.state !== 'installed' || !permitted) return
     writeServiceRecord(userData, status, new Date().toISOString())
     gate?.serviceInstalled()
+    relaunchToMove()
   })
   install.start()
   app.on('browser-window-focus', () => install?.focus())

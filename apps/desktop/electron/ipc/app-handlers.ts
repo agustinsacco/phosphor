@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, shell } from 'electron'
-import { basename } from 'node:path'
+import { basename, join } from 'node:path'
 import { listSandboxFolders, openSandboxFolder } from '@phosphor/session-runtime/sandboxes/folders'
 import { deleteSandbox, renameSandbox, sandboxBase } from '../sandbox-service'
 import { pathExists } from '@phosphor/session-runtime/sandboxes/transcripts'
@@ -54,8 +54,12 @@ import {
   setDraft,
   clearDraft,
   setDrafts,
+  getRecoveredDrafts,
+  setRecoveredDrafts,
   realPathOrNull,
 } from '../store'
+import { actOnRecoveredDraft, listRecoveredDrafts, recoveredBlobIds } from '../app/recovered-drafts'
+import { MIGRATION_DIR, readJournal } from '../local-machine/migration/journal'
 
 /**
  * E2E hook: skip the native (undriveable) folder picker.
@@ -240,6 +244,13 @@ function registerSandboxHandlers(): void {
   handle('app:deleteSandbox', (_event, path) => deleteSandbox(path))
 }
 
+/** This Mac's home draft key, from the machine id its move recorded; null before one. */
+function thisMacHomeDraftKey(): string | null {
+  const read = readJournal(join(app.getPath('userData'), MIGRATION_DIR))
+  const machineId = read.kind === 'ok' ? read.journal.machineId : undefined
+  return machineId ? `home:host:${machineId}/machine` : null
+}
+
 function registerDraftHandlers(): void {
   const deps = () => ({
     getDrafts: () => getPrefs().drafts,
@@ -251,6 +262,12 @@ function registerDraftHandlers(): void {
     writeBlob: writeDraftBlob,
     wouldExceedBlobCap,
     pathExists,
+    heldBlobIds: () => recoveredBlobIds(getRecoveredDrafts()),
+  })
+  const recovered = () => ({
+    getRecovered: getRecoveredDrafts,
+    setRecovered: setRecoveredDrafts,
+    homeKey: thisMacHomeDraftKey,
   })
   handle('app:setDraft', (_event, draft) => saveComposerDraft(deps(), draft))
   handle('app:clearDraft', (_event, key) => clearComposerDraft(deps(), key))
@@ -260,6 +277,8 @@ function registerDraftHandlers(): void {
   handle('app:readDraftBlob', (_event, blobId) => readDraftBlob(blobId))
   handle('app:deleteDraftBlob', (_event, blobId) => deleteComposerDraftBlob(deps(), blobId))
   handle('app:sweepDrafts', () => sweepComposerDrafts(deps()))
+  handle('app:recoveredDrafts', () => listRecoveredDrafts(recovered()))
+  handle('app:recoveredDraftAction', (_event, request) => actOnRecoveredDraft(recovered(), request))
 }
 
 /**

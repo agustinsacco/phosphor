@@ -113,7 +113,9 @@ function ports(over: Partial<ScanPorts> = {}): ScanPorts {
       worktree('/fx/stale', { prunable: true }),
     ],
     retainedWorkspaces: async () => [GONE],
-    archives: async () => [],
+    archives: async () => ({ entries: [], truncated: false }),
+    sessionFiles: async (dir) => (sessions[dir] ?? []).map((m) => m.path),
+    isSession: async () => true,
     exists: (p) => p !== GONE,
     size: () => 10,
     routinesCopy: null,
@@ -138,6 +140,80 @@ describe('scanPlanFacts', () => {
       worktree: true,
       branch: 'feature',
     })
+  })
+
+  it('stops between steps once its signal aborts, and rejects', async () => {
+    const budget = new AbortController()
+    const listed: string[] = []
+    const base = ports()
+    const scan = scanPlanFacts(
+      ports({
+        signal: budget.signal,
+        listSessions: async (dir) => {
+          listed.push(dir)
+          budget.abort('budget')
+          return base.listSessions(dir)
+        },
+      }),
+    )
+    await expect(scan).rejects.toThrow()
+    expect(listed).toHaveLength(1)
+  })
+
+  it('a budget that expires during a slow worktree read starts no later step', async () => {
+    const budget = new AbortController()
+    const later: string[] = []
+    const base = ports()
+    const scan = scanPlanFacts(
+      ports({
+        signal: budget.signal,
+        listWorktrees: async (repo) => {
+          budget.abort('budget')
+          return base.listWorktrees(repo)
+        },
+        retainedWorkspaces: async (repo) => {
+          later.push(`retained:${repo}`)
+          return base.retainedWorkspaces(repo)
+        },
+        listSessions: async (dir) => {
+          later.push(`sessions:${dir}`)
+          return base.listSessions(dir)
+        },
+        sessionFiles: async (dir) => {
+          later.push(`files:${dir}`)
+          return base.sessionFiles(dir)
+        },
+        isSession: async (path) => {
+          later.push(`read:${path}`)
+          return base.isSession(path)
+        },
+      }),
+    )
+    await expect(scan).rejects.toThrow()
+    expect(later).toEqual([])
+  })
+
+  it('a budget that expires during a transcript read reads no further transcript', async () => {
+    const budget = new AbortController()
+    const reads: string[] = []
+    const base = ports()
+    const scan = scanPlanFacts(
+      ports({
+        signal: budget.signal,
+        sessionFiles: async (dir) => [
+          ...(await base.sessionFiles(dir)),
+          `${dir}/x1.jsonl`,
+          `${dir}/x2.jsonl`,
+        ],
+        isSession: async (path) => {
+          reads.push(path)
+          budget.abort('budget')
+          return true
+        },
+      }),
+    )
+    await expect(scan).rejects.toThrow()
+    expect(reads).toHaveLength(1)
   })
 
   it('a lane whose worktree folder is gone survives into the plan', async () => {
@@ -234,6 +310,98 @@ describe('scanPlanFacts', () => {
       },
     })
     expect(facts.accountBindings).toEqual({ [file('--fx-src-app--', 1)]: 'a' })
+  })
+})
+
+describe('scanPlanFacts: routine folders', () => {
+  it('moves a folder a routine uses though the sidebar never listed it, and refuses nothing', async () => {
+    const ELSEWHERE = '/fx/elsewhere'
+    const path = join(root, 'routines.other.sqlite')
+    const { DatabaseSync } = loadSqlite()
+    const db = new DatabaseSync(path)
+    db.exec('CREATE TABLE routines(id TEXT PRIMARY KEY, data TEXT)')
+    db.exec('CREATE TABLE runs(id TEXT PRIMARY KEY, routine_id TEXT, data TEXT)')
+    db.prepare('INSERT INTO routines VALUES (?,?)').run(
+      'r',
+      JSON.stringify({ workspacePath: ELSEWHERE }),
+    )
+    db.close()
+    const facts = await scanPlanFacts(ports({ routinesCopy: path }))
+    expect(facts.folders).toContainEqual({ path: ELSEWHERE, name: 'elsewhere', sandbox: false })
+    expect(buildPlan(facts).refusals).toEqual([])
+  })
+})
+
+describe('scanPlanFacts: a complete inventory or none', () => {
+  const record = (n: number) =>
+    ({
+      version: 1,
+      id: String(n).repeat(64),
+      title: 'A',
+      cwd: REPO,
+      archivedAt: n,
+      state: 'archived',
+    }) as ArchiveRecord
+
+  it('refuses a truncated archive list before the commit point, never a subset', async () => {
+    const entries = [record(1), record(2)]
+    const facts = await scanPlanFacts(
+      ports({ archives: async () => ({ entries, truncated: true }) }),
+    )
+    expect(facts.incomplete).toEqual({ archives: 2 })
+    expect(buildPlan(facts).refusals).toContain('incomplete-archives')
+  })
+
+  it('refuses when a folder’s session directory cannot be read', async () => {
+    const facts = await scanPlanFacts(
+      ports({
+        sessionFiles: async (dir) => {
+          if (dir === WT) throw Object.assign(new Error('denied'), { code: 'EACCES' })
+          return []
+        },
+        listSessions: async (dir) => (dir === WT ? [] : ports().listSessions(dir)),
+      }),
+    )
+    expect(facts.incomplete).toEqual({ sessions: 1 })
+    expect(buildPlan(facts).refusals).toContain('incomplete-sessions')
+  })
+
+  it('refuses a transcript the scanner dropped, but not a file without a session header', async () => {
+    const base = ports()
+    const unreadable = `${S}/--fx-src-app--/unreadable.jsonl`
+    const headerless = `${S}/--fx-src-app--/headerless.jsonl`
+    const facts = await scanPlanFacts({
+      ...base,
+      sessionFiles: async (dir) => [
+        ...(await base.listSessions(dir)).map((m) => m.path),
+        ...(dir === REPO ? [unreadable, headerless] : []),
+      ],
+      isSession: async (path) => {
+        if (path === unreadable) throw new Error('EIO')
+        return false
+      },
+    })
+    expect(facts.incomplete).toEqual({ sessions: 1 })
+    expect(buildPlan(facts).refusals).toEqual(['incomplete-sessions'])
+  })
+
+  it('refuses when a repository’s worktrees cannot be listed; a plain folder has none', async () => {
+    const failing = () => Promise.reject(new Error('git failed'))
+    const repo = await scanPlanFacts(ports({ listWorktrees: failing }))
+    expect(repo.incomplete).toEqual({ worktrees: 1 })
+    expect(buildPlan(repo).refusals).toContain('incomplete-worktrees')
+    const retained = await scanPlanFacts(ports({ retainedWorkspaces: failing }))
+    expect(retained.incomplete).toEqual({ worktrees: 1 })
+    const plain = await scanPlanFacts(
+      ports({ listWorktrees: failing, exists: (p) => p !== GONE && !p.endsWith('/.git') }),
+    )
+    expect(plain.incomplete).toEqual({})
+  })
+
+  it('a complete inventory refuses nothing', async () => {
+    const facts = await scanPlanFacts(ports())
+    expect(facts.incomplete).toEqual({})
+    expect(buildPlan(facts).refusals).toEqual([])
   })
 })
 

@@ -1,9 +1,18 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MACHINE_ID, planFacts } from './__fixtures__/plan-facts'
 import { fakeService } from './__fixtures__/fake-service'
+import { backupDirFor } from './backup'
 import { rollForward } from './commit'
 import {
   MIGRATION_DIR,
@@ -17,6 +26,7 @@ import {
   type MigrationStep,
 } from './journal'
 import type { PostCommitSteps } from './post-commit'
+import { createPostCommitSteps } from './post-commit-steps'
 import { buildPlan } from './plan'
 import { runMigration, type RunnerPorts } from './runner'
 
@@ -60,7 +70,10 @@ function world(over: Partial<RunnerPorts> = {}) {
       ...planFacts({ migrationId, machineId }),
       routines: null,
     }),
-    archives: async () => planFacts().archives.map((a) => a.record),
+    archives: async () => ({
+      entries: planFacts().archives.map((a) => a.record),
+      truncated: false,
+    }),
     verify: {
       readTranscript: async () => [],
       identity: (path) => ({ real: path, dev: 1, ino: 1, size: 1, isFile: true }),
@@ -162,6 +175,21 @@ describe('runMigration', () => {
     })
   })
 
+  it('an incomplete inventory aborts at the plan with its counts logged, before anything is staged', async () => {
+    const w = world()
+    const scan: RunnerPorts['scan'] = async (input) => ({
+      ...(await w.ports.scan(input)),
+      incomplete: { archives: 1000 },
+    })
+    const outcome = await runMigration(
+      { ...w.ports, scan },
+      { previous: null, machineId: MACHINE_ID },
+    )
+    expect(outcome).toMatchObject({ kind: 'aborted', code: 'incomplete-archives' })
+    expect(w.log).toHaveBeenCalledWith('migration.incomplete', { source: 'archives', count: 1000 })
+    expect(w.service.calls).not.toContain('owner.migrate.import')
+  })
+
   it('the 120 s budget aborts before the commit point', async () => {
     const w = world()
     const slow: RunnerPorts = {
@@ -200,6 +228,58 @@ describe('runMigration', () => {
     expect((await runMigration(ports, { previous: null, machineId: MACHINE_ID })).kind).toBe(
       'committed',
     )
+  })
+
+  it('a new attempt removes the aborted attempt’s backup once its own is written', async () => {
+    const w = world()
+    const refused: RunnerPorts['scan'] = async (input) => ({
+      ...(await w.ports.scan(input)),
+      duplicateFolders: ['/x'],
+    })
+    const first = await runMigration(
+      { ...w.ports, scan: refused },
+      { previous: null, machineId: MACHINE_ID },
+    )
+    expect(first.kind).toBe('aborted')
+    const old = backupDirFor(w.ports.migrationDir, first.journal.migrationId)
+    expect(existsSync(old)).toBe(true)
+    const second = await runMigration(w.ports, { previous: first.journal, machineId: MACHINE_ID })
+    expect(second.kind).toBe('committed')
+    expect(existsSync(old)).toBe(false)
+    expect(existsSync(backupDirFor(w.ports.migrationDir, second.journal.migrationId))).toBe(true)
+  })
+
+  it('never removes the backup of a committed or reverted attempt', async () => {
+    const w = world()
+    const done = await runMigration(w.ports, { previous: null, machineId: MACHINE_ID })
+    const kept = backupDirFor(w.ports.migrationDir, done.journal.migrationId)
+    const reverted = { ...done.journal, state: 'reverted' as const }
+    await runMigration(w.ports, { previous: reverted, machineId: MACHINE_ID })
+    expect(existsSync(kept)).toBe(true)
+  })
+
+  it('removes a backup only when the journal proves its attempt aborted before the commit', async () => {
+    const w = world()
+    const unproven = backupDirFor(w.ports.migrationDir, 'no-journal-says-whose')
+    mkdirSync(unproven, { recursive: true })
+    writeFileSync(join(unproven, 'config.json'), '{}')
+    const routines = join(w.ports.userData, w.ports.routinesFile)
+    const good = existsSync(routines) ? readFileSync(routines) : null
+    writeFileSync(routines, 'not a database')
+    const first = await runMigration(w.ports, { previous: null, machineId: MACHINE_ID })
+    expect(first).toMatchObject({ kind: 'aborted', journal: { failure: { step: 'backup' } } })
+    const firstDir = backupDirFor(w.ports.migrationDir, first.journal.migrationId)
+    expect(existsSync(firstDir)).toBe(true)
+    // A backup that keeps failing still leaves only one partial behind.
+    const second = await runMigration(w.ports, { previous: first.journal, machineId: MACHINE_ID })
+    expect(second.kind).toBe('aborted')
+    expect(existsSync(firstDir)).toBe(false)
+    if (good) writeFileSync(routines, good)
+    else rmSync(routines)
+    const third = await runMigration(w.ports, { previous: second.journal, machineId: MACHINE_ID })
+    expect(third.kind).toBe('committed')
+    expect(existsSync(backupDirFor(w.ports.migrationDir, second.journal.migrationId))).toBe(false)
+    expect(existsSync(unproven)).toBe(true)
   })
 
   it('a refused begin (another attempt staged) aborts with the service code', async () => {
@@ -245,6 +325,69 @@ describe('crash convergence', () => {
     expect(w.service.committed()).toBe(1)
     expect(w.service.staged()).toBe(0)
   })
+
+  /** Real transcripts for the fixture Mac's lanes and archive, plus one no folder moves. */
+  function transcripts() {
+    const dir = join(root, 'sessions')
+    mkdirSync(dir)
+    const at = (path: string) => join(dir, basename(path))
+    const base = planFacts()
+    const sessions = base.sessions.map((s) => ({ ...s, path: at(s.path) }))
+    const archives = base.archives.map((a) => ({
+      ...a,
+      record: { ...a.record, transcript: at(a.record.transcript!) },
+    }))
+    for (const path of [
+      ...sessions.map((s) => s.path),
+      `${archives[0]!.record.transcript}.archived`,
+      join(dir, 'not-moved.jsonl'),
+    ])
+      writeFileSync(path, `{"type":"session","path":${JSON.stringify(path)}}\n`)
+    const snapshot = () =>
+      Object.fromEntries(
+        readdirSync(dir).map((name) => [name, readFileSync(join(dir, name), 'utf8')]),
+      )
+    return { sessions, archives, snapshot }
+  }
+
+  it.each(['plan', 'verify', 'commit-request', 'commit', 'device', 'quarantine'] as const)(
+    'never deletes, truncates or rewrites a transcript, with a crash at %s and its replay',
+    async (at) => {
+      writeFileSync(join(root, 'config.json'), '{}')
+      const files = transcripts()
+      const before = files.snapshot()
+      const w = world({
+        scan: async ({ migrationId, machineId }) => ({
+          ...planFacts({ migrationId, machineId }),
+          sessions: files.sessions,
+          archives: files.archives,
+          routines: null,
+        }),
+        archives: async () => ({ entries: files.archives.map((a) => a.record), truncated: false }),
+        postCommit: createPostCommitSteps({ routinesFile: 'routines.sqlite' }),
+      })
+      let fired = false
+      const crashing: RunnerPorts = {
+        ...w.ports,
+        crash: (step) => {
+          if (fired || step !== at) return
+          fired = true
+          w.alive.value = false
+          w.service.kill()
+          throw new Crash(step)
+        },
+      }
+      await runMigration(crashing, { previous: null, machineId: MACHINE_ID }).catch((error) => {
+        if (!(error instanceof Crash)) throw error
+      })
+      expect(files.snapshot()).toEqual(before)
+      let outcome = await relaunch(w, w.ports)
+      if (outcome.kind === 'aborted') outcome = await relaunch(w, w.ports)
+      expect(outcome.kind).toBe('committed')
+      expect(stepDone(w.journal()!, 'quarantine')).toBe(true)
+      expect(files.snapshot()).toEqual(before)
+    },
+  )
 
   it('commit-requested with a service that lost the attempt is stuck, never in-app', async () => {
     const w = world()

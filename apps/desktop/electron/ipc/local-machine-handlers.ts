@@ -119,14 +119,20 @@ async function action(current: LocalMachineGate, name: LocalMachineAction): Prom
   const base = current.status()
   if (name === 'retry-owner-key' && base.ownerKeyAccess === 'unavailable')
     return current.retryOwnerKey?.() ?? unavailable()
-  if (name === 'retry-migration' && ['failed', 'reverted', 'waiting'].includes(base.migration))
+  if (
+    name === 'retry-migration' &&
+    (!!base.blocked || ['failed', 'reverted', 'waiting'].includes(base.migration))
+  )
     return current.retry()
   if (base.mode === 'in-app') {
     if (name === 'consent-migration' && base.migration === 'consent-needed')
       return current.consent()
     if (name === 'restart-to-finish' && base.migration === 'committed') return restartToFinish()
   }
-  if (name === 'export-diagnostics' && base.migration === 'failed')
+  if (
+    name === 'export-diagnostics' &&
+    (base.migration === 'failed' || base.migration === 'repairing')
+  )
     return exportServiceDiagnostics(snapshot())
   if (base.mode !== 'daemon') return refused('This action is not available now.')
   const service = sameMachine()

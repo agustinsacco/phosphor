@@ -44,6 +44,11 @@ it('maps drafts, collapse, order and last lane from backup, not from partially r
       workspacePath: remotePrKey(MACHINE_ID, repo),
     },
   })
+  // No draft is dropped: the two this Mac's service has no lane or folder for are recovered.
+  expect(first.recoveredDrafts).toEqual([
+    w.config.drafts['home:missing'],
+    w.config.drafts['session:missing'],
+  ])
   expect(log).toHaveBeenCalledWith('device-rekey', { orphans: 4 })
 })
 it('moves an archived lane’s draft to the lane its archive restores to', async () => {

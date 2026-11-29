@@ -592,6 +592,10 @@
       "types": "./src/host-install/release-v2.ts",
       "default": "./src/host-install/release-v2.ts"
     },
+    "./host-install/session-env": {
+      "types": "./src/host-install/session-env.ts",
+      "default": "./src/host-install/session-env.ts"
+    },
     "./host-install/signed-release": {
       "types": "./src/host-install/signed-release.ts",
       "default": "./src/host-install/signed-release.ts"

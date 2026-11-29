@@ -27,6 +27,11 @@ export function writeDraftInOrder(
   return run
 }
 
+/** Whether a save or clear of `key` is still on its way to disk. */
+export function draftWriteBusy(key: string): boolean {
+  return latestTicket.has(key)
+}
+
 /**
  * One image's blob write, shared by this draft's saves while any of them holds it, so
  * a newer save that keeps the image reuses it rather than writing the bytes again.

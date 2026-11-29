@@ -24,6 +24,8 @@ const expectedEntries = [
   ['app:openExternal', 'app'],
   ['app:readDraftBlob', 'app'],
   ['app:recordWorkspace', 'app'],
+  ['app:recoveredDraftAction', 'app'],
+  ['app:recoveredDrafts', 'app'],
   ['app:renameSandbox', 'machine'],
   ['app:resumeTarget', 'machine'],
   ['app:revealDebugLog', 'app'],

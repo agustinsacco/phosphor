@@ -152,6 +152,9 @@ export const setDraft = (draft: ComposerDraftRecord): string[] => drafts.setDraf
 export const clearDraft = (key: string): string[] => drafts.clearDraft(prefs, key)
 export const setDrafts = (records: Record<string, ComposerDraftRecord>): void =>
   drafts.setDrafts(prefs, records)
+export const getRecoveredDrafts = (): ComposerDraftRecord[] => drafts.getRecoveredDrafts(prefs)
+export const setRecoveredDrafts = (list: ComposerDraftRecord[]): void =>
+  drafts.setRecoveredDrafts(prefs, list)
 
 /**
  * Claude accounts and their routing rule.

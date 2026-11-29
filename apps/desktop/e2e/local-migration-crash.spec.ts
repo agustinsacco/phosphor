@@ -21,26 +21,31 @@ async function assertPreCommitBackup(userData: string, id: string) {
 }
 
 // D1 §3.7 step numbers; the runner additionally imports artifacts before routines.
-for (const [number, step, state] of [
+// Both sides of commit-request: just before it a relaunch retries; just after it only rolls forward.
+for (const [number, step, state, side = 'after'] of [
   [2, 'backup', 'running'],
   [8, 'lanes', 'running'],
   [11, 'routines', 'running'],
+  [13, 'commit-request', 'running', 'before'],
   [13, 'commit-request', 'commit-requested'],
   [14, 'commit', 'committed'],
   [15, 'device', 'committed'],
   [16, 'quarantine', 'committed'],
 ] as const) {
-  test(`SIGKILL after ${number} (${step}): ${state === 'running' ? 'retry from scratch' : 'roll forward only'}`, async ({
+  test(`SIGKILL ${side} ${number} (${step}): ${state === 'running' ? 'retry from scratch' : 'roll forward only'}`, async ({
     migration: m,
   }) => {
     const before = await m.world.manifest()
-    await expect(m.start({ PHOSPHOR_MIGRATION_CRASH_AT: `${step}:after` })).rejects.toThrow()
+    await expect(m.start({ PHOSPHOR_MIGRATION_CRASH_AT: `${step}:${side}` })).rejects.toThrow()
     const crash = await m.journal()
     expect(crash.state).toBe(state)
-    expect(crash.steps.at(-1)).toMatchObject({ step, status: 'done' })
+    expect(crash.steps.at(-1)).toMatchObject({
+      step: side === 'before' ? 'verify' : step,
+      status: 'done',
+    })
     expect(await m.world.manifest()).toEqual(before)
     if (state === 'running') await assertPreCommitBackup(m.daemon.roots.userData, crash.migrationId)
-    if (number === 2 || number === 13) {
+    if (number === 2 || (number === 13 && side === 'after')) {
       await m.daemon.stop()
       const down = await m.start()
       if (number === 2) {

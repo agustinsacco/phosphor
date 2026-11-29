@@ -8,14 +8,15 @@ import { planFacts } from './plan-facts'
 /**
  * Runner ports over `planFacts()` with a scratch userData: the scan returns
  * the fixture Mac, the verify ports agree with the fake service, and the
- * post-commit table holds only `device`, so `quarantine` stays pending.
+ * post-commit table holds `device` and `quarantine`, both succeeding.
  */
 export function runnerPorts(userData: string, over: Partial<GateRunnerPorts> = {}) {
   let ids = 0
   const localRuntime = vi.fn()
   const log = vi.fn()
   const device = vi.fn(async () => {})
-  const postCommit: PostCommitSteps = { device }
+  const quarantine = vi.fn(async () => {})
+  const postCommit: PostCommitSteps = { device, quarantine }
   const ports: GateRunnerPorts = {
     userData,
     migrationDir: join(userData, MIGRATION_DIR),
@@ -27,7 +28,10 @@ export function runnerPorts(userData: string, over: Partial<GateRunnerPorts> = {
       ...planFacts({ migrationId, machineId }),
       routines: null,
     }),
-    archives: async () => planFacts().archives.map((a) => a.record),
+    archives: async () => ({
+      entries: planFacts().archives.map((a) => a.record),
+      truncated: false,
+    }),
     verify: {
       readTranscript: async () => [],
       identity: (path) => ({ real: path, dev: 1, ino: 1, size: 1, isFile: true }),
@@ -41,5 +45,5 @@ export function runnerPorts(userData: string, over: Partial<GateRunnerPorts> = {
     log,
     ...over,
   }
-  return { ports, localRuntime, log, device }
+  return { ports, localRuntime, log, device, quarantine }
 }

@@ -134,6 +134,12 @@ export interface AppPrefs {
    */
   drafts: Record<string, ComposerDraftRecord>
   /**
+   * Drafts This Mac's move to the Phosphor service had no lane or folder for,
+   * kept whole until restored into This Mac's home composer or discarded.
+   * Their image blobs count as referenced.
+   */
+  recoveredDrafts?: ComposerDraftRecord[]
+  /**
    * What This Mac's agents may do through the `phosphor` tool before its lanes
    * move to the Phosphor service. Written only by a surface (`policy.set`).
    */
@@ -142,6 +148,8 @@ export interface AppPrefs {
   lastLocal?: { repositoryId?: string; laneId?: string }
   /** Set once This Mac's lanes moved to the Phosphor service; never cleared by a later launch. */
   localRuntime?: { mode: 'daemon'; migrationId: string; machineId: string; at: string }
+  /** `<version>:<reason>` of each automatic relaunch a locked launch made (`auto-relaunch.ts`). */
+  autoRelaunches?: string[]
 }
 
 /** Starred and recently used models, keyed `provider/id`, plus how to group them. */

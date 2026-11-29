@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { DEFAULT_APP_PREFS } from '@shared/models'
 import { LOCAL_SERVICE_UNAVAILABLE } from '../local-machine/lease'
 import { enterDaemonMode } from './__fixtures__/daemon-mode'
-import { safetyCases } from './__fixtures__/safety-cases'
+import { migratedPinCases, safetyCases } from './__fixtures__/safety-cases'
 import { removeReviewedWorktree } from './removal'
 import { recreateWorktree } from './recovery'
 
@@ -16,6 +16,7 @@ import { recreateWorktree } from './recovery'
 const state = vi.hoisted(() => ({
   prefs: null as unknown as typeof DEFAULT_APP_PREFS,
   live: [] as Array<{ workspacePath: string }>,
+  hostPins: [] as string[],
 }))
 vi.mock('../store', () => ({ getPrefs: () => state.prefs }))
 // Desktop runs no lanes in daemon mode; only the service's projection may count.
@@ -31,9 +32,11 @@ afterEach(() => {
   // Every lease taken was released.
   expect(service.leases.size).toBe(0)
   service.state = 'ready'
+  state.hostPins = []
 })
 
 safetyCases(state)
+migratedPinCases((cwd) => state.hostPins.push(cwd))
 
 it('took a workspace lease for the removals above', () => {
   expect(service.calls.filter((c) => c.method === 'owner.lease.take').length).toBeGreaterThan(0)

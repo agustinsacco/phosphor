@@ -1,5 +1,6 @@
 import {
   discoverRetainedWorkspaces,
+  discoverRetainedWorkspacesStrict,
   sessionCwd,
 } from '@phosphor/session-runtime/lanes/visible-lanes'
 import { existsSync, readdirSync, statSync } from 'node:fs'
@@ -7,10 +8,25 @@ import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { piSessionsRoot, sessionDirForCwd } from '../pi/pi-paths'
 import { listSessions } from '../pi/session-scanner'
+import { localRuntimeMode } from '../local-machine/mode'
+import { sameMachine } from '../local-machine/same-machine'
 import { workspaceHasLiveLane } from './reservation'
 import { getPrefs } from '../store'
 import { decideSession, history, sessionDecision, withWorkspace } from './history'
 import { sessionPathKey } from '@phosphor/session-runtime/pi/session-path-lock'
+
+/**
+ * Whether a lane pinned on This Mac's service runs in `cwd`. After the move
+ * pins live there, keyed by lane, not in Desktop's path-keyed prefs. In daemon
+ * mode with the service not connected, every folder counts as pinned.
+ */
+function pinnedOnService(cwd: string): boolean {
+  if (localRuntimeMode() !== 'daemon') return false
+  const view = sameMachine()
+  if (!view) return true
+  const key = sessionPathKey(cwd)
+  return view.lanes.some((lane) => lane.pinned && sessionPathKey(lane.cwd) === key)
+}
 
 function conversationPrefs() {
   const prefs = getPrefs()
@@ -65,7 +81,7 @@ export async function conversationFacts(path: string) {
     sessions: decisions,
     completedAtMs: complete ? Math.max(...decisions.map((s) => s.completedAt)) : null,
     lastWriteMs: Math.max(0, ...activity),
-    pinned: sessions.some((s) => prefs.pinned.has(sessionPathKey(s.path))),
+    pinned: pinnedOnService(path) || sessions.some((s) => prefs.pinned.has(sessionPathKey(s.path))),
   }
 }
 
@@ -80,15 +96,19 @@ export async function setCompleted(path: string, completed: boolean): Promise<vo
   })
 }
 
+const removalsOf = (repoPath: string) =>
+  history()
+    .get('removals')
+    .filter((r) => r.repoPath === repoPath)
+    .map((r) => r.path)
+
 export function retainedWorkspaces(repoPath: string) {
-  return discoverRetainedWorkspaces(
-    repoPath,
-    piSessionsRoot(),
-    history()
-      .get('removals')
-      .filter((r) => r.repoPath === repoPath)
-      .map((r) => r.path),
-  )
+  return discoverRetainedWorkspaces(repoPath, piSessionsRoot(), removalsOf(repoPath))
+}
+
+/** This Mac's move: what cannot be read rejects, so the scan counts the repository incomplete. */
+export function retainedWorkspacesStrict(repoPath: string) {
+  return discoverRetainedWorkspacesStrict(repoPath, piSessionsRoot(), removalsOf(repoPath))
 }
 
 /** Small synchronous final guard after Git's last async scan, immediately before remove. */
@@ -121,7 +141,7 @@ export function conversationSnapshot(path: string, knownPaths: string[]) {
       statSync(dir).mtimeMs,
       ...decisions.map((s) => s.activityAt),
     ),
-    pinned: files.some((file) => prefs.pinned.has(sessionPathKey(file))),
+    pinned: pinnedOnService(path) || files.some((file) => prefs.pinned.has(sessionPathKey(file))),
   }
 }
 

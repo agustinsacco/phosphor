@@ -131,7 +131,7 @@ Read the linked doc before touching any of these.
   redirect `userData` first.
 - E2E env hooks (`PHOSPHOR_PI_STUB`, `PHOSPHOR_E2E_WORKSPACE`,
   `PHOSPHOR_TEST_USER_DATA`, `PHOSPHOR_LOCAL_DAEMON_SOCKET`, `PHOSPHOR_LOCAL_DAEMON_CONFIG`, `PHOSPHOR_E2E_OWNER_KEY`,
-  `PHOSPHOR_MIGRATE`, `PHOSPHOR_E2E_SERVICE_FEATURES`, `PHOSPHOR_MIGRATION_CRASH_AT`) stay gated on `!app.isPackaged`. Ungated, they are
+  `PHOSPHOR_MIGRATE`, `PHOSPHOR_E2E_SERVICE_FEATURES`, `PHOSPHOR_MIGRATION_CRASH_AT`, `PHOSPHOR_E2E_LOCKED_POLICY`) stay gated on `!app.isPackaged`. Ungated, they are
   env-triggered code execution in a shipped app.
 - `bootstrapSession` learns the session path asynchronously, so last-session
   persistence lives in two places in `stores/sessions.ts`. Read its comments

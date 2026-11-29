@@ -84,12 +84,12 @@ export function scanRoutines(input: {
   }
 }
 
-/** Routine rows in a routines database, read-only; G5 compares the live file with the copy. */
-export function countRoutines(path: string): number {
+/** Rows in a routines database's `routines` or `runs` table, read-only; G5 compares the live file with the copy. */
+export function countRoutines(path: string, table: 'routines' | 'runs' = 'routines'): number {
   const { DatabaseSync } = loadSqlite()
   const db = new DatabaseSync(path, { readOnly: true })
   try {
-    const row = db.prepare('SELECT count(*) AS n FROM routines').get() as { n: number }
+    const row = db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }
     return Number(row.n)
   } finally {
     db.close()

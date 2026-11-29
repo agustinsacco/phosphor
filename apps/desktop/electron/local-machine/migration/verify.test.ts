@@ -67,7 +67,7 @@ function setup() {
     journal: stagedJournal(plan),
     index: indexFor(plan),
     witness: WITNESS,
-    archives: [archive()],
+    archives: { entries: [archive()], truncated: false },
     desktop: { agentDir: AGENT, sessionsRoot: SESSIONS },
     signal: new AbortController().signal,
   }
@@ -85,6 +85,8 @@ function setup() {
     exists: () => true,
     liveRoutines: () => 1,
     copiedRoutines: () => 1,
+    liveRuns: () => 3,
+    copiedRuns: () => 3,
     accounts: () => plan.expected.accounts,
     witnessNow: () => WITNESS,
   }
@@ -122,8 +124,15 @@ describe('verifyMigration', () => {
         Object.assign(input, { journal: withStep(input.journal, 'marks', 'pending', AT) }),
     ],
     ['G5', ({ ports }) => Object.assign(ports, { liveRoutines: () => 2 })],
+    // A run recorded after the backup copy would be lost with its history.
+    ['G5', ({ ports }) => Object.assign(ports, { liveRuns: () => 4 })],
     ['G6', ({ ports }) => Object.assign(ports, { exists: () => false })],
-    ['G6', ({ input }) => Object.assign(input, { archives: [] })],
+    ['G6', ({ input }) => Object.assign(input, { archives: { entries: [], truncated: false } })],
+    [
+      'G6',
+      ({ input }) =>
+        Object.assign(input, { archives: { entries: input.archives.entries, truncated: true } }),
+    ],
     ['G7', ({ ports }) => Object.assign(ports, { accounts: () => 99 })],
     [
       'G8',

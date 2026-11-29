@@ -5,7 +5,7 @@ import { repositoryIdForPath } from '@phosphor/session-runtime/host-local/reposi
 import { atomicRecord, readBounded } from '@phosphor/session-runtime/host-install/files'
 import { canonicalJson, sha256Hex } from '@phosphor/session-runtime/ops/redact'
 import type { ImportStep } from './journal'
-import type { PlanFacts, PlanSessionFact } from './plan-facts'
+import type { IncompleteSource, PlanFacts, PlanSessionFact } from './plan-facts'
 import {
   accountsSection,
   archivesSection,
@@ -16,6 +16,7 @@ import {
   policySection,
   routinesSection,
 } from './plan-sections'
+import { reconcilePlan, type ReconcileSection } from './reconcile'
 
 /**
  * Step 3: the migration plan, `plan.json` in the backup folder. A pure
@@ -45,8 +46,16 @@ export interface PlanCounts {
 /**
  * Why the plan refuses to migrate. `limits` keeps This Mac in-app with a
  * notice (N6); every other refusal is a gate failure with that code.
+ * `incomplete-*` comes first: a source that could not be read in full;
+ * `reconcile-*` last: a section that does not account for the scan.
  */
-export type PlanRefusal = 'limits' | 'folder-spellings' | 'routine-folder' | `invalid-${ImportStep}`
+export type PlanRefusal =
+  | `incomplete-${IncompleteSource}`
+  | `reconcile-${ReconcileSection}`
+  | 'limits'
+  | 'folder-spellings'
+  | 'routine-folder'
+  | `invalid-${ImportStep}`
 
 export interface MigrationPlan {
   readonly version: 1
@@ -82,7 +91,7 @@ export const planHash = (plan: MigrationPlan): string => sha256Hex(canonicalJson
  * rewind predecessor moves too, so the import can link it and the service folds it as the
  * sidebar did; left behind, the service's folder scan would find it again and show it.
  */
-function plannedLanes(facts: PlanFacts): PlanSessionFact[] {
+export function plannedLanes(facts: PlanFacts): PlanSessionFact[] {
   const folders = new Set(facts.folders.map((f) => f.path))
   return facts.sessions
     .filter((s) => !s.routine && folders.has(s.rootPath))
@@ -118,7 +127,9 @@ export function spotLanes(facts: PlanFacts, lanes: readonly PlanSessionFact[]): 
 }
 
 function refusalsOf(facts: PlanFacts, lanes: number, sections: PlanSections): PlanRefusal[] {
-  const refusals: PlanRefusal[] = []
+  const refusals: PlanRefusal[] = (Object.keys(facts.incomplete) as IncompleteSource[])
+    .sort()
+    .map((source) => `incomplete-${source}` as const)
   if (facts.folders.length > HOST_LIMITS.repositoriesPerHost || lanes > HOST_LIMITS.lanesPerHost)
     refusals.push('limits')
   if (facts.duplicateFolders.length > 0) refusals.push('folder-spellings')
@@ -181,7 +192,7 @@ export function buildPlan(
   const archived = facts.archives.flatMap(({ record }) =>
     record.transcript ? [record.transcript, `${record.transcript}.archived`] : [],
   )
-  return {
+  const plan: MigrationPlan = {
     version: 1,
     migrationId: facts.migrationId,
     machineId: facts.machineId,
@@ -206,6 +217,8 @@ export function buildPlan(
     },
     refusals: refusalsOf(facts, lanes.length, sections),
   }
+  const unaccounted = reconcilePlan(facts, plan).map((s) => `reconcile-${s}` as const)
+  return { ...plan, refusals: [...plan.refusals, ...unaccounted] }
 }
 
 export function writePlan(backupDir: string, plan: MigrationPlan): string {

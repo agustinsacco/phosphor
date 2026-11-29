@@ -6,6 +6,7 @@ import type { ArchiveRecord } from '@phosphor/session-runtime/lane-archive/stora
 import { sessionPathKey } from '@phosphor/session-runtime/pi/session-path-lock'
 import { IMPORT_STEPS, stepDone, type ImportStep, type MigrationJournal } from './journal'
 import { sectionHash, type MigrationPlan } from './plan'
+import type { ArchiveListing } from './scan'
 import { witnessChanges, type SessionWitness } from './witness'
 
 /**
@@ -39,6 +40,10 @@ export interface VerifyPorts {
   readonly liveRoutines: () => number
   /** Routine rows in the backup's consistent copy (0 when there is none). */
   readonly copiedRoutines: () => number
+  /** Run-history rows in Desktop's live routines database (0 when there is none). */
+  readonly liveRuns: () => number
+  /** Run-history rows in the backup's consistent copy (0 when there is none). */
+  readonly copiedRuns: () => number
   /** Claude accounts in Desktop's prefs now. */
   readonly accounts: () => number
   /** The session witness as taken now, over the plan's files. */
@@ -52,7 +57,8 @@ export interface VerifyInput {
   readonly journal: MigrationJournal
   readonly index: OwnerIndex
   readonly witness: SessionWitness | null
-  readonly archives: readonly ArchiveRecord[]
+  /** Desktop's archive list now; a truncated one fails G6. */
+  readonly archives: ArchiveListing
   readonly desktop: { readonly agentDir: string; readonly sessionsRoot: string }
   readonly signal: AbortSignal
 }
@@ -157,13 +163,20 @@ export async function verifyMigration(input: VerifyInput, ports: VerifyPorts): P
     ['G2', () => g2(input)],
     ['G3', () => g3(input, ports)],
     ['G4', () => staged(input, 'marks') && staged(input, 'folders')],
-    ['G5', () => staged(input, 'routines') && ports.copiedRoutines() === ports.liveRoutines()],
+    [
+      'G5',
+      () =>
+        staged(input, 'routines') &&
+        ports.copiedRoutines() === ports.liveRoutines() &&
+        ports.copiedRuns() === ports.liveRuns(),
+    ],
     [
       'G6',
       () =>
         staged(input, 'archives') &&
-        input.archives.length === input.plan.expected.archives &&
-        input.archives.every((record) => parkedPresent(record, ports.exists)),
+        !input.archives.truncated &&
+        input.archives.entries.length === input.plan.expected.archives &&
+        input.archives.entries.every((record) => parkedPresent(record, ports.exists)),
     ],
     [
       'G7',
