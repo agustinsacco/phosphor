@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mockRemoteHosts, MOCK_HOST_ID } from '@/dev/mockRemoteLanes'
 import { NavigationProvider } from '@/navigation/Navigation'
 import { useRemoteLanesStore } from '@/stores/remoteLanes'
+import { useLanePrefsStore } from '@/stores/lanePrefs'
 import { useSessionsStore } from '@/stores/sessions'
 import { useLaneCreatesStore, type LaneCreate } from '@/stores/laneCreates'
 import { takeLaneCreateDraft } from '@/stores/laneCreateState'
@@ -80,6 +81,34 @@ it('lists a starting placeholder row at the top of its folder and selects it on 
   expect(row.getAttribute('data-activity')).toBe('starting')
   act(() => row.click())
   expect(navigate).toHaveBeenCalledWith({ to: 'new', machine: MOCK_HOST_ID, create: 'create-1' })
+})
+
+it('keeps the prompt in the subtitle and reserves the normal marker slot', () => {
+  const text = 'Fix the parser\nHere is the full stack trace'
+  useLaneCreatesStore.setState({ creates: { [create.id]: { ...create, text, title: text } } })
+  render(<LaneCreateRows hostId={MOCK_HOST_ID} repositoryId={REPO} />)
+  const row = container.querySelector('[data-testid="lane-create-row"]')!
+  expect(row.querySelector('[data-testid="lane-marker"]')).not.toBeNull()
+  expect(row.textContent).toContain('Starting lane…“Fix the parser”')
+  expect(row.textContent).not.toContain('stack trace')
+  try {
+    act(() => useLanePrefsStore.getState().applyLanePrefs({ markers: 'off' }))
+    expect(row.querySelector('[data-testid="lane-marker"]')).toBeNull()
+  } finally {
+    act(() => useLanePrefsStore.getState().applyLanePrefs(undefined))
+  }
+})
+
+it('keeps a file-only receipt identifiable when the create fails', () => {
+  const file = { kind: 'file' as const, name: 'parser.log', path: '/tmp/parser.log', size: 10 }
+  const pending = { ...create, title: 'New lane', text: '', attachments: [file] }
+  useLaneCreatesStore.setState({ creates: { [create.id]: pending } })
+  render(<LaneCreateRows hostId={MOCK_HOST_ID} repositoryId={REPO} />)
+  const row = container.querySelector('[data-testid="lane-create-row"]')!
+  expect(row.getAttribute('aria-label')).toBe('Starting lane…: parser.log')
+  act(() => useLaneCreatesStore.setState({ creates: { [create.id]: { ...pending, failure: 'At its limit.' } } }))
+  expect(row.getAttribute('aria-label')).toBe('Couldn’t start: parser.log')
+  expect(row.hasAttribute('data-activity')).toBe(false)
 })
 
 it('shows the sent message with the loader while the lane starts', () => {
