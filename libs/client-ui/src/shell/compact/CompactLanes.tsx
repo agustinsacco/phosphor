@@ -55,6 +55,7 @@ export function LaneListNotices({
   return (
     <>
       {loading && <p role="status">Loading machines…</p>}
+      {!machine && <OfflineMachines />}
       {snapshotStatus === 'error' && (
         <p role="alert">
           Host status could not be refreshed. These are last-known lanes; reconnect from Machines.
@@ -74,6 +75,29 @@ export function LaneListNotices({
         </p>
       )}
     </>
+  )
+}
+
+/** Over every machine's lanes: a machine down since the last snapshot is named, not dropped. */
+function OfflineMachines(): React.JSX.Element | null {
+  const machines = useMachinesStore((s) => s.machines)
+  const down = useRemoteLanesStore((s) =>
+    s.snapshotStatus === 'ready'
+      ? machines
+          .filter((m) => {
+            const state = s.hosts[m.id]?.state
+            return !!state && state !== 'ready' && !hostReconnecting(state)
+          })
+          .map((m) => m.label)
+          .join(', ')
+      : '',
+  )
+  if (!down) return null
+  return (
+    <p role="status">
+      {down} {down.includes(', ') ? 'are' : 'is'} not connected.{' '}
+      {down.includes(', ') ? 'Their' : 'Its'} lanes and requests may need you.
+    </p>
   )
 }
 

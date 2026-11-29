@@ -84,6 +84,8 @@ export function Review({
   onClose?: () => void
 }) {
   const { targets, error, retry } = useReviewedTargets(info)
+  const expired = useExpired(info.expiresAt) || info.state === 'expired'
+  const approvable = !expired && info.state === 'pending' && !targets?.some((t) => t.error)
   const action = useOpAction()
   const alive = useRef(false)
   useEffect(() => {
@@ -102,10 +104,9 @@ export function Review({
       if (alive.current) await answer(yes)
     })
   const close = () => {
-    if (!action.busy) {
-      if (onClose) onClose()
-      else decide(false)
-    }
+    if (action.busy) return
+    if (onClose) onClose()
+    else decide(false)
   }
   return (
     <ModalOverlay onClose={close} closeOnBackdrop={false} shortcutOverlay="extension">
@@ -125,9 +126,7 @@ export function Review({
             </Button>
             <Button
               variant="primary"
-              disabled={
-                action.busy || info.state !== 'pending' || !targets || targets.some((t) => t.error)
-              }
+              disabled={action.busy || !targets || !approvable}
               onClick={() => decide(true)}
             >
               Approve
@@ -136,6 +135,7 @@ export function Review({
         }
       >
         <div className="max-h-[55vh] space-y-3 overflow-y-auto whitespace-pre-wrap break-words p-4">
+          {expired && <p role="status">This request expired.</p>}
           <p>{info.message}</p>
           {targets?.map((t) => (
             <section key={`${t.hostId}:${t.confirmId}`}>
@@ -153,6 +153,19 @@ export function Review({
       </ModalPanel>
     </ModalOverlay>
   )
+}
+
+/** Whether `expiresAt` has passed, turning true when it does. */
+function useExpired(expiresAt: number): boolean {
+  const [expired, setExpired] = useState(() => Date.now() >= expiresAt)
+  useEffect(() => {
+    const left = expiresAt - Date.now()
+    setExpired(left <= 0)
+    if (left <= 0) return
+    const timer = window.setTimeout(() => setExpired(true), left)
+    return () => window.clearTimeout(timer)
+  }, [expiresAt])
+  return expired
 }
 
 function useReviewedTargets(info: ConfirmInfo) {
