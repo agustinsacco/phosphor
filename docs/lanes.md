@@ -747,9 +747,11 @@ lane. Retry starts a fresh open.
 
 A new Host lane is on screen before the Host has it. Sending from a New lane
 composer records a placeholder (`laneCreates.ts`) and puts it in
-`sessions.opening` (with `create`): its row heads its folder saying `Starting`,
+`sessions.opening` (with `create`): its row heads its folder with `Starting lane…`
+over a one-line prompt receipt. When markers are on, the row reserves the same
+marker slot as the lane it becomes. Selecting the receipt opens the full prompt,
 and `OpeningLane` hands over to `LaneCreateView`, which shows the sent message
-under the loader. Selecting the row shows it again; on its row, the lane it
+under the loader. On its row, the lane it
 becomes is the selection. It turns into the real lane in place only if it is
 still on screen when the first prompt is sent
 ([Remote creation](remote-desktop.md#machine-context-and-lane-creation)).

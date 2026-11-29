@@ -176,8 +176,9 @@ The repository + opens that Host's home composer with the repository selected.
 Sidebar New under a Host filter uses its last-used available repository, or the
 first configured one. There is no New-lane modal. Submitting never waits on the
 Host: on the same frame the composer clears, a starting placeholder lane
-(`stores/laneCreates.ts`) heads its folder in every lane list with the prompt as
-its title, and the main view switches to it (`LaneCreateView`: the message as it
+(`stores/laneCreates.ts`) heads its folder in every lane list. It shows `Starting lane…`
+above a quoted prompt excerpt (a filename or attachment count for a file-only send).
+The main view switches to it (`LaneCreateView`: the message as it
 will sit in the transcript, under the Phosphor loader). The browser routes it as
 `/new/<machine>/<create>`. The create, adopt, takeover, Swarm and first prompt run
 in the background, the same on Desktop and in the browser; the user can press +
