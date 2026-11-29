@@ -6,6 +6,7 @@ import { connectRealmWire } from './wire'
 
 const HOST = 'host-1'
 const remote = { kind: 'remote', hostId: HOST } as const
+const NOT_CONFIRMED = 'Not confirmed. Check the request before retrying.'
 
 function setup() {
   const native = createNativeEnd()
@@ -25,12 +26,10 @@ function setup() {
     })
   return { native, api: stub.api, review }
 }
+type Setup = ReturnType<typeof setup>
 
 /** Open a lane so the stub knows which lane a handle names. */
-async function openLane(
-  native: ReturnType<typeof setup>['native'],
-  api: ReturnType<typeof setup>['api'],
-) {
+async function openLane({ native, api }: Setup) {
   const opening = api.invoke('hosts:openLane', HOST, 'lane-1')
   native.send({
     type: 'result',
@@ -40,6 +39,23 @@ async function openLane(
   })
   await opening
 }
+
+/** The lane's stream shows a dialog, as the broker forwards it to the page. */
+function showDialog({ native }: Setup, request: Record<string, unknown>) {
+  native.send({
+    type: 'events',
+    events: [
+      {
+        topic: 'pi:event:handle-1',
+        args: [{ kind: 'extension-ui', request: { type: 'extension_ui_request', ...request } }],
+      },
+    ],
+  })
+}
+const confirmDialog = { id: 'd1', method: 'confirm', title: 'Run it?', message: 'rm -rf build' }
+const selectDialog = { id: 'd2', method: 'select', title: 'Pick', options: ['Allow', 'Deny'] }
+const reply = (id: string, answer: Record<string, unknown>) =>
+  ({ type: 'extension_ui_response', id, ...answer }) as never
 
 describe('realm approval interception', () => {
   it('a machine confirm asks native review by reference, never as an invoke', async () => {
@@ -59,6 +75,7 @@ describe('realm approval interception', () => {
     ['denied', 'confirm-denied', 'Denied on this phone.'],
     ['expired', 'confirm-expired', 'This request expired.'],
     ['changed', 'confirm-mismatch', 'This request changed. Review it again.'],
+    ['unknown', 'confirm-mismatch', NOT_CONFIRMED],
     ['cancelled', 'forbidden', 'Not answered on this phone.'],
     ['busy', 'busy', 'Another approval is open.'],
     ['unavailable', 'unavailable', "Approvals aren't available on this phone right now."],
@@ -70,71 +87,70 @@ describe('realm approval interception', () => {
     await expect(run).resolves.toEqual({ status: 'denied', code, text })
   })
 
-  it("a dialog's confirming reply asks review for its lane; approved or denied resolves", async () => {
-    const { native, api, review } = setup()
-    await openLane(native, api)
+  it.each([
+    ['a confirm, confirmed', confirmDialog, { confirmed: true }],
+    ['a confirm, declined', confirmDialog, { confirmed: false }],
+    ['a confirm, cancelled', confirmDialog, { cancelled: true }],
+    ['a select, by value', selectDialog, { value: 'Allow' }],
+    ['a select, cancelled', selectDialog, { cancelled: true }],
+  ])('every reply to %s the page saw asks review for its lane', async (_, dialog, answer) => {
+    const setupResult = setup()
+    const { native, api, review } = setupResult
+    await openLane(setupResult)
+    showDialog(setupResult, dialog)
     const invokes = native.of('invoke').length
-    for (const [confirmed, outcome] of [
-      [true, 'approved'],
-      [false, 'denied'],
-    ] as const) {
-      const answer = api.invoke('pi:extensionUiResponse', 'handle-1', {
-        type: 'extension_ui_response',
-        id: 'd1',
-        confirmed,
-      })
-      expect(native.of('approval.review').at(-1)!.ref).toEqual({
-        hostId: HOST,
-        laneId: 'lane-1',
-        dialogId: 'd1',
-      })
-      review(outcome)
-      await expect(answer).resolves.toBeUndefined()
-    }
+    const answering = api.invoke('pi:extensionUiResponse', 'handle-1', reply(dialog.id, answer))
+    expect(native.of('approval.review').at(-1)!.ref).toEqual({
+      hostId: HOST,
+      laneId: 'lane-1',
+      dialogId: dialog.id,
+    })
+    review('approved')
+    await expect(answering).resolves.toBeUndefined()
     expect(native.of('invoke')).toHaveLength(invokes)
   })
 
   it('a dialog review that did not decide rejects with its reason', async () => {
-    const { native, api, review } = setup()
-    await openLane(native, api)
-    const confirm = { type: 'extension_ui_response', id: 'd1', confirmed: true } as const
-    const expired = api.invoke('pi:extensionUiResponse', 'handle-1', confirm)
-    review('expired')
-    await expect(expired).rejects.toThrow('This request expired.')
-    const cancelled = api.invoke('pi:extensionUiResponse', 'handle-1', confirm)
-    review('cancelled')
-    await expect(cancelled).rejects.toThrow('Not answered on this phone.')
+    const setupResult = setup()
+    const { api, review } = setupResult
+    await openLane(setupResult)
+    for (const [outcome, text] of [
+      ['expired', 'This request expired.'],
+      ['cancelled', 'Not answered on this phone.'],
+      ['unknown', NOT_CONFIRMED],
+    ]) {
+      showDialog(setupResult, confirmDialog)
+      const answer = api.invoke(
+        'pi:extensionUiResponse',
+        'handle-1',
+        reply('d1', { confirmed: true }),
+      )
+      review(outcome!)
+      await expect(answer).rejects.toThrow(text)
+    }
   })
 
-  it('a confirming reply on a handle this page never opened is refused locally', async () => {
-    const { native, api } = setup()
-    const answer = api.invoke('pi:extensionUiResponse', 'stranger', {
-      type: 'extension_ui_response',
-      id: 'd1',
-      confirmed: true,
-    })
-    await expect(answer).rejects.toThrow('Not answered on this phone.')
-    expect(native.received.filter((m) => m.type !== 'ready')).toEqual([])
-  })
-
-  it('other ops, cancels and value replies stay ordinary invokes', () => {
-    const { native, api } = setup()
+  it('input and editor replies, and replies to a dialog the page never saw, stay ordinary', async () => {
+    const setupResult = setup()
+    const { native, api } = setupResult
+    await openLane(setupResult)
+    showDialog(setupResult, { id: 'd3', method: 'input', title: 'Name?' })
+    const before = native.of('invoke').length
+    void api.invoke('pi:extensionUiResponse', 'handle-1', reply('d3', { value: 'x' }))
+    void api.invoke('pi:extensionUiResponse', 'handle-1', reply('unseen', { confirmed: true }))
+    void api.invoke('pi:extensionUiResponse', 'stranger', reply('d1', { confirmed: true }))
     void api.invoke('ops:run', remote, { op: 'confirm.info', args: { confirmId: 'c1' } })
-    void api.invoke('pi:extensionUiResponse', 'handle-1', {
-      type: 'extension_ui_response',
-      id: 'd1',
-      cancelled: true,
-    })
-    void api.invoke('pi:extensionUiResponse', 'handle-1', {
-      type: 'extension_ui_response',
-      id: 'd2',
-      value: 'yes',
-    })
     expect(native.of('approval.review')).toEqual([])
-    expect(native.of('invoke').map((m) => m.channel)).toEqual([
+    expect(
+      native
+        .of('invoke')
+        .slice(before)
+        .map((m) => m.channel),
+    ).toEqual([
+      'pi:extensionUiResponse',
+      'pi:extensionUiResponse',
+      'pi:extensionUiResponse',
       'ops:run',
-      'pi:extensionUiResponse',
-      'pi:extensionUiResponse',
     ])
   })
 })
