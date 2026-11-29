@@ -154,21 +154,29 @@ In the shared shell the WebView never decides. It asks for a review by reference
 (`approval.review{ref}`: a machine ask's `confirmId`, or a lane dialog's id) and gets back
 only the outcome. Trusted code in `src/native/approvals/` re-reads the authoritative state
 itself: `confirm.info` over the broker's own Host session for machine asks and Host-bound
-dialogs, and the broker's lane projection for other dialogs. It shows a system alert with
-that text (`alert.ts`), takes **Approve** or **Deny**, asks for the biometric for Approve only,
-then checks again that the owner, client, document, epoch, Host connection and its
-incarnation, lane fence and controller, and the deadline are unchanged. Only then does it send
-the exact decision once, with replay off: if the connection drops mid-send the result is
-"not confirmed", never a resend. Background, sign-out, an owner or document change, or the
-deadline cancels an open review. A relay batch can be denied here but not approved, and a
-timed dialog restored from a snapshot has no trustworthy deadline, so it can only be denied.
+dialogs, and the broker's lane projection for other dialogs. It shows that text in its own
+modal (`ReviewModal.tsx`): **Deny** and **Approve** for a confirm, or one row per option of a
+select in the request's own words, then Cancel. Any choice but a deny needs the biometric; a
+select's recognised deny option (the permission gate's "No") needs none, and a select whose
+wording names no deny needs it for every option. Before sending, it checks again that the
+owner, client, document, epoch, Host connection and its incarnation, lane fence and
+controller, and the deadline are unchanged. Only then does it send the exact answer once,
+with replay off. If the answer may have reached the Host but its receipt was lost, one
+`confirm.info` read settles a machine ask or a Host-bound dialog; anything it cannot settle is
+**unknown** ("Not confirmed. Check the request before retrying."), never a resend. Background,
+sign-out, an owner or document change, or the deadline cancels an open review and closes its
+sheet; a cancel reopens a dialog only while it is still pending in the same document. A relay
+batch can be denied here but not approved. A timed dialog whose age is unknown, because it came
+from a snapshot or from replay after a reconnect, offers only its deny.
 
 Every realm route to a decision is refused: `ops:run` `confirm.approve` and `confirm.deny`,
-a dialog reply carrying `confirmed`, a `value` reply to a yes/no permission select (the
-permission gate's "Dangerous command … Allow?"), and every Brain channel and `brain.*` op. The
-broker's `src/bridge/ops-guard.ts` refuses them before the remote adapter, and the review's
-`ApprovalPort` refuses them again inside it. The guard also admits only reads and a short list
-of lane, routine, folder and archive writes.
+any reply to a confirm or a select (a value, `confirmed` or a cancellation, since cancelling a
+Host-bound confirm denies it on the Host), a reply to a dialog the broker does not know, and
+every Brain channel and `brain.*` op. Input and editor replies stay ordinary. The broker's
+`src/bridge/ops-guard.ts` refuses decision ops, `confirmed` replies and Brain before the remote
+adapter; the review's `ApprovalPort` refuses all of them again inside it, together with the
+other confirm and select replies. The guard also admits only reads and a short list of lane,
+routine, folder and archive writes.
 
 **Live Activity (iOS).** One activity with running and waiting counts only, started
 and updated locally while the app is in the foreground (`live-activity.ts`). There is
