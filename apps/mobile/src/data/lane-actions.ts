@@ -11,7 +11,7 @@ import type { IpcInvokeMap } from '@phosphor/shared/ipc'
 import type { ExtensionUIResponse, ThinkingLevel } from '@phosphor/shared/rpc'
 import type { MobileConnection, MobileIdentity } from './host-transport'
 import type { MobileLaneStream } from './lane-view'
-import type { machineApprovals } from './approvals'
+import type { machineApprovals } from '../native/approvals/machine'
 import { parseFileParams, parseFileResult } from '@phosphor/shared/host-protocol-files'
 import type { SubagentInspectRequest } from '@phosphor/shared/subagent-inspect'
 

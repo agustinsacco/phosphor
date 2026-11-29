@@ -1,37 +1,19 @@
+import type { createHostConnection } from '@phosphor/host-client/connection'
 import { opsRun } from '@phosphor/host-client/ops'
-import { parseOpsRunResult } from '@phosphor/shared/host-protocol-ops'
+import { parseConfirmInfo } from '@phosphor/shared/host-protocol-ops'
 import type { ConfirmInfo } from '@phosphor/shared/ops'
-import type { MobileConnection } from './host-transport'
 
-function record(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v)
-}
+type Connection = ReturnType<typeof createHostConnection>
+
+/** The Host's authoritative record of one ask; the shared parser refuses anything inexact. */
 function info(data: unknown): ConfirmInfo {
-  if (record(data) && record(data.origin)) {
-    const parsed = parseOpsRunResult({ ...data, status: 'confirm' })
-    const { state, op, origin, dialogId } = data
-    if (
-      parsed?.status === 'confirm' &&
-      typeof op === 'string' &&
-      (state === 'pending' || state === 'approved' || state === 'denied' || state === 'expired') &&
-      (origin.kind === 'agent' || origin.kind === 'machine' || origin.kind === 'local') &&
-      typeof origin.label === 'string' &&
-      (dialogId === undefined || typeof dialogId === 'string')
-    )
-      return {
-        ...parsed,
-        state,
-        op,
-        origin: { kind: origin.kind, label: origin.label },
-        ...(dialogId ? { dialogId } : {}),
-        ...(typeof data.reason === 'string' ? { reason: data.reason } : {}),
-      }
-  }
-  throw new Error('Unreadable approval.')
+  const parsed = parseConfirmInfo(data)
+  if (!parsed) throw new Error('Unreadable approval.')
+  return parsed
 }
 
 export function machineApprovals(
-  connection: (hostId: string) => MobileConnection | undefined,
+  connection: (hostId: string) => Connection | undefined,
   now: () => number,
 ) {
   const run = approvalRun(connection)
@@ -92,7 +74,7 @@ export function machineApprovals(
   }
 }
 
-function approvalRun(connection: (hostId: string) => MobileConnection | undefined) {
+function approvalRun(connection: (hostId: string) => Connection | undefined) {
   return async function run(
     hostId: string,
     op: string,
@@ -117,7 +99,8 @@ function approvalRun(connection: (hostId: string) => MobileConnection | undefine
     }
     check()
     stillReviewed?.()
-    const result = await opsRun(c!, { op, args }, { write })
+    // A decision is sent once: a lost transport reads as unknown, never as a resend.
+    const result = await opsRun(c!, { op, args }, write ? { write, replay: false } : { write })
     check()
     if (result.status !== 'ok')
       throw new Error(result.status === 'denied' ? result.code : 'Approval not confirmed.')

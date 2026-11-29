@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import type { ConfirmInfo } from '@phosphor/shared/ops'
-import type { MobileConnection } from './host-transport'
-import { machineApprovals } from './approvals'
+import type { MobileConnection } from '../../data/host-transport'
+import { machineApprovals } from './machine'
 
 const HOST = 'host'
 const EXPIRES = Date.now() + 60_000
