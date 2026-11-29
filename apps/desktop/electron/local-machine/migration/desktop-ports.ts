@@ -34,6 +34,7 @@ import { localDaemonLocation } from '../transport'
 import type { CrashSide } from './commit'
 import type { GatePorts } from './gate'
 import { MIGRATION_DIR, migrationPermit, type MigrationStep } from './journal'
+import { scanInventory } from './inventory'
 import { hasLegacyData } from './legacy-data'
 import { openOwnerChannel, type OwnerChannel } from './owner-channel'
 import type { PostCommitSteps } from './post-commit'
@@ -185,12 +186,38 @@ export function desktopGatePorts(postCommit: PostCommitSteps): GatePorts {
   const permit = migrationPermit({ isPackaged: app.isPackaged, env: process.env })
   const hook = e2eDaemonHook()
   const lanes = createLaneArchiveStorage(join(userData, 'lane-archive'), piSessionsRoot())
+  const scan: GatePorts['runner']['scan'] = ({ migrationId, machineId, backupDir, routinesCopy }) =>
+    scanPlanFacts({
+      migrationId,
+      machineId,
+      userData,
+      backupDir,
+      prefs: migrationPrefs(),
+      sandboxBase: sandboxBase(),
+      sandboxes: () => listSandboxFolders(sandboxBase()),
+      realpath,
+      listSessions,
+      listWorktrees,
+      retainedWorkspaces,
+      archives: () => lanes.list(),
+      sessionFiles,
+      isSession: async (path) => (await parseSessionFile(path, 0)) !== null,
+      exists: existsSync,
+      size: (path) => statSync(path, { throwIfNoEntry: false })?.size ?? 0,
+      routinesCopy,
+    })
   return {
     migrationDir: join(userData, MIGRATION_DIR),
     permit,
     packaged: app.isPackaged,
     locked: lockedPolicy(),
     waitingLanes,
+    inventory: () =>
+      scanInventory({
+        scan,
+        migrationDir: join(userData, MIGRATION_DIR),
+        routinesFile: join(userData, routinesFileName()),
+      }),
     readLock,
     legacyKeys: () => legacyKeys(userData),
     localRuntime: () => !!prefs().get('localRuntime'),
@@ -216,26 +243,7 @@ export function desktopGatePorts(postCommit: PostCommitSteps): GatePorts {
       newId: randomUUID,
       desktopVersion: app.getVersion(),
       routinesFile: routinesFileName(),
-      scan: ({ migrationId, machineId, backupDir, routinesCopy }) =>
-        scanPlanFacts({
-          migrationId,
-          machineId,
-          userData,
-          backupDir,
-          prefs: migrationPrefs(),
-          sandboxBase: sandboxBase(),
-          sandboxes: () => listSandboxFolders(sandboxBase()),
-          realpath,
-          listSessions,
-          listWorktrees,
-          retainedWorkspaces,
-          archives: () => lanes.list(),
-          sessionFiles,
-          isSession: async (path) => (await parseSessionFile(path, 0)) !== null,
-          exists: existsSync,
-          size: (path) => statSync(path, { throwIfNoEntry: false })?.size ?? 0,
-          routinesCopy,
-        }),
+      scan,
       archives: () => lanes.list(),
       verify: {
         ...fileVerifyPorts,

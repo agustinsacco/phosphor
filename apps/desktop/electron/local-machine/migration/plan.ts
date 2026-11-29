@@ -91,7 +91,7 @@ export const planHash = (plan: MigrationPlan): string => sha256Hex(canonicalJson
  * rewind predecessor moves too, so the import can link it and the service folds it as the
  * sidebar did; left behind, the service's folder scan would find it again and show it.
  */
-function plannedLanes(facts: PlanFacts): PlanSessionFact[] {
+export function plannedLanes(facts: PlanFacts): PlanSessionFact[] {
   const folders = new Set(facts.folders.map((f) => f.path))
   return facts.sessions
     .filter((s) => !s.routine && folders.has(s.rootPath))

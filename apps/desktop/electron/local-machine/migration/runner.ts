@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { OwnerCallError } from '@phosphor/host-client/owner'
 import { HOST_LIMITS } from '@phosphor/shared/host-protocol'
 import type { OwnerIndex, OwnerLaneRow } from '@phosphor/shared/host-protocol-owner'
-import type { LocalMachineLimits } from '@phosphor/shared/ipc'
+import type { LocalMachineLimits, LocalMachineRefusal } from '@phosphor/shared/ipc'
 import { canonicalJson, sha256Hex } from '@phosphor/session-runtime/ops/redact'
 import { BackupFailed, backupDirFor, backupUserData } from './backup'
 import { rollForward, type CommitOutcome, type CommitPorts } from './commit'
@@ -20,6 +20,7 @@ import { buildPlan, sectionHash, writePlan, type MigrationPlan } from './plan'
 import type { PlanFacts } from './plan-facts'
 import type { ArchiveListing } from './scan'
 import { unplannedMarks } from './reconcile'
+import { refusalDetail } from './refusal'
 import { countRoutines } from './scan-routines'
 import { gateCode, verifyMigration, type VerifyPorts } from './verify'
 import { takeWitness, writeWitness, readWitness } from './witness'
@@ -65,6 +66,7 @@ export type RunOutcome =
       readonly journal: MigrationJournal
       readonly code: string
       readonly limits?: LocalMachineLimits
+      readonly refusal?: LocalMachineRefusal
     }
 
 /** A step that cannot go on; `code` is the journal's fixed failure code. */
@@ -73,6 +75,8 @@ export class StepFailed extends Error {
     readonly code: string,
     /** With `limits`: the counts the plan refused. */
     readonly limits?: LocalMachineLimits,
+    /** What a plan refusal names, for the in-app notice. */
+    readonly refusal?: LocalMachineRefusal,
   ) {
     super(`The migration stopped (${code}).`)
     this.name = 'StepFailed'
@@ -212,7 +216,7 @@ async function prepare(run: Run): Promise<void> {
         maxFolders: HOST_LIMITS.repositoriesPerHost,
         maxLanes: HOST_LIMITS.lanesPerHost,
       })
-    if (refusal) throw new StepFailed(refusal)
+    if (refusal) throw new StepFailed(refusal, undefined, refusalDetail(facts, refusal))
     const digest = writePlan(backupDir, built)
     writeWitness(backupDir, takeWitness(built.witness))
     return { value: built, digest }
@@ -263,8 +267,14 @@ async function abortRun(run: Run, error: unknown): Promise<RunOutcome> {
     : run.journal.attempts
   const aborted = withState({ ...run.journal, attempts }, 'aborted', iso(ports), failure)
   save(run, aborted)
-  const limits = error instanceof StepFailed ? error.limits : undefined
-  return { kind: 'aborted', journal: aborted, code: failure.code, ...(limits ? { limits } : {}) }
+  const { limits, refusal } = error instanceof StepFailed ? error : {}
+  return {
+    kind: 'aborted',
+    journal: aborted,
+    code: failure.code,
+    ...(limits ? { limits } : {}),
+    ...(refusal ? { refusal } : {}),
+  }
 }
 
 /**

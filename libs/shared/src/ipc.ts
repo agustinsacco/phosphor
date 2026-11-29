@@ -48,6 +48,7 @@ export type {
   LocalRuntimeMode,
   LocalMachineBlock,
   LocalMachineLimits,
+  LocalMachineRefusal,
   LocalMachineStatus,
   LocalMachineAction,
   LocalServiceInstall,

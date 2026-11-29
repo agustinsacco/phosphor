@@ -1,0 +1,71 @@
+import { HOST_LIMITS } from '@phosphor/shared/host-protocol'
+import type { LocalMachineBlock, LocalMachineStatus, LocalRuntimeMode } from '@phosphor/shared/ipc'
+import type { LocalDaemonAccess } from '../mode'
+
+/**
+ * The locked policy (packaged builds): This Mac is locked only for blockers
+ * the lock screen itself can clear. Retry clears a service that is not set up
+ * yet (install, network, service manager, keyring); the consent button clears
+ * another service that owns lanes. Everything that needs the user to change
+ * data (a refusal, a failed move, the limits) keeps in-app with a notice, and
+ * the next launch tries again. Pure but for the ports.
+ */
+
+export interface LockPorts {
+  readonly access: LocalDaemonAccess | null
+  /** Transcripts in Desktop's folders waiting to move; the locked status shows the count. */
+  readonly waitingLanes?: () => number
+  /** Folders and lanes the move would take, from the scan alone; no service needed. */
+  readonly inventory?: () => Promise<{ folders: number; lanes: number }>
+}
+
+/** Whether an in-app outcome locks This Mac: setup or consent, nothing the user must fix in-app. */
+export function locksThisMac(status: LocalMachineStatus): boolean {
+  if (status.migration === 'consent-needed') return true
+  return (status.migration === 'not-needed' || status.migration === 'waiting') && !status.notice
+}
+
+/** Over the service's limits, from the scan alone: in-app, so archiving and removing work. */
+export function overLimits(counts: { folders: number; lanes: number }) {
+  if (counts.folders <= HOST_LIMITS.repositoriesPerHost && counts.lanes <= HOST_LIMITS.lanesPerHost)
+    return null
+  return {
+    ...counts,
+    maxFolders: HOST_LIMITS.repositoriesPerHost,
+    maxLanes: HOST_LIMITS.lanesPerHost,
+  }
+}
+
+/** What a lockable in-app outcome becomes: locked, or in-app when the scan is over the limits. */
+export async function holdThisMac(
+  ports: LockPorts,
+  next: LocalMachineStatus,
+): Promise<{ mode: LocalRuntimeMode; status: LocalMachineStatus }> {
+  if (next.migration !== 'consent-needed') {
+    const counts = await ports.inventory?.().catch(() => null)
+    const limits = counts && overLimits(counts)
+    if (limits)
+      return {
+        mode: 'in-app',
+        status: {
+          mode: 'in-app',
+          migration: 'failed',
+          failure: { step: 'plan', code: 'limits' },
+          notice: 'limits',
+          limits,
+        },
+      }
+  }
+  const waitingLanes = ports.waitingLanes?.()
+  const reason: LocalMachineBlock['reason'] =
+    next.migration === 'consent-needed' ? 'consent' : ports.access ? 'setup' : 'unsupported'
+  return {
+    mode: 'daemon',
+    status: {
+      ...next,
+      mode: 'daemon',
+      service: 'down',
+      blocked: { reason, ...(waitingLanes === undefined ? {} : { waitingLanes }) },
+    },
+  }
+}

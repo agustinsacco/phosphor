@@ -5,7 +5,12 @@ import type {
   LocalServiceInstall,
 } from '@phosphor/shared/ipc'
 import { Button, SectionTitle } from '@/components/form'
-import { LOCKED_HEADLINE, limitsLines, waitingLanesLine } from '@/lib/localMachineNotice'
+import {
+  LOCKED_HEADLINE,
+  limitsLines,
+  refusalLines,
+  waitingLanesLine,
+} from '@/lib/localMachineNotice'
 import { TooltipSummary } from '@/components/Tooltip'
 import { useOpAction } from '@/features/agent-control/useOpRead'
 import { holdUpdatePage } from '@/features/updates/machineUpdateState'
@@ -58,24 +63,6 @@ function lockReason(status: LocalMachineStatus, button: Click) {
       )
     case 'unsupported':
       return <p>The Phosphor service isn’t available for this computer yet.</p>
-    case 'failed':
-      return (
-        <>
-          <p>
-            {status.failure?.code === 'limits'
-              ? 'This Mac has more folders or lanes than the service can take.'
-              : 'Couldn’t move this Mac’s lanes to the Phosphor service.'}
-          </p>
-          {status.failure && (
-            <details>
-              <TooltipSummary>Setup details</TooltipSummary>
-              {status.failure.step}: {status.failure.code}
-            </details>
-          )}
-          {button('retry-migration', 'Retry')}
-          {button('export-diagnostics', 'Export diagnostics')}
-        </>
-      )
     default:
       return (
         <>
@@ -98,8 +85,29 @@ function lockedRow(status: LocalMachineStatus, button: Click) {
   )
 }
 
+/** A move refused for something the user must change: in-app, what to change, and the way on. */
+function refusalRow(status: LocalMachineStatus, button: Click) {
+  return (
+    <>
+      {refusalLines(status.refusal!).map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+      {status.failure && (
+        <details>
+          <TooltipSummary>Setup details</TooltipSummary>
+          {status.failure.step}: {status.failure.code}
+        </details>
+      )}
+      {button('retry-migration', 'Retry')}
+      {button('export-diagnostics', 'Export diagnostics')}
+    </>
+  )
+}
+
 function migrationRow(status: LocalMachineStatus, button: Click) {
   if (status.blocked) return lockedRow(status, button)
+  if (status.mode === 'in-app' && status.migration === 'failed' && status.refusal)
+    return refusalRow(status, button)
   if (status.notice === 'limits' && status.limits)
     return limitsLines(status.limits).map((line) => <p key={line}>{line}</p>)
   if (status.mode === 'in-app' && status.migration === 'committed')

@@ -164,6 +164,20 @@ export interface LocalMachineStatus {
    * limits. It keeps running in-app; the next launch under the limits moves it.
    */
   limits?: LocalMachineLimits
+  /**
+   * With `migration: 'failed'` in-app: what the last move refused and what it
+   * names (folders, repositories, files), so the notice says what to change.
+   */
+  refusal?: LocalMachineRefusal
+}
+
+export interface LocalMachineRefusal {
+  /** The journal's failure code (`folder-spellings`, `incomplete-worktrees`, `budget`, …). */
+  code: string
+  /** The folders, repositories or files it names; at most 20. */
+  items?: string[]
+  /** How many there were, when that is the point. */
+  count?: number
 }
 
 export interface LocalMachineLimits {
@@ -177,9 +191,9 @@ export interface LocalMachineBlock {
   /**
    * `setup`: the service is not set up and in standby yet; `unsupported`: no
    * service location for this computer; `consent`: another service owns lanes
-   * and the user has not answered; `failed`: the last move failed (`failure`).
+   * and the user has not answered.
    */
-  reason: 'setup' | 'unsupported' | 'consent' | 'failed'
+  reason: 'setup' | 'unsupported' | 'consent'
   /** Transcripts in Desktop's folders waiting to move, when counted. */
   waitingLanes?: number
 }

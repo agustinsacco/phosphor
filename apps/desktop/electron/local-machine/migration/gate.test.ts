@@ -197,6 +197,7 @@ describe('launch gate', () => {
       mode: 'in-app',
       migration: 'failed',
       failure: { step: 'verify', code: 'gate-g7' },
+      refusal: { code: 'gate-g7' },
     })
   })
 

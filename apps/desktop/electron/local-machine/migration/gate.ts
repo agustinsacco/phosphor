@@ -1,4 +1,4 @@
-import type { LocalMachineBlock, LocalMachineStatus, LocalRuntimeMode } from '@phosphor/shared/ipc'
+import type { LocalMachineStatus, LocalRuntimeMode } from '@phosphor/shared/ipc'
 import type { LocalDaemonAccess } from '../mode'
 import { rollForward, type CommitOutcome } from './commit'
 import { decideLaunch, type LaunchFacts, type LaunchPlan, type LockFact } from './decision'
@@ -16,6 +16,7 @@ import {
 } from './journal'
 import type { OwnerChannel } from './owner-channel'
 import { runMigration, type RunnerPorts, type RunOutcome } from './runner'
+import { holdThisMac, locksThisMac, type LockPorts } from './gate-lock'
 import { hasLocalServiceFeatures } from './service-record'
 
 /**
@@ -38,8 +39,8 @@ export interface GatePorts {
    * in daemon mode over `unreachable` until a launch moves it.
    */
   readonly locked: boolean
-  /** Transcripts in Desktop's folders waiting to move; the locked status shows the count. */
-  readonly waitingLanes?: () => number
+  readonly waitingLanes?: LockPorts['waitingLanes']
+  readonly inventory?: LockPorts['inventory']
   readonly readLock: () => Promise<LockFact>
   readonly legacyKeys: () => boolean
   readonly localRuntime: () => boolean
@@ -95,28 +96,17 @@ async function facts(ports: GatePorts, read: JournalRead): Promise<LaunchFacts> 
   }
 }
 
-function blockReason(gate: Gate, status: LocalMachineStatus): LocalMachineBlock['reason'] {
-  if (status.migration === 'consent-needed') return 'consent'
-  if (status.migration === 'failed') return 'failed'
-  return gate.ports.access ? 'setup' : 'unsupported'
-}
-
-/** The locked policy's stand-in for in-app: daemon mode over an address that never answers. */
-function lock(gate: Gate, next: LocalMachineStatus): LocalRuntimeMode {
-  const waitingLanes = gate.ports.waitingLanes?.()
-  const blocked: LocalMachineBlock = {
-    reason: blockReason(gate, next),
-    ...(waitingLanes === undefined ? {} : { waitingLanes }),
+async function decide(
+  gate: Gate,
+  mode: LocalRuntimeMode,
+  next: LocalMachineStatus,
+): Promise<LocalRuntimeMode> {
+  if (mode === 'in-app' && gate.ports.locked && locksThisMac(next)) {
+    const held = await holdThisMac(gate.ports, next)
+    publish(gate, held.status)
+    gate.ports.decide(held.mode, gate.ports.unreachable)
+    return held.mode
   }
-  publish(gate, { ...next, mode: 'daemon', service: 'down', blocked })
-  gate.ports.decide('daemon', gate.ports.unreachable)
-  return 'daemon'
-}
-
-function decide(gate: Gate, mode: LocalRuntimeMode, next: LocalMachineStatus): LocalRuntimeMode {
-  // Over the limits keeps in-app, so archiving and removing work; every launch re-checks.
-  if (mode === 'in-app' && gate.ports.locked && next.migration !== 'reverted' && !next.limits)
-    return lock(gate, next)
   publish(gate, { ...next, mode })
   gate.ports.decide(mode, gate.ports.access ?? gate.ports.unreachable)
   return mode
@@ -130,7 +120,7 @@ const serviceDown = (gate: Gate, migration: LocalMachineStatus['migration']) =>
  * quarantine) that did not finish is repair the next launch replays, shown
  * as such rather than as a finished move.
  */
-function afterCommit(gate: Gate, outcome: CommitOutcome): LocalRuntimeMode {
+function afterCommit(gate: Gate, outcome: CommitOutcome): Promise<LocalRuntimeMode> {
   const { failure } = outcome.journal
   if (outcome.kind === 'committed') {
     const pending = POST_COMMIT_STEPS.find((step) => !stepDone(outcome.journal, step))
@@ -196,14 +186,16 @@ function interrupted(gate: Gate, previous: MigrationJournal | null): MigrationJo
   return aborted
 }
 
-function afterRun(gate: Gate, outcome: RunOutcome): LocalRuntimeMode {
+function afterRun(gate: Gate, outcome: RunOutcome): Promise<LocalRuntimeMode> {
   if (outcome.kind !== 'aborted') return afterCommit(gate, outcome)
   const { failure } = outcome.journal
   return decide(gate, 'in-app', {
     mode: 'in-app',
     migration: 'failed',
     ...(failure ? { failure } : {}),
-    ...(outcome.limits ? { notice: 'limits' as const, limits: outcome.limits } : {}),
+    ...(outcome.limits
+      ? { notice: 'limits' as const, limits: outcome.limits }
+      : { refusal: outcome.refusal ?? { code: outcome.code } }),
   })
 }
 
@@ -233,8 +225,27 @@ async function migrate(gate: Gate, plan: Extract<LaunchPlan, { kind: 'migrate' }
   }
 }
 
+/**
+ * A running service Desktop did not record, with nothing to move: under the
+ * locked policy, adopted as This Mac's service when Desktop's owner key opens
+ * it (no import); otherwise in-app with its notice, as before.
+ */
+async function adopt(gate: Gate, status: LocalMachineStatus): Promise<LocalRuntimeMode> {
+  const { access } = gate.ports
+  const channel =
+    access && !gate.quitting.signal.aborted ? await gate.ports.openChannel(access) : null
+  if (!channel) return decide(gate, 'in-app', status)
+  channel.close()
+  return decide(gate, 'daemon', { mode: 'daemon', migration: 'not-needed' })
+}
+
+const adoptable = (status: LocalMachineStatus) =>
+  status.notice === 'other-daemon' && status.migration === 'not-needed'
+
 async function decideAndRun(gate: Gate): Promise<LocalRuntimeMode> {
   const plan = decideLaunch(await facts(gate.ports, readJournal(gate.ports.migrationDir)))
+  if (plan.kind === 'in-app' && gate.ports.locked && adoptable(plan.status))
+    return adopt(gate, plan.status)
   if (plan.kind === 'in-app') return decide(gate, 'in-app', plan.status)
   if (plan.kind === 'daemon') return decide(gate, 'daemon', plan.status)
   if (plan.kind === 'resume') return resume(gate, plan.journal)
@@ -257,12 +268,11 @@ async function run(gate: Gate): Promise<LocalRuntimeMode> {
   }
 }
 
-/** Anything unforeseen before a commit: in-app as before, or locked as failed under the locked policy. */
+/** Anything unforeseen before a commit: in-app as before, never locked (nothing to retry). */
 function failed(gate: Gate, migration: 'not-needed' | 'failed' = 'failed'): LocalRuntimeMode {
-  return decide(gate, 'in-app', {
-    mode: 'in-app',
-    migration: gate.ports.locked ? 'failed' : migration,
-  })
+  publish(gate, { mode: 'in-app', migration })
+  gate.ports.decide('in-app', gate.ports.unreachable)
+  return 'in-app'
 }
 
 /**
@@ -311,7 +321,7 @@ export function createLaunchGate(ports: GatePorts) {
     },
     retry: (): Promise<ActionResult> => retryMigration(actionPorts),
     /** The caller's own failure around `run()`: decides once, as `run()` would on an error. */
-    fail: (): LocalRuntimeMode => failed(gate),
+    fail: (): LocalRuntimeMode => failed(gate, 'failed'),
     consent: (): Promise<ActionResult> => consentMigration(actionPorts),
     quit: () => quit(gate),
     /** The installer set up Desktop's service while in-app: the next launch moves This Mac. */

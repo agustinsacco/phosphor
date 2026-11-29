@@ -107,7 +107,7 @@ interface ScannedDir {
  * is, but whose worktrees or retained checkouts cannot be listed, is counted.
  */
 async function sessionDirs(ports: ScanPorts, folders: readonly PlanFolderFact[]) {
-  let unlisted = 0
+  const unlisted: string[] = []
   const dirs: ScannedDir[] = []
   const seen = new Set<string>()
   const push = (dir: ScannedDir) => {
@@ -121,7 +121,7 @@ async function sessionDirs(ports: ScanPorts, folders: readonly PlanFolderFact[])
     const checkouts = await ports.listWorktrees(folder.path).catch(() => null)
     const retained = await ports.retainedWorkspaces(folder.path).catch(() => null)
     if (retained === null || (checkouts === null && ports.exists(join(folder.path, '.git'))))
-      unlisted++
+      unlisted.push(folder.path)
     const listed: readonly WorktreeInfo[] = checkouts ?? []
     const branches = new Map(listed.map((w) => [w.realPath || w.path, w.branch]))
     for (const path of visibleWorktrees(retained ?? [], listed))
@@ -132,24 +132,24 @@ async function sessionDirs(ports: ScanPorts, folders: readonly PlanFolderFact[])
 
 /**
  * Transcripts in `dir` that Desktop's scanner did not list and that are, or
- * may be, lanes: an unreadable directory counts one, a file that cannot be
- * read counts one, a file with no session header (never a lane) none.
+ * may be, lanes: an unreadable directory, each file that cannot be read; a
+ * file with no session header (never a lane) is not one.
  */
 async function unreadTranscripts(
   ports: ScanPorts,
   dir: string,
   listed: readonly SessionMeta[],
-): Promise<number> {
+): Promise<string[]> {
   let files: readonly string[]
   try {
     files = await ports.sessionFiles(dir)
   } catch {
-    return 1
+    return [dir]
   }
   const known = new Set(listed.map((meta) => meta.path))
-  let unread = 0
+  const unread: string[] = []
   for (const file of files)
-    if (!known.has(file) && (await ports.isSession(file).catch(() => true))) unread++
+    if (!known.has(file) && (await ports.isSession(file).catch(() => true))) unread.push(file)
   return unread
 }
 
@@ -184,15 +184,15 @@ export async function scanSessions(
   ports: ScanPorts,
   folders: readonly PlanFolderFact[],
   routineLanes: ReadonlySet<string>,
-): Promise<{ sessions: PlanSessionFact[]; unread: number; unlisted: number }> {
+): Promise<{ sessions: PlanSessionFact[]; unread: string[]; unlisted: string[] }> {
   const listed: { meta: SessionMeta; dir: ScannedDir }[] = []
   const byDir: Record<string, SessionMeta[]> = {}
   const { dirs, unlisted } = await sessionDirs(ports, folders)
-  let unread = 0
+  const unread: string[] = []
   for (const dir of dirs) {
     const metas = [...(await ports.listSessions(dir.dir))]
     byDir[dir.dir] = metas
-    unread += await unreadTranscripts(ports, dir.dir, metas)
+    unread.push(...(await unreadTranscripts(ports, dir.dir, metas)))
     for (const meta of metas) listed.push({ meta, dir })
   }
   const present = presentSessionFiles(byDir, [])
@@ -248,8 +248,8 @@ export async function scanPlanFacts(ports: ScanPorts): Promise<PlanFacts> {
     .sort((a, b) => (a.id < b.id ? -1 : 1))
     .map((record) => ({ record, folder: archiveFolder(record, folders, ports.realpath) }))
   const incomplete: Partial<Record<IncompleteSource, number>> = {
-    ...(scanned.unread > 0 ? { sessions: scanned.unread } : {}),
-    ...(scanned.unlisted > 0 ? { worktrees: scanned.unlisted } : {}),
+    ...(scanned.unread.length ? { sessions: scanned.unread.length } : {}),
+    ...(scanned.unlisted.length ? { worktrees: scanned.unlisted.length } : {}),
     ...(listing.truncated ? { archives: listing.entries.length } : {}),
   }
   const bindings = ports.prefs.claudeAccounts?.bindings ?? {}
@@ -269,5 +269,8 @@ export async function scanPlanFacts(ports: ScanPorts): Promise<PlanFacts> {
       Object.entries(bindings).filter(([sessionFile]) => ports.exists(sessionFile)),
     ),
     incomplete,
+    ...(scanned.unread.length + scanned.unlisted.length
+      ? { unread: [...scanned.unlisted, ...scanned.unread] }
+      : {}),
   }
 }

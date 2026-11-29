@@ -102,4 +102,6 @@ export interface PlanFacts {
    * repositories whose worktrees were not listed, archives listed before the cut.
    */
   readonly incomplete: Readonly<Partial<Record<IncompleteSource, number>>>
+  /** The directories, files and repositories `incomplete` counts, for the notice. */
+  readonly unread?: readonly string[]
 }

@@ -3,6 +3,7 @@ import {
   LOCKED_HEADLINE,
   limitsLines,
   lockedReasonLine,
+  refusalLines,
   waitingLanesLine,
 } from '@/lib/localMachineNotice'
 import { usePlatform } from '@/platform/Platform'
@@ -16,7 +17,9 @@ function Notice() {
       ? [LOCKED_HEADLINE, waitingLanesLine(status), lockedReasonLine(status)]
       : status.notice === 'limits' && status.limits
         ? limitsLines(status.limits)
-        : []
+        : status.mode === 'in-app' && status.migration === 'failed' && status.refusal
+          ? refusalLines(status.refusal)
+          : []
   const shown = lines.filter((line): line is string => !!line)
   if (!shown.length) return null
   return (
