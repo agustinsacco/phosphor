@@ -4,6 +4,7 @@ import { useRemoteComposer } from './remoteComposer'
 import { HostHome } from './HostHome'
 import { HomeBoard } from './HomeBoard'
 import { LocalHomeDashboard } from './LocalHomeDashboard'
+import { LocalMachineNotice } from './LocalMachineNotice'
 import { HomeComposerSlot } from './HomeComposerSlot'
 import { RemoteWorkspacePage } from './RemoteWorkspacePage'
 import { useComposerMachine } from './useComposerMachine'
@@ -21,7 +22,22 @@ import { homeDraftKey } from '@/stores/drafts'
  * picker either way. A Host composer target on a local home then gets its full start page.
  * All machines shows every machine's lanes on one board instead of This Mac's dashboard.
  */
-export function WorkspaceHome({
+export function WorkspaceHome(props: {
+  workspacePath: string
+  localSetup?: ReactNode
+}): React.JSX.Element {
+  // This Mac's move notice heads every home, whichever machine it shows.
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <LocalMachineNotice />
+      <div className="min-h-0 flex-1">
+        <HomeContent {...props} />
+      </div>
+    </div>
+  )
+}
+
+function HomeContent({
   workspacePath,
   localSetup,
 }: {

@@ -5,6 +5,7 @@ import type {
   LocalServiceInstall,
 } from '@phosphor/shared/ipc'
 import { Button, SectionTitle } from '@/components/form'
+import { LOCKED_HEADLINE, limitsLines, waitingLanesLine } from '@/lib/localMachineNotice'
 import { TooltipSummary } from '@/components/Tooltip'
 import { useOpAction } from '@/features/agent-control/useOpRead'
 import { holdUpdatePage } from '@/features/updates/machineUpdateState'
@@ -62,7 +63,7 @@ function lockReason(status: LocalMachineStatus, button: Click) {
         <>
           <p>
             {status.failure?.code === 'limits'
-              ? 'This Mac has more folders or lanes than the service can take (64 folders, 1,000 lanes).'
+              ? 'This Mac has more folders or lanes than the service can take.'
               : 'Couldn’t move this Mac’s lanes to the Phosphor service.'}
           </p>
           {status.failure && (
@@ -87,18 +88,11 @@ function lockReason(status: LocalMachineStatus, button: Click) {
 
 /** Packaged builds: This Mac runs no lanes in Desktop until they move to the service. */
 function lockedRow(status: LocalMachineStatus, button: Click) {
-  const waiting = status.blocked?.waitingLanes
+  const waiting = waitingLanesLine(status)
   return (
     <>
-      <p>
-        This Mac’s lanes are moving to the Phosphor service. Until they do, they don’t run in
-        Desktop; other machines still work.
-      </p>
-      {!!waiting && (
-        <p>
-          {waiting} {waiting === 1 ? 'lane is' : 'lanes are'} waiting to move. Nothing was deleted.
-        </p>
-      )}
+      <p>{LOCKED_HEADLINE}</p>
+      {waiting && <p>{waiting}</p>}
       {lockReason(status, button)}
     </>
   )
@@ -106,6 +100,8 @@ function lockedRow(status: LocalMachineStatus, button: Click) {
 
 function migrationRow(status: LocalMachineStatus, button: Click) {
   if (status.blocked) return lockedRow(status, button)
+  if (status.notice === 'limits' && status.limits)
+    return limitsLines(status.limits).map((line) => <p key={line}>{line}</p>)
   if (status.mode === 'in-app' && status.migration === 'committed')
     return (
       <>

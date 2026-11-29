@@ -1,6 +1,8 @@
 import { join } from 'node:path'
 import { OwnerCallError } from '@phosphor/host-client/owner'
+import { HOST_LIMITS } from '@phosphor/shared/host-protocol'
 import type { OwnerIndex, OwnerLaneRow } from '@phosphor/shared/host-protocol-owner'
+import type { LocalMachineLimits } from '@phosphor/shared/ipc'
 import { canonicalJson, sha256Hex } from '@phosphor/session-runtime/ops/redact'
 import { BackupFailed, backupDirFor, backupUserData } from './backup'
 import { rollForward, type CommitOutcome, type CommitPorts } from './commit'
@@ -58,11 +60,20 @@ export interface RunnerPorts extends CommitPorts {
 
 export type RunOutcome =
   | CommitOutcome
-  | { readonly kind: 'aborted'; readonly journal: MigrationJournal; readonly code: string }
+  | {
+      readonly kind: 'aborted'
+      readonly journal: MigrationJournal
+      readonly code: string
+      readonly limits?: LocalMachineLimits
+    }
 
 /** A step that cannot go on; `code` is the journal's fixed failure code. */
 export class StepFailed extends Error {
-  constructor(readonly code: string) {
+  constructor(
+    readonly code: string,
+    /** With `limits`: the counts the plan refused. */
+    readonly limits?: LocalMachineLimits,
+  ) {
     super(`The migration stopped (${code}).`)
     this.name = 'StepFailed'
   }
@@ -193,7 +204,15 @@ async function prepare(run: Run): Promise<void> {
     const built = buildPlan(facts, await serviceLaneIds(ports.owner))
     const outside = unplannedMarks(facts, built)
     if (outside.pins + outside.markers > 0) ports.log('migration.unplanned', outside)
-    if (built.refusals.length > 0) throw new StepFailed(built.refusals[0]!)
+    const refusal = built.refusals[0]
+    if (refusal === 'limits')
+      throw new StepFailed(refusal, {
+        folders: built.expected.folders,
+        lanes: built.expected.lanes,
+        maxFolders: HOST_LIMITS.repositoriesPerHost,
+        maxLanes: HOST_LIMITS.lanesPerHost,
+      })
+    if (refusal) throw new StepFailed(refusal)
     const digest = writePlan(backupDir, built)
     writeWitness(backupDir, takeWitness(built.witness))
     return { value: built, digest }
@@ -244,7 +263,8 @@ async function abortRun(run: Run, error: unknown): Promise<RunOutcome> {
     : run.journal.attempts
   const aborted = withState({ ...run.journal, attempts }, 'aborted', iso(ports), failure)
   save(run, aborted)
-  return { kind: 'aborted', journal: aborted, code: failure.code }
+  const limits = error instanceof StepFailed ? error.limits : undefined
+  return { kind: 'aborted', journal: aborted, code: failure.code, ...(limits ? { limits } : {}) }
 }
 
 /**

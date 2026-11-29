@@ -47,6 +47,7 @@ export type {
   FileDownloadProgress,
   LocalRuntimeMode,
   LocalMachineBlock,
+  LocalMachineLimits,
   LocalMachineStatus,
   LocalMachineAction,
   LocalServiceInstall,

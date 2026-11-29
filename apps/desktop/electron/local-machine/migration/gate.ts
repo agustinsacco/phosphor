@@ -114,7 +114,8 @@ function lock(gate: Gate, next: LocalMachineStatus): LocalRuntimeMode {
 }
 
 function decide(gate: Gate, mode: LocalRuntimeMode, next: LocalMachineStatus): LocalRuntimeMode {
-  if (mode === 'in-app' && gate.ports.locked && next.migration !== 'reverted')
+  // Over the limits keeps in-app, so archiving and removing work; every launch re-checks.
+  if (mode === 'in-app' && gate.ports.locked && next.migration !== 'reverted' && !next.limits)
     return lock(gate, next)
   publish(gate, { ...next, mode })
   gate.ports.decide(mode, gate.ports.access ?? gate.ports.unreachable)
@@ -202,6 +203,7 @@ function afterRun(gate: Gate, outcome: RunOutcome): LocalRuntimeMode {
     mode: 'in-app',
     migration: 'failed',
     ...(failure ? { failure } : {}),
+    ...(outcome.limits ? { notice: 'limits' as const, limits: outcome.limits } : {}),
   })
 }
 

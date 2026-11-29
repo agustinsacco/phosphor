@@ -60,7 +60,7 @@ it('shows the over-limit notice with what to archive or remove', async () => {
     limits: { folders: 10, lanes: 1001, maxFolders: 64, maxLanes: 1000 },
   }
   await show()
-  expect(el.textContent).toContain('archive or delete at least 1 lane')
+  expect(el.textContent).toContain('Archive or delete at least 1 lane')
 })
 
 it('shows nothing for a healthy Mac or on the PWA', async () => {

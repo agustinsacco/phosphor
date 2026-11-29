@@ -159,6 +159,18 @@ export interface LocalMachineStatus {
    * until its lanes move to the Phosphor service. Absent otherwise.
    */
   blocked?: LocalMachineBlock
+  /**
+   * With `notice: 'limits'`: This Mac's folder and lane counts and the service's
+   * limits. It keeps running in-app; the next launch under the limits moves it.
+   */
+  limits?: LocalMachineLimits
+}
+
+export interface LocalMachineLimits {
+  folders: number
+  lanes: number
+  maxFolders: number
+  maxLanes: number
 }
 
 export interface LocalMachineBlock {

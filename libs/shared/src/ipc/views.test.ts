@@ -200,6 +200,7 @@ export interface BaselineLocalMachineStatus {
     reason: 'setup' | 'unsupported' | 'consent' | 'failed'
     waitingLanes?: number
   }
+  limits?: { folders: number; lanes: number; maxFolders: number; maxLanes: number }
 }
 
 export type BaselineLocalMachineAction =

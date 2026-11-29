@@ -168,7 +168,7 @@ it('over the limits: names the counts, the limits and what to archive or remove'
   expect(el.textContent).toContain('70 folders and 1200 lanes')
   expect(el.textContent).toContain('at most 64 folders and 1000 lanes')
   expect(el.textContent).toContain('Remove at least 6 folders from the sidebar')
-  expect(el.textContent).toContain('archive or delete at least 200 lanes')
+  expect(el.textContent).toContain('Archive or delete at least 200 lanes')
   expect(el.textContent).toContain('next time Phosphor starts')
   expect(el.textContent).not.toContain('Couldn’t finish setting up')
 })
