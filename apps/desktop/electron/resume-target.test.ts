@@ -116,6 +116,23 @@ describe('resume target resolution', () => {
     }
   })
 
+  it('opens the folder, not the session, while the merge question is pending', async () => {
+    const sessionPath = join(workspace, 'session.jsonl')
+    await writeFile(sessionPath, '')
+    await expect(
+      resolve(
+        {
+          lastSessionPath: sessionPath,
+          lastWorkspacePath: workspace,
+          recentWorkspaces: [{ path: workspace, name: workspace, lastOpenedAt: 1 }],
+        },
+        pathExists,
+        'in-app',
+        { readOnly: true },
+      ),
+    ).resolves.toEqual({ kind: 'workspace', workspacePath: workspace })
+  })
+
   it('lands on the picker when every recent is gone too', async () => {
     await expect(
       resolveResumeTarget({

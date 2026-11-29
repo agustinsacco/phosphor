@@ -15,7 +15,7 @@ interface AutoRunContext {
   store: Pick<BrainStore, 'snapshot' | 'latestRun' | 'waitingCounts' | 'waitingSignature'>
   queue: Pick<ExtractionQueue, 'accepting'>
   defrag: Pick<Defrag, 'start'>
-  options: Pick<BrainServiceOptions, 'agent' | 'now' | 'log'>
+  options: Pick<BrainServiceOptions, 'agent' | 'automatic' | 'now' | 'log'>
   delayMs?: number
   timers?: { set(run: () => void, ms: number): unknown; clear(handle: unknown): void }
 }
@@ -50,6 +50,7 @@ export function createAutoRun(ctx: AutoRunContext): AutoRun {
     due = null // Consume the read before start(), which synchronously broadcasts a change.
     const { prefs } = store.snapshot()
     if (
+      off() ||
       !prefs.enabled ||
       !prefs.agentAuto ||
       !ctx.queue.accepting ||
@@ -65,9 +66,10 @@ export function createAutoRun(ctx: AutoRunContext): AutoRun {
         options.log?.('Automatic Brain check could not start', { error: plainRefusal(error) })
     }
   }
+  const off = () => options.automatic?.() === false
   function changed() {
     clear()
-    if (!disposed && due !== null && !busy())
+    if (!disposed && due !== null && !busy() && !off())
       timer = timers.set(fire, Math.max(0, Math.max(due, cooldown) - now()))
   }
   return {

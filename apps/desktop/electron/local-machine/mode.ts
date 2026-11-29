@@ -20,18 +20,28 @@ export interface LocalDaemonAccess {
 export const IN_APP_RUNTIME_REFUSED =
   "The Phosphor service runs this Mac's lanes, so Desktop does not start or edit them itself."
 
-/** An in-app lane spawn, session write or print run, asked for while the service owns This Mac. */
+/** The one line a read-only This Mac answers wherever a lane would start or change. */
+export const IN_APP_READ_ONLY = 'Answer the merge question in Settings → Advanced first.'
+
+/**
+ * An in-app lane spawn, session write or print run, asked for while the
+ * service owns This Mac (`daemon`), or a lane write while the merge question
+ * is pending (`read-only`).
+ */
 export class InAppRuntimeRefused extends Error {
   readonly action: string
+  readonly reason: 'daemon' | 'read-only'
 
-  constructor(action: string) {
-    super(IN_APP_RUNTIME_REFUSED)
+  constructor(action: string, reason: 'daemon' | 'read-only' = 'daemon') {
+    super(reason === 'daemon' ? IN_APP_RUNTIME_REFUSED : IN_APP_READ_ONLY)
     this.name = 'InAppRuntimeRefused'
     this.action = action
+    this.reason = reason
   }
 }
 
-let decided: { mode: 'in-app' } | { mode: 'daemon'; access: LocalDaemonAccess } | undefined
+let decided:
+  { mode: 'in-app'; readOnly: boolean } | { mode: 'daemon'; access: LocalDaemonAccess } | undefined
 const daemonListeners = new Set<(access: LocalDaemonAccess) => void>()
 
 export function localRuntimeMode(): LocalRuntimeMode {
@@ -41,9 +51,10 @@ export function localRuntimeMode(): LocalRuntimeMode {
 /**
  * The launch gate's decision, once per process. Repeating the same mode is a
  * no-op; changing it throws, because lanes may already run under the first.
+ * In-app may be read-only: the merge question is pending (`LocalMachineStatus.readOnly`).
  */
 export function decideLocalRuntimeMode(
-  ...decision: ['in-app'] | ['daemon', LocalDaemonAccess]
+  ...decision: ['in-app', { readOnly: true }?] | ['daemon', LocalDaemonAccess]
 ): void {
   const [mode] = decision
   if (decided) {
@@ -51,7 +62,7 @@ export function decideLocalRuntimeMode(
     return
   }
   if (decision[0] === 'in-app') {
-    decided = { mode: 'in-app' }
+    decided = { mode: 'in-app', readOnly: decision[1]?.readOnly === true }
     daemonListeners.clear()
     return
   }
@@ -78,4 +89,28 @@ export function onDaemonMode(listener: (access: LocalDaemonAccess) => void): () 
  */
 export function assertInAppRuntime(action: string): void {
   if (decided?.mode === 'daemon') throw new InAppRuntimeRefused(action)
+}
+
+/** In-app while the merge question is pending: Desktop writes nothing the service may own. */
+export function inAppReadOnly(): boolean {
+  return decided?.mode === 'in-app' && decided.readOnly
+}
+
+/**
+ * The guard for in-app lane writes the service may own: spawns and resumes,
+ * transcript edits, deletes and archives. Refused in daemon mode, as
+ * `assertInAppRuntime` is, and while This Mac is read-only.
+ */
+export function assertInAppLaneWrite(action: string): void {
+  assertInAppRuntime(action)
+  assertNotReadOnly(action)
+}
+
+/**
+ * The read-only half alone, for pi spawns daemon mode still runs in Desktop
+ * (session-less probes a lane move asks): pi boots against the shared agent
+ * folder, writing its auth, model store and declared packages.
+ */
+export function assertNotReadOnly(action: string): void {
+  if (inAppReadOnly()) throw new InAppRuntimeRefused(action, 'read-only')
 }

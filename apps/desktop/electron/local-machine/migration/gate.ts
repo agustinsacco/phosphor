@@ -17,6 +17,7 @@ import {
 import type { OwnerChannel } from './owner-channel'
 import { MIGRATION_BUDGET_MS, runMigration, type RunnerPorts, type RunOutcome } from './runner'
 import { holdThisMac, lockedRetry, locksThisMac, type LockPorts } from './gate-lock'
+import { ownerKeyOpens, readOnlyStatus, type LockHolder } from './gate-read-only'
 import { rememberedRefusal, writeRefusalMemo } from './refusal-memo'
 import { hasLocalServiceFeatures } from './service-record'
 
@@ -45,6 +46,10 @@ export interface GatePorts {
   /** A cheap fingerprint of the move's inputs; an unchanged refusal is not planned again. */
   readonly fingerprint?: () => string
   readonly readLock: () => Promise<LockFact>
+  /** The owner lock's holder, named while read-only when Desktop's owner key does not open it. */
+  readonly lockHolder?: () => Promise<LockHolder | null>
+  /** How far apart a dropped ownership probe is retried while read-only (tests shorten it). */
+  readonly ownershipRetryMs?: number
   readonly legacyKeys: () => boolean
   readonly localRuntime: () => boolean
   readonly recordedFeatures: () => readonly string[] | null
@@ -57,7 +62,11 @@ export interface GatePorts {
   readonly e2eDaemon: boolean
   readonly openChannel: (access: LocalDaemonAccess) => Promise<OwnerChannel | null>
   readonly runner: GateRunnerPorts
-  readonly decide: (mode: LocalRuntimeMode, access: LocalDaemonAccess) => void
+  readonly decide: (
+    mode: LocalRuntimeMode,
+    access: LocalDaemonAccess,
+    options?: { readOnly: true },
+  ) => void
 }
 
 /** Bounds a quit's wait for a commit already requested; the next launch rolls it forward. */
@@ -112,6 +121,12 @@ async function decide(
     publish(gate, held.status)
     gate.ports.decide(held.mode, gate.ports.unreachable)
     return held.mode
+  }
+  // Under the locked policy a pending merge question keeps This Mac in-app, read-only.
+  if (mode === 'in-app' && gate.ports.locked && next.migration === 'consent-needed') {
+    publish(gate, await readOnlyStatus(gate.ports, gate.quitting.signal, next))
+    gate.ports.decide(mode, gate.ports.access ?? gate.ports.unreachable, { readOnly: true })
+    return mode
   }
   publish(gate, { ...next, mode })
   gate.ports.decide(mode, gate.ports.access ?? gate.ports.unreachable)
@@ -248,22 +263,14 @@ async function migrate(gate: Gate, plan: Extract<LaunchPlan, { kind: 'migrate' }
   }
 }
 
-/** Whether Desktop's owner key opens the running service's owner socket. */
-async function ownerKeyOpens(gate: Gate): Promise<boolean> {
-  const { access } = gate.ports
-  const channel =
-    access && !gate.quitting.signal.aborted ? await gate.ports.openChannel(access) : null
-  channel?.close()
-  return !!channel
-}
-
 /**
  * A running service Desktop did not record, with nothing to move, under the
  * locked policy: adopted as This Mac's service (no import) when Desktop's
  * owner key opens it; otherwise in-app with the other-service notice.
  */
 async function otherService(gate: Gate, status: LocalMachineStatus): Promise<LocalRuntimeMode> {
-  if (!(await ownerKeyOpens(gate))) return decide(gate, 'in-app', status)
+  if (!(await ownerKeyOpens(gate.ports, gate.quitting.signal)))
+    return decide(gate, 'in-app', status)
   return decide(gate, 'daemon', { mode: 'daemon', migration: 'not-needed' })
 }
 

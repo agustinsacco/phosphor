@@ -32,7 +32,7 @@ const TARGETS = [
   'libs/session-runtime/src/pi/session-writer.ts',
 ]
 
-/** Each calls `assertInAppRuntime` before it spawns or writes. */
+/** Each calls `assertInAppRuntime` (or `assertInAppLaneWrite`) before it spawns or writes. */
 const GUARDS = [
   `${ELECTRON}/pi/print-mode.ts`,
   `${ELECTRON}/pi/session-mutation.ts`,
@@ -120,7 +120,9 @@ describe('daemon-mode boundary', () => {
     for (const file of [...GUARDS, ...Object.keys(ALLOWED)])
       expect(unguardedPath(file, new Set()), file).not.toBeNull()
     for (const file of GUARDS)
-      expect(readFileSync(join(ROOT, file), 'utf8'), file).toMatch(/\bassertInAppRuntime\(/)
+      expect(readFileSync(join(ROOT, file), 'utf8'), file).toMatch(
+        /\bassertInApp(?:Runtime|LaneWrite)\(/,
+      )
   })
 
   it('builds the session registry and pi processes only where the guard or a listed probe is', () => {
@@ -138,7 +140,7 @@ describe('daemon-mode boundary', () => {
       `${ELECTRON}/registry.ts`,
     ])
     const registry = readFileSync(join(ROOT, ELECTRON, 'registry.ts'), 'utf8')
-    expect(registry).toMatch(/\bassertInAppRuntime\(/)
+    expect(registry).toMatch(/\bassertInAppLaneWrite\(/)
     expect(registry.match(/\bnew \w+\(/g)).toEqual(['new InAppSessionRegistry('])
   })
 })

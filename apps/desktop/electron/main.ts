@@ -36,6 +36,7 @@ import {
 } from './window-state'
 import { quitLaunchGate } from './local-machine/launch-gate'
 import { decideLocalRuntime } from './local-machine/launch'
+import { inAppReadOnly } from './local-machine/mode'
 import { serviceLanesRunning, serviceQuitOptions } from './app/quit'
 
 const rendererUrl = devRendererUrl(process.env, app.isPackaged)
@@ -258,12 +259,12 @@ if (!singleInstance) {
     // Settings → Writing → Check spelling. Chromium's default is on.
     applySpellcheck(getWritingPrefs().spellcheck)
     registerIpcHandlers()
-    // Once per process, before pi's config, a window or any session: in-app,
-    // or This Mac's Phosphor service (migrating to it first when it is time).
+    // Once per process, before pi's config, a window or any session: in-app (read-only: no
+    // pi config) or This Mac's Phosphor service (migrating to it first when it is time).
     const mode = await decideLocalRuntime()
     // Quitting: a second launch never opens a window.
     if (mode === 'quit') return
-    if (mode === 'in-app') preparePiConfig()
+    if (mode === 'in-app' && !inAppReadOnly()) preparePiConfig()
     startServices({ createWindow, mode })
     runtimeDecided()
 

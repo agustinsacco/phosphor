@@ -8,6 +8,7 @@ import { homeDraftKey, useDraftsStore, type Draft } from '@/stores/drafts'
 import { useStartingChatStore } from '@/stores/startingChat'
 import { useWorktreesStore } from '@/stores/worktrees'
 import { workspaceCommandSource } from '@/stores/piCommands'
+import { useLocalReadOnlyLine } from '@/stores/localReadOnly'
 import { HomeModelPicker } from './HomeModelPicker'
 import { useStartCommands } from './useStartCommands'
 import { IsolateToggle } from './IsolateToggle'
@@ -34,6 +35,8 @@ export function useLocalStart(
   const isRepo = useLocalRepo(workspacePath, textareaRef)
   const isolate = useWorktreesStore((s) => s.preferWorktree)
   const starting = useStartingChatStore((s) => s.starting !== null)
+  const readOnlyLine = useLocalReadOnlyLine()
+  const readOnly = readOnlyLine !== null
   const commands = useStartCommands(
     useMemo(() => workspaceCommandSource(workspacePath), [workspacePath]),
     setText,
@@ -64,15 +67,16 @@ export function useLocalStart(
     ),
     contextSources: <ContextSourcesMenu workspacePath={workspacePath} />,
     busy: starting,
-    canSubmit: !!text.trim() || images.length > 0,
+    canSubmit: !readOnly && (!!text.trim() || images.length > 0),
     submit: async () => {
-      if ((!text.trim() && !images.length) || useStartingChatStore.getState().starting) return
+      if (readOnly || (!text.trim() && !images.length) || useStartingChatStore.getState().starting)
+        return
       setWarning(null)
       await submitLocalHome(workspacePath, text.trim(), images, swarm)
     },
-    locked: false,
+    locked: readOnly,
     waiting: null,
-    status: null,
+    status: readOnlyLine,
     warning,
     setWarning,
   }

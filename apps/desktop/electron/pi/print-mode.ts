@@ -2,7 +2,7 @@ import {
   runPrintMode as runPortablePrintMode,
   type PrintModeOptions,
 } from '@phosphor/session-runtime/pi/print-mode'
-import { assertInAppRuntime } from '../local-machine/mode'
+import { assertInAppLaneWrite } from '../local-machine/mode'
 
 // The frozen packages.characterization.test.ts mocks these through './print-mode'.
 export { killProcessTree } from '@phosphor/session-runtime/pi/print-mode'
@@ -21,7 +21,7 @@ export async function runPrintMode(
 ): Promise<PrintModeResult> {
   // Never rejects, as before: in daemon mode the refusal is the run's error.
   try {
-    assertInAppRuntime('run pi in print mode')
+    assertInAppLaneWrite('run pi in print mode')
   } catch (error) {
     return { stdout: '', error: error instanceof Error ? error.message : String(error) }
   }

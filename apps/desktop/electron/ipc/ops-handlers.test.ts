@@ -15,7 +15,10 @@ vi.mock('electron', () => ({
 }))
 vi.mock('../broadcast', () => ({ broadcast: vi.fn() }))
 vi.mock('../ops/service', () => ({ desktopOps: () => ({ run: state.run }) }))
-vi.mock('../local-machine/mode', () => ({ localRuntimeMode: () => state.mode }))
+vi.mock('../local-machine/mode', () => ({
+  localRuntimeMode: () => state.mode,
+  inAppReadOnly: () => false,
+}))
 vi.mock('../local-machine/same-machine', () => ({
   sameMachine: () => state.service,
   localSlotConnection: () => undefined,

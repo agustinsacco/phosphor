@@ -4,6 +4,7 @@ import { archivesChanged } from './archiveChanges'
 import { runLaneRemoval } from './laneRemovalRun'
 import { openFlights } from './openFlight'
 import { loadWorktreeRemover, removeLaneWorktree } from './removeLaneWorktree'
+import { assertLocalLaneWrites, isLocalReadOnlyRefusal } from './localReadOnly'
 import {
   laneIsBeingDeleted,
   type LaneDeleteResult,
@@ -1359,6 +1360,7 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
       prepare: async () => {
         const removeWorktree = await loadWorktreeRemover()
         return async (lane) => {
+          assertLocalLaneWrites()
           const branchError = await removeLaneWorktree(lane, options, removeWorktree)
           const cwd =
             Object.entries(get().disk).find(([, metas]) =>
@@ -1372,6 +1374,7 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
         }
       },
       failureText: ipcErrorText,
+      endsRun: isLocalReadOnlyRefusal,
       finish: async (done) => {
         // Forget markers for lanes that are actually gone, so the prefs map does
         // not accumulate entries for paths that no longer exist.

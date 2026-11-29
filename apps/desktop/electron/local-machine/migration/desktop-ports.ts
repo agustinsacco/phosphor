@@ -175,6 +175,11 @@ async function readLock(): Promise<'free' | 'daemon'> {
   return holder?.owner === 'daemon' && (await isOwnerLockHolderLive(holder)) ? 'daemon' : 'free'
 }
 
+async function lockHolder() {
+  const holder = await readOwnerLock(piAgentDir())
+  return holder ? { pid: holder.pid, program: holder.program } : null
+}
+
 /** The gate's owner channel to This Mac's service, for the break-glass restore. */
 export function openServiceChannel(): Promise<OwnerChannel | null> {
   const hook = e2eDaemonHook()
@@ -240,6 +245,7 @@ export function desktopGatePorts(postCommit: PostCommitSteps): GatePorts {
     inventory: (signal) => moveInventory(userData, scan, signal),
     recordService: (installed) => writeServiceRecord(userData, installed, new Date().toISOString()),
     readLock,
+    lockHolder,
     legacyKeys: () => legacyKeys(userData),
     localRuntime: () => !!prefs().get('localRuntime'),
     recordedFeatures: () =>
@@ -253,10 +259,10 @@ export function desktopGatePorts(postCommit: PostCommitSteps): GatePorts {
     unreachable: unreachableAccess(userData),
     e2eDaemon: hook.on,
     openChannel: (access) => openOwnerChannel({ ...access, uid: process.getuid?.() }),
-    decide: (mode, access) =>
+    decide: (mode, access, options) =>
       mode === 'daemon'
         ? decideLocalRuntimeMode('daemon', access)
-        : decideLocalRuntimeMode('in-app'),
+        : decideLocalRuntimeMode('in-app', options),
     runner: {
       userData,
       migrationDir: join(userData, MIGRATION_DIR),

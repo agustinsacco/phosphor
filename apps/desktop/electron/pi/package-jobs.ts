@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { IN_APP_READ_ONLY, inAppReadOnly } from '../local-machine/mode'
 import { killProcessTree, runPrintMode } from './print-mode'
 
 /** Sender surface the runner needs (subset of Electron.WebContents). */
@@ -91,6 +92,8 @@ export function startJob(
   },
 ): { jobId: string } {
   if (disposal) return failedJob(sender, SHUTTING_DOWN)
+  // Read-only: an install writes pi's shared agent folder, which the service runs over.
+  if (inAppReadOnly()) return failedJob(sender, IN_APP_READ_ONLY)
   const child = spawn(command, args, {
     cwd: options.cwd,
     env: options.env,
@@ -138,6 +141,8 @@ export function startPrintModeJob(
   options: { cwd: string; env: Record<string, string>; timeoutMs: number },
 ): { jobId: string } {
   if (disposal) return failedJob(sender, SHUTTING_DOWN)
+  // Read-only: an install writes pi's shared agent folder, which the service runs over.
+  if (inAppReadOnly()) return failedJob(sender, IN_APP_READ_ONLY)
   const controller = new AbortController()
   const job = trackJob(sender, (reason) => {
     job.output(`${reason}\n`)

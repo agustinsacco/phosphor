@@ -3,7 +3,8 @@ import type { AppPrefs } from '@shared/models'
 /**
  * Resolve the saved launch location without changing the preference order.
  * In daemon mode This Mac's lanes belong to its service, so an in-app session
- * or folder is never resumed: launch lands on home.
+ * or folder is never resumed: launch lands on home. While This Mac is
+ * read-only no session resumes either: launch opens its folder.
  */
 export async function resolveResumeTarget(
   {
@@ -18,6 +19,7 @@ export async function resolveResumeTarget(
   >,
   pathExists: (path: string) => Promise<boolean>,
   mode: 'in-app' | 'daemon' = 'in-app',
+  { readOnly = false }: { readOnly?: boolean } = {},
 ) {
   if (mode === 'daemon')
     return typeof lastLocal?.laneId === 'string' &&
@@ -34,6 +36,8 @@ export async function resolveResumeTarget(
       pathExists(lastSessionPath),
       pathExists(lastWorkspacePath),
     ])
+    if (sessionOk && workspaceOk && readOnly)
+      return { kind: 'workspace' as const, workspacePath: lastWorkspacePath }
     if (sessionOk && workspaceOk) {
       return {
         kind: 'session' as const,

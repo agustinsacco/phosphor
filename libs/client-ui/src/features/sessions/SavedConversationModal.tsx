@@ -9,6 +9,7 @@ import { userMessageImages, userMessageText } from '@/features/chat/messageConte
 import { ChatImage } from '@/features/chat/ChatImage'
 import { SessionFileTarget } from '@/features/files/SessionFileTarget'
 import { PlatformProvider, usePlatform } from '@/platform/Platform'
+import { LOCAL_READ_ONLY_LINE } from '@/stores/localReadOnly'
 import { openRestoreWorktree, useSavedConversation } from './completionActions'
 
 /** A deliberately process-free reader: no composer, rewind, tools or session adoption. */
@@ -50,11 +51,15 @@ export function SavedConversationModal(): React.JSX.Element | null {
                 sessionTitle({ explicitName: meta.name, firstUserText: meta.firstUserText }) ??
                 'Saved conversation'
               }
-              subtitle="Read-only · worktree removed. Restore the checkout to continue working."
+              subtitle={
+                meta.worktreeRemoved
+                  ? 'Read-only · worktree removed. Restore the checkout to continue working.'
+                  : `Read-only · ${LOCAL_READ_ONLY_LINE}`
+              }
               footer={
                 <>
                   <Button onClick={close}>Close</Button>
-                  {workspace && (
+                  {workspace && meta.worktreeRemoved && (
                     <Button
                       variant="primary"
                       onClick={() => openRestoreWorktree(workspace, meta, true)}
