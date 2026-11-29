@@ -13,7 +13,7 @@ export type { MobileIdentity, MobileMachine, MobileSession } from './host-grant'
 export { webCryptoIdentity } from './host-grant'
 
 type Connection = ReturnType<typeof createHostConnection>
-export type MobileConnection = Pick<Connection, 'snapshot' | 'watchLane' | 'send' | 'call'>
+export type MobileConnection = Connection
 export interface MobileLifecycle {
   /** Foreground AND network available. Unknown availability should start inactive. */
   active(): boolean
@@ -27,6 +27,8 @@ export interface MobileHostPorts {
   socket?: (url: string) => Promise<FrameSocket>
   /** Fresh, memory-only grant for this session. The transport retains no grant cache. */
   issueGrant(request: GrantIssueRequest, deadlineAt?: number): Promise<GrantIssueResponse>
+  onResourceChanged?: Parameters<typeof createHostConnection>[0]['onResourceChanged']
+  onRoutinesChanged?: () => void
   changed(): void
   now?: () => number
 }
@@ -88,6 +90,8 @@ export function createMobileHost(ports: MobileHostPorts) {
       clearGrant: () => {}, // issueGrant is called afresh on every attempt, including 4401.
       changed,
       now: ports.now,
+      onResourceChanged: ports.onResourceChanged,
+      onRoutinesChanged: ports.onRoutinesChanged,
     })
   }
   const unsubscribe = ports.lifecycle.subscribe(reconcile)
