@@ -10,7 +10,12 @@ import { EXTENSIONS_ROOT } from '../__fixtures__/machine'
 import { prepareStateDirectory } from '../lanes/state-dir'
 import { createHostLog } from '../machine/log'
 import { createHostRuntime, type HostRuntime } from '../session/runtime'
-import { createLocalDaemon, ReleaseRefused, runtimeReleasePorts } from './run-local'
+import {
+  createLocalDaemon,
+  RELEASE_FAILED_RESTARTING,
+  ReleaseRefused,
+  runtimeReleasePorts,
+} from './run-local'
 import { localRunMachine } from './__fixtures__/run-local'
 
 /** The standby write's folder sync, held at `open` of `held.folder` until the test lets it go. */
@@ -100,12 +105,17 @@ async function daemonOver(host: HostRuntime) {
   const machine = await localRunMachine({ enrolled: false, marker: true, heartbeat: 'accepted' })
   hosts.push(machine)
   prepareStateDirectory(machine.state, machine.control.context.uid)
-  const { daemon } = createLocalDaemon(
+  const { daemon, restartRequested } = createLocalDaemon(
     machine.context(),
     MODE,
     runtimeReleasePorts({ runtime: host }),
   )
-  return { daemon, state: machine.state, marker: join(machine.state, HOST_SIDECARS.standby) }
+  return {
+    daemon,
+    restartRequested,
+    state: machine.state,
+    marker: join(machine.state, HOST_SIDECARS.standby),
+  }
 }
 
 async function settled(client: { activity: { busy: boolean } } | undefined) {
@@ -203,5 +213,34 @@ describe('machine.owner release beside Brain Agent’s reserved lane', { timeout
       (await reserved.command(agent.sessionId, { type: 'prompt', message: 'Defrag' })).success,
     ).toBe(true)
     await settled(reserved.client(agent.sessionId))
+  })
+
+  it('stays fenced and asks for the restart when the failed write’s marker removal cannot be proven', async () => {
+    const { runtime, reserved } = boot()
+    const agent = await reserved.open({ name: 'Brain Agent' }, () => {})
+    await reserved.command(agent.sessionId, { type: 'get_state' })
+    const { daemon, restartRequested, state } = await daemonOver(runtime)
+    let restarted = false
+    void restartRequested.then(() => (restarted = true))
+    const write = holdSync(state)
+
+    const release = daemon.release()
+    expect(held.gate).toBeUndefined()
+    const removal = holdSync(state)
+    write.fail(Object.assign(new Error('disk gone'), { code: 'EIO' }))
+    await vi.waitFor(() => expect(held.gate).toBeUndefined())
+    removal.fail(Object.assign(new Error('disk still gone'), { code: 'EIO' }))
+
+    await expect(release).rejects.toThrow(ReleaseRefused)
+    await expect(release).rejects.toThrow(RELEASE_FAILED_RESTARTING)
+    // The refusal is answered first; the restart's drain follows, and nothing starts before it.
+    expect(restarted).toBe(false)
+    await vi.waitFor(() => expect(restarted).toBe(true))
+    await expect(runtime.start({ repository: repo })).rejects.toThrow('takes no new work')
+    await expect(
+      reserved.command(agent.sessionId, { type: 'prompt', message: 'Defrag' }),
+    ).rejects.toThrow('New work cannot start')
+    await runtime.drain('restart in standby')
+    expect(reserved.client(agent.sessionId)).toBeUndefined()
   })
 })
