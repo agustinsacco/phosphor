@@ -69,7 +69,11 @@ afterEach(() => {
 const render = () =>
   act(async () =>
     root.render(
-      <HostSectionProvider machine={{ id: MOCK_HOST_ID, label: 'Studio' }} section="advanced">
+      <HostSectionProvider
+        machine={{ id: MOCK_HOST_ID, label: 'Studio' }}
+        section="advanced"
+        scoped={false}
+      >
         <HostReachability />
       </HostSectionProvider>,
     ),
