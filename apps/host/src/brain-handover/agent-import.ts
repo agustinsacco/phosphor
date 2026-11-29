@@ -12,9 +12,9 @@
 import { createHash } from 'node:crypto'
 import { isUuid } from '@phosphor/shared/control-api'
 import { constants, createReadStream, lstatSync } from 'node:fs'
-import { link, lstat, mkdir, open, realpath, rm, type FileHandle } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
-import { errnoIs } from '@phosphor/session-runtime/fs-safety'
+import { access, link, lstat, mkdir, open, realpath, rm, type FileHandle } from 'node:fs/promises'
+import { basename, dirname, join, resolve } from 'node:path'
+import { errnoIs, isInside } from '@phosphor/session-runtime/fs-safety'
 import { sessionDirForCwd } from '@phosphor/session-runtime/pi/pi-paths'
 import type { BrainAgentTranscriptImporter } from './handlers'
 import { syncDirectory } from './layout'
@@ -189,11 +189,71 @@ async function laneFolders(laneFolder: string, sessionsRoot: string) {
   return { folder, directory }
 }
 
-/** Sync the directory and each entry leading to it. A retry may see mkdir's unsynced entries. */
-function syncDirectoryChain(directory: string, synced: Set<string>): void {
-  for (let path = resolve(directory); !synced.has(path); path = dirname(path)) {
-    syncDirectory(path)
-    synced.add(path)
+async function accessDenied(path: string, mode: number): Promise<boolean> {
+  try {
+    await access(path, mode)
+    return false
+  } catch (error) {
+    if (errnoIs(error, 'EACCES')) return true
+    throw error
+  }
+}
+
+/** Prove this is transit, not a directory or child entry a prior import could have created. */
+async function isSearchOnlyTransit(
+  path: string,
+  child: string,
+  managedRoots: readonly string[],
+): Promise<boolean> {
+  // access checks real IDs, while open and mkdir use effective IDs.
+  const uid = process.getuid?.()
+  if (
+    uid === undefined ||
+    uid === 0 ||
+    uid !== process.geteuid?.() ||
+    process.getgid?.() !== process.getegid?.()
+  )
+    return false
+
+  const physical = await realpath(path)
+  for (const root of managedRoots) {
+    if (isInside(root, path) || isInside(await realpath(root), physical)) return false
+  }
+  const info = await lstat(physical)
+  if (!info.isDirectory() || info.uid === uid) return false
+  if (
+    (await accessDenied(physical, constants.X_OK)) ||
+    !(await accessDenied(physical, constants.R_OK)) ||
+    !(await accessDenied(physical, constants.W_OK))
+  )
+    return false
+
+  // The entry below the unreadable directory must already be there, even when it is an alias.
+  const entry = await lstat(join(physical, basename(child)))
+  return entry.isDirectory() || entry.isSymbolicLink()
+}
+
+/** Confirm the whole chain, including directories already visible after an interrupted mkdir. */
+async function syncDirectoryChain(
+  directory: string,
+  checked: Set<string>,
+  managedRoots: readonly string[],
+): Promise<void> {
+  let child: string | undefined
+  for (let path = resolve(directory); !checked.has(path); path = dirname(path)) {
+    try {
+      syncDirectory(path)
+    } catch (error) {
+      if (
+        !child ||
+        !errnoIs(error, 'EACCES') ||
+        !(error instanceof Error && 'syscall' in error && error.syscall === 'open') ||
+        !(await isSearchOnlyTransit(path, child, managedRoots))
+      )
+        throw error
+    }
+    checked.add(path)
+    child = path
   }
 }
 
@@ -219,11 +279,17 @@ export function createBrainAgentTranscriptImport(
         await plan(transcript, transcript.name === input.active ? folder : null),
         input.migrationId,
       )
-    const synced = new Set<string>()
-    // Sync the physical session tree as well as the configured path, which may use an alias.
-    syncDirectoryChain(await realpath(directory), synced)
-    syncDirectoryChain(directory, synced)
-    syncDirectoryChain(folder, synced)
+    const checked = new Set<string>()
+    const managedRoots = [
+      dirname(resolve(directory)),
+      dirname(resolve(input.laneFolder)),
+      dirname(folder),
+    ]
+    // The physical trees and the configured paths may have different ancestors through an alias.
+    await syncDirectoryChain(await realpath(directory), checked, managedRoots)
+    await syncDirectoryChain(directory, checked, managedRoots)
+    await syncDirectoryChain(folder, checked, managedRoots)
+    await syncDirectoryChain(input.laneFolder, checked, managedRoots)
     if (target !== null) {
       if (!lstatSync(target).isFile()) throw new AgentImportRefused('The bound file is missing.')
       await ports.binding.bind(target)

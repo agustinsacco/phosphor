@@ -14,7 +14,9 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
+import type * as NodeFs from 'node:fs'
 import { access, lstat } from 'node:fs/promises'
+import type * as NodeFsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -32,7 +34,7 @@ vi.mock(import('node:fs'), async (importOriginal) => {
 })
 vi.mock(import('node:fs/promises'), async (importOriginal) => {
   const fs = await importOriginal()
-  return { ...fs, access: vi.fn(fs.access), lstat: vi.fn(fs.lstat) }
+  return { ...fs, access: vi.fn(fs.access), lstat: vi.fn(fs.lstat) as typeof fs.lstat }
 })
 
 const folders: string[] = []
@@ -99,7 +101,7 @@ const permissionDenied = Object.assign(new Error('injected directory open denial
 
 /** Model a foreign-owned, searchable but unreadable/unwritable directory without chown or sudo. */
 async function searchOnly(path: string) {
-  const fs = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+  const fs = await vi.importActual<typeof NodeFsPromises>('node:fs/promises')
   vi.spyOn(process, 'getuid').mockReturnValue(4242)
   vi.spyOn(process, 'geteuid').mockReturnValue(4242)
   vi.mocked(lstat).mockImplementation(async (name, options) => {
@@ -122,7 +124,7 @@ async function aliasedSessions() {
   mkdirSync(home, { recursive: true })
   symlinkSync(home, alias)
   await searchOnly(transit)
-  const fs = await vi.importActual<typeof import('node:fs')>('node:fs')
+  const fs = await vi.importActual<typeof NodeFs>('node:fs')
   vi.mocked(openSync).mockImplementation((path, flags, mode) => {
     if (path === transit) throw permissionDenied
     return fs.openSync(path, flags, mode)
@@ -154,7 +156,7 @@ describe('importing the Brain Agent conversation', () => {
     const parent = join(w.home, '.pi')
     const target = join(w.dir, 'now.jsonl')
     const error = Object.assign(new Error('injected directory fsync failure'), { code: 'EIO' })
-    const fs = await vi.importActual<typeof import('node:fs')>('node:fs')
+    const fs = await vi.importActual<typeof NodeFs>('node:fs')
     vi.mocked(fsyncSync).mockImplementation((fd) => {
       const dir = statSync(parent, { bigint: true })
       const opened = fstatSync(fd, { bigint: true })
@@ -176,7 +178,7 @@ describe('importing the Brain Agent conversation', () => {
   it('does not excuse an open denial at the sessions root itself', async () => {
     const w = world()
     await searchOnly(w.sessionsRoot)
-    const fs = await vi.importActual<typeof import('node:fs')>('node:fs')
+    const fs = await vi.importActual<typeof NodeFs>('node:fs')
     vi.mocked(openSync).mockImplementation((path, flags, mode) => {
       if (path === w.sessionsRoot) throw permissionDenied
       return fs.openSync(path, flags, mode)
