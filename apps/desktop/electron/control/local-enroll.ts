@@ -23,8 +23,6 @@ interface EnrollmentPorts {
   remember(id: string | null): void
   notice(message: string): void
   attempt: boolean
-  /** After this sign-in approved the enrollment: publish the service's route once (`machine.reach`). */
-  reach?(): void
 }
 
 const LOCAL_OK = 'Local lanes are still available.'
@@ -53,7 +51,6 @@ async function approveLocal(p: EnrollmentPorts) {
   if (approved.ok && approved.machine.keyFingerprint === offer.fingerprint) {
     // Control knows this id now; only machine.local can confirm it for next launch.
     p.directory(approved.machine.id)
-    p.reach?.()
     return
   }
   const conflict = !approved.ok && approved.error.code === 'conflict'

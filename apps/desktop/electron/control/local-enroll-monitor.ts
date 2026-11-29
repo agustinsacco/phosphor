@@ -2,7 +2,7 @@ import type { SameMachineConnection } from '../local-machine/same-machine'
 import { syncLocalEnrollment } from './local-enroll'
 
 type SyncPorts = Parameters<typeof syncLocalEnrollment>[0]
-type MonitorPorts = Pick<SyncPorts, 'control' | 'directory' | 'remember' | 'notice' | 'reach'> & {
+type MonitorPorts = Pick<SyncPorts, 'control' | 'directory' | 'remember' | 'notice'> & {
   user(): string | null
   local(): { hostId: string; connection: SameMachineConnection } | undefined
 }

@@ -6,9 +6,6 @@ import { piStubPath } from '../pi/stub'
 import { getLocalEnrolledId, setLocalEnrolledId } from '../prefs/backend'
 import type { createControlClient } from './client'
 import { monitorLocalEnrollment } from './local-enroll-monitor'
-import { reachAfterSignIn } from './local-enroll-reach'
-import { log } from '../debug-log'
-import { runOnHost } from '../ipc/ops-handlers'
 
 export function bindLocalEnrollment(
   manager: ReturnType<typeof createHostManager>,
@@ -29,22 +26,6 @@ export function bindLocalEnrollment(
     control,
     directory,
     remember: setLocalEnrolledId,
-    reach: () => {
-      const run = async () => {
-        const id = localId()
-        if (!id || !manager.connection(id)) throw new Error('Not connected')
-        return runOnHost(id, { op: 'machine.reach', args: {} })
-      }
-      const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref())
-      reachAfterSignIn(run, wait).then(
-        (answer) =>
-          log('enroll', 'machine.reach after sign-in', {
-            status: answer?.status ?? 'unanswered',
-            ...(answer?.status === 'denied' ? { code: answer.code } : {}),
-          }),
-        () => {},
-      )
-    },
     notice: (body) => {
       if (!piStubPath() && Notification.isSupported())
         new Notification({ title: 'Phosphor enrollment', body }).show()
