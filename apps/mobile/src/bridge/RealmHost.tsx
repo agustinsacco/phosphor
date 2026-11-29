@@ -5,7 +5,14 @@ import {
   type RealmToNative,
 } from '@phosphor/shared/mobile-bridge'
 import { requireNativeView } from 'expo'
-import { useEffect, useEffectEvent, useImperativeHandle, useRef, type Ref } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useRef,
+  type Ref,
+  type RefObject,
+} from 'react'
 import { BackHandler, Platform, type ViewProps } from 'react-native'
 
 type RealmState = 'loading' | 'unavailable' | 'terminated' | 'stalled'
@@ -30,15 +37,11 @@ type RealmHostProps = ViewProps & {
   onBackRequest(): Extract<NativeToRealm, { type: 'back' }> | undefined
 }
 
-export function RealmHost({
-  ref,
-  onMessage,
-  onWireError,
-  onState,
-  onBackRequest,
-  ...props
-}: RealmHostProps) {
-  const native = useRef<NativeViewHandle>(null)
+function useRealmBack(
+  native: RefObject<NativeViewHandle | null>,
+  onBackRequest: RealmHostProps['onBackRequest'],
+  onState: RealmHostProps['onState'],
+) {
   const pending = useRef<{
     message: NonNullable<ReturnType<typeof onBackRequest>>
     timer: ReturnType<typeof setTimeout>
@@ -47,16 +50,6 @@ export function RealmHost({
     if (pending.current) clearTimeout(pending.current.timer)
     pending.current = null
   }
-  useImperativeHandle(
-    ref,
-    () => ({
-      async send(message) {
-        return (await native.current?.send(JSON.stringify(message))) ?? false
-      },
-    }),
-    [],
-  )
-
   const reportStalled = useEffectEvent(() => onState('stalled'))
   const back = useEffectEvent(() => {
     if (pending.current) return true
@@ -86,11 +79,7 @@ export function RealmHost({
     }
   }, [])
 
-  function receive(raw: string) {
-    const decoded = decodeRealmMessage(raw)
-    if (!decoded.ok) return onWireError(decoded.reason)
-    const message = decoded.message
-    if (!onMessage(message) || message.type !== 'back.result') return
+  function reply(message: Extract<RealmToNative, { type: 'back.result' }>) {
     const request = pending.current?.message
     if (
       request?.seq !== message.replyTo ||
@@ -100,6 +89,37 @@ export function RealmHost({
       return
     clearBack()
     if (!message.handled) BackHandler.exitApp()
+  }
+
+  return { clearBack, reply }
+}
+
+export function RealmHost({
+  ref,
+  onMessage,
+  onWireError,
+  onState,
+  onBackRequest,
+  ...props
+}: RealmHostProps) {
+  const native = useRef<NativeViewHandle>(null)
+  const { clearBack, reply } = useRealmBack(native, onBackRequest, onState)
+  useImperativeHandle(
+    ref,
+    () => ({
+      async send(message) {
+        return (await native.current?.send(JSON.stringify(message))) ?? false
+      },
+    }),
+    [],
+  )
+
+  function receive(raw: string) {
+    const decoded = decodeRealmMessage(raw)
+    if (!decoded.ok) return onWireError(decoded.reason)
+    const message = decoded.message
+    if (!onMessage(message) || message.type !== 'back.result') return
+    reply(message)
   }
 
   return (
