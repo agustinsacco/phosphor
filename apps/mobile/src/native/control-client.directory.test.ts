@@ -121,7 +121,7 @@ describe('createControlClient machine management (decisions Q6)', () => {
       [`PATCH ${CONTROL}${machineRoute(id)}`]: () => ({ status: 401 }),
       [`PATCH ${CONTROL}${machineReachRoute(id)}`]: () => ({
         status: 404,
-        body: { error: { code: 'not-found' } },
+        body: '404 Not Found',
       }),
     })
     const a = auth()

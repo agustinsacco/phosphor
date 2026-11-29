@@ -2,19 +2,31 @@ import {
   CONTROL_ROUTES,
   CONTROL_TRACE_HEADERS,
   isUuid,
+  machineReachRoute,
+  machineRoute,
   nativePushRoute,
   parseClientRegisterRequest,
   parseClientRegisterResponse,
   parseControlError,
+  parseEnrollmentApproveRequest,
+  parseEnrollmentApproveResponse,
+  parseEnrollmentLookupRequest,
+  parseEnrollmentLookupResponse,
   parseGrantIssueRequest,
   parseGrantIssueResponse,
+  parseMachineReachRequest,
+  parseMachineReachResponse,
+  parseMachineRenameRequest,
   parseMachinesResponse,
   parseMeResponse,
   parseNativePushRegistration,
   type ClientRegisterResponse,
   type ControlErrorCode,
+  type EnrollmentApproveResponse,
+  type EnrollmentLookupResponse,
   type GrantIssueRequest,
   type GrantIssueResponse,
+  type MachineReachResponse,
   type MachinesResponse,
   type MeResponse,
   type Parsed,
@@ -42,7 +54,7 @@ export interface ControlClientPorts {
   trace(): string
 }
 
-type Method = 'GET' | 'POST' | 'PUT' | 'DELETE'
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 /** Methods whose success is 204 with an empty body. */
 const EMPTY_SUCCESS: readonly Method[] = ['PUT', 'DELETE']
 
@@ -73,6 +85,8 @@ async function once<T>(
     throw error
   }
   if (response.status === 401) return 'unauthorized'
+  // A Control older than the reach switch has no such route; the UI then hides it (as the PWA).
+  if (response.status === 404 && path.endsWith('/reach')) return { ok: false, code: 'not-found' }
   if (response.status < 200 || response.status > 299) {
     return { ok: false, code: parseControlError(response.value)?.error.code ?? 'internal' }
   }
@@ -148,10 +162,62 @@ export function createControlClient(ports: ControlClientPorts) {
       if (!isUuid(clientId)) return refused()
       return request(nativePushRoute(clientId), 'DELETE', NO_BODY)
     },
+    ...machineManagement(request),
     issueGrant(grant: GrantIssueRequest): Promise<ControlResult<GrantIssueResponse>> {
       const parsed = parseGrantIssueRequest(grant)
       if (!parsed.ok) return refused()
       return request(CONTROL_ROUTES.grants, 'POST', parseGrantIssueResponse, parsed.value)
+    },
+  }
+}
+
+type Request = <T>(
+  path: string,
+  method: Method,
+  parse: (value: unknown) => Parsed<T>,
+  body?: unknown,
+) => Promise<ControlResult<T>>
+
+/** Enrollment approval and the machine directory's writes (decisions Q6), as the PWA sends them. */
+function machineManagement(request: Request) {
+  return {
+    lookupEnrollment(userCode: string): Promise<ControlResult<EnrollmentLookupResponse>> {
+      const parsed = parseEnrollmentLookupRequest({ userCode })
+      if (!parsed.ok) return refused()
+      return request(
+        CONTROL_ROUTES.enrollmentLookup,
+        'POST',
+        parseEnrollmentLookupResponse,
+        parsed.value,
+      )
+    },
+    approveEnrollment(
+      userCode: string,
+      label: string,
+    ): Promise<ControlResult<EnrollmentApproveResponse>> {
+      const parsed = parseEnrollmentApproveRequest({ userCode, label })
+      if (!parsed.ok) return refused()
+      return request(
+        CONTROL_ROUTES.enrollmentApprove,
+        'POST',
+        parseEnrollmentApproveResponse,
+        parsed.value,
+      )
+    },
+    /** Control answers a rename with the updated machine, the approve response's shape. */
+    renameMachine(id: string, label: string): Promise<ControlResult<EnrollmentApproveResponse>> {
+      const parsed = parseMachineRenameRequest({ label })
+      if (!isUuid(id) || !parsed.ok) return refused()
+      return request(machineRoute(id), 'PATCH', parseEnrollmentApproveResponse, parsed.value)
+    },
+    setMachineReach(id: string, enabled: boolean): Promise<ControlResult<MachineReachResponse>> {
+      const parsed = parseMachineReachRequest({ enabled })
+      if (!isUuid(id) || !parsed.ok) return refused()
+      return request(machineReachRoute(id), 'PATCH', parseMachineReachResponse, parsed.value)
+    },
+    removeMachine(id: string): Promise<ControlResult<null>> {
+      if (!isUuid(id)) return refused()
+      return request(machineRoute(id), 'DELETE', NO_BODY)
     },
   }
 }
