@@ -117,6 +117,7 @@ describe('typecheck coverage audit', () => {
     for (const path of [
       'vitest.config.ts',
       'tools/scripts/adjacent.test.ts',
+      'tools/vite/browser-realm.ts',
       'tools/scripts/test/nested/helper.ts',
       'tools/scripts/__tests__/legacy.test.ts',
       'tools/host-release/adjacent.test.ts',

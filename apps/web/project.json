@@ -6,11 +6,12 @@
   "projectType": "application",
   "tags": ["scope:client"],
   "implicitDependencies": ["client-ui", "host-client", "remote-api", "shared", "host", "control"],
+  "namedInputs": { "realm": ["{workspaceRoot}/tools/vite/**/*"] },
   "targets": {
     "typecheck": {
       "executor": "nx:run-commands",
       "cache": false,
-      "inputs": ["default", "^default", "rootInstall"],
+      "inputs": ["default", "^default", "rootInstall", "realm"],
       "options": {
         "command": "tsc --noEmit -p apps/web/tsconfig.json && tsc --noEmit -p apps/web/tsconfig.worker.json && tsc --noEmit -p apps/web/e2e/tsconfig.json",
         "cwd": "."
@@ -19,7 +20,7 @@
     "test": {
       "executor": "nx:run-commands",
       "cache": false,
-      "inputs": ["default", "^default", "rootUnitRunner"],
+      "inputs": ["default", "^default", "rootUnitRunner", "realm"],
       "options": {
         "command": "vitest run apps/web",
         "cwd": ".",
@@ -31,7 +32,7 @@
     "build": {
       "executor": "nx:run-commands",
       "cache": false,
-      "inputs": ["default", "^default", "rootInstall"],
+      "inputs": ["default", "^default", "rootInstall", "realm"],
       "options": {
         "command": "npm run web:build",
         "cwd": "."
@@ -41,7 +42,7 @@
     "test:e2e": {
       "executor": "nx:run-commands",
       "cache": false,
-      "inputs": ["default", "^default", "rootInstall"],
+      "inputs": ["default", "^default", "rootInstall", "realm"],
       "options": {
         "command": "npm run test:e2e:web",
         "cwd": "."

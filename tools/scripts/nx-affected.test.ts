@@ -78,6 +78,7 @@ describe('actual Nx affected measurements (per-app inputs)', () => {
       ['client-ui', 'desktop', 'control', 'web', 'site', 'tooling'],
     ],
     ['libs/remote-api/src/index.ts', ['remote-api', 'web', 'tooling']],
+    ['tools/vite/browser-realm.ts', ['web', 'tooling']],
     ['apps/web/src/main.tsx', ['web', 'site', 'tooling']],
     ['apps/mobile/app/index.tsx', ['mobile', 'tooling']],
     ['apps/desktop/package-lock.json', desktop],

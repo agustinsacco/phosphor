@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
 import { readFileSync, realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { createServer, type UserConfig, type ViteDevServer } from 'vite'
+import { createRealmTestServer, type RealmTestServer } from '../../tools/vite/test-server'
 import webConfig from './vite.config'
 import fixtureConfig from './e2e/fixture.vite.config'
 
@@ -26,19 +26,14 @@ function manifestTarget(pkg: string, subpath: string): string {
   return resolve(dir, typeof target === 'string' ? target : target.default)
 }
 
-let server: ViteDevServer | undefined
+let server: RealmTestServer | undefined
 afterEach(async () => {
   await server?.close()
   server = undefined
 })
 
-async function resolver(config: UserConfig) {
-  server = await createServer({
-    ...config,
-    configFile: false,
-    logLevel: 'silent',
-    server: { middlewareMode: true, hmr: false, ws: false },
-  })
+async function resolver(config: Parameters<typeof createRealmTestServer>[0]) {
+  server = await createRealmTestServer(config)
   return (id: string) => server!.pluginContainer.resolveId(id)
 }
 
@@ -73,7 +68,7 @@ it('rejects a foreign app after resolving relative and aliased imports', async (
     resolve: {
       ...webConfig.resolve,
       alias: [
-        ...(webConfig.resolve?.alias as []),
+        ...(Array.isArray(webConfig.resolve?.alias) ? webConfig.resolve.alias : []),
         { find: 'foreign-main', replacement: resolve(checkout, 'apps/host/src/main.ts') },
       ],
     },

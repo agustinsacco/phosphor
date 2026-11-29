@@ -8,6 +8,7 @@
   "include": [
     "libs/shared/src/ipc.ts",
     "vitest.config.ts",
+    "tools/vite/**/*.ts",
     "tools/scripts/**/*.ts",
     "tools/scripts/**/*.tsx",
     "tools/scripts/**/*.mts",

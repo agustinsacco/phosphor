@@ -150,10 +150,10 @@ const inputs: Record<string, Record<string, string[]>> = {
     test: ['default', '^default', 'rootUnitRunner'],
   },
   web: {
-    typecheck: ['default', '^default', 'rootInstall'],
-    test: ['default', '^default', 'rootUnitRunner'],
-    build: ['default', '^default', 'rootInstall'],
-    'test:e2e': ['default', '^default', 'rootInstall'],
+    typecheck: ['default', '^default', 'rootInstall', 'realm'],
+    test: ['default', '^default', 'rootUnitRunner', 'realm'],
+    build: ['default', '^default', 'rootInstall', 'realm'],
+    'test:e2e': ['default', '^default', 'rootInstall', 'realm'],
   },
   desktop: {
     build: ['default', '^default', 'rootInstall', 'release'],
