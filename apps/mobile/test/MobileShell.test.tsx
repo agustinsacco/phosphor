@@ -363,3 +363,17 @@ test('search keeps its query on back from a lane; a settings permission denial h
   expect(ui.text()).not.toContain('Notifications denied in device settings.')
   await ui.close()
 })
+
+test('suspends the active read while offline and subscribes again when that machine returns', async () => {
+  const ui = setup()
+  await ui.render()
+  await ui.open()
+  const data = ui.props.data
+  expect(ui.watchLane).toHaveBeenCalledTimes(1)
+  await ui.render({ data: { ...data, machines: [{ ...machine, online: false }] } })
+  expect(ui.clear).toHaveBeenCalledTimes(1)
+  await ui.render({ data })
+  expect(ui.watchLane).toHaveBeenCalledTimes(2)
+  expect(ui.watchLane).toHaveBeenLastCalledWith(lane.key, 'Chat', undefined)
+  await ui.close()
+})
