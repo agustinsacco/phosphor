@@ -72,7 +72,7 @@ const dialog = (id: string, timeout?: number): ExtensionUIRequest => ({
   ...(timeout === undefined ? {} : { timeout }),
 })
 
-it('the projection records whether a dialog was restored and when it arrived', () => {
+it('the projection marks only snapshot dialogs age-unknown and stores nothing else new', () => {
   let now = 1_000
   const projection = createLaneProjection({ now: () => now, overflow() {} })
   projection.apply({ kind: 'extension-ui', request: dialog('restored', 500) }, true)
@@ -81,16 +81,24 @@ it('the projection records whether a dialog was restored and when it arrived', (
   expect(projection.dialog('restored')).toEqual({
     request: dialog('restored', 500),
     expires: 1_500,
-    restored: true,
-    receivedAt: 1_000,
+    ageUnknown: true,
   })
-  expect(projection.dialog('live')).toMatchObject({ restored: false, receivedAt: 1_200 })
+  expect(projection.dialog('live')).toEqual({ request: dialog('live', 500), expires: 1_700 })
   expect(projection.dialog('missing')).toBeUndefined()
   now = 1_600
   expect(projection.dialog('restored')).toBeUndefined()
 })
 
+it('storing a live untimed dialog reads no clock, as before the review options existed', () => {
+  const now = vi.fn(() => 1_000)
+  const projection = createLaneProjection({ now, overflow() {} })
+  projection.apply({ kind: 'extension-ui', request: dialog('untimed') })
+  expect(now).not.toHaveBeenCalled()
+  expect(projection.dialog('untimed')).toEqual({ request: dialog('untimed'), expires: undefined })
+})
+
 function lanes(controller: string | null) {
+  let generation = 1
   const summary = {
     laneId: LANE,
     activity: 'needs-input',
@@ -107,7 +115,7 @@ function lanes(controller: string | null) {
       capabilities: ['sessions.read', 'sessions.control'],
       lanes: [summary],
     }),
-    incarnation: () => ({ generation: 1 }),
+    incarnation: () => ({ generation }),
     watchLane: (_id: string, listen: typeof receive) => {
       receive = listen
       return () => {}
@@ -146,7 +154,8 @@ function lanes(controller: string | null) {
       event: { kind: 'pi', push: { kind: 'extension-ui', request } },
     } as LaneFrame)
   const window = { id: 1, destroyed: () => false, send: vi.fn() }
-  return { remote, summary, send, snapshot, live, window }
+  const reconnect = () => generation++
+  return { remote, summary, send, snapshot, live, window, reconnect }
 }
 
 it('pendingDialog reads one open dialog with its lane, fence, controller and freshness', async () => {
@@ -160,13 +169,34 @@ it('pendingDialog reads one open dialog with its lane, fence, controller and fre
     hostId: HOST,
     laneId: LANE,
     request: dialog('restored', 5_000),
-    restored: true,
+    ageUnknown: true,
     fence: 7,
     controller: CLIENT,
   })
-  expect(t.remote.pendingDialog(1, HOST, LANE, 'live')).toMatchObject({ restored: false })
+  expect(t.remote.pendingDialog(1, HOST, LANE, 'live')).not.toHaveProperty('ageUnknown')
+  expect(t.remote.handleDialog(1, info.sessionId, 'live')).toMatchObject({ laneId: LANE })
+  expect(t.remote.handleDialog(2, info.sessionId, 'live')).toBeUndefined()
   expect(t.remote.pendingDialog(1, HOST, LANE, 'other')).toBeUndefined()
   expect(t.remote.pendingDialog(2, HOST, LANE, 'live')).toBeUndefined()
+  t.remote.clear()
+})
+
+it('a timed dialog replayed on a resumed subscription has an unknown age until a new snapshot', async () => {
+  const t = lanes(CLIENT)
+  const opening = t.remote.open(t.window, HOST, LANE)
+  t.snapshot([])
+  await opening
+  t.live(dialog('live', 5_000))
+  t.reconnect()
+  // The Host replays retained events after a cursor resume as ordinary event frames.
+  t.live(dialog('replayed', 5_000))
+  t.live(dialog('untimed'))
+  expect(t.remote.pendingDialog(1, HOST, LANE, 'live')).not.toHaveProperty('ageUnknown')
+  expect(t.remote.pendingDialog(1, HOST, LANE, 'replayed')).toMatchObject({ ageUnknown: true })
+  expect(t.remote.pendingDialog(1, HOST, LANE, 'untimed')).not.toHaveProperty('ageUnknown')
+  t.snapshot([])
+  t.live(dialog('fresh', 5_000))
+  expect(t.remote.pendingDialog(1, HOST, LANE, 'fresh')).not.toHaveProperty('ageUnknown')
   t.remote.clear()
 })
 
