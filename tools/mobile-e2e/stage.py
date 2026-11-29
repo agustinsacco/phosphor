@@ -33,11 +33,13 @@ for name in ['fake-host', 'loopback']:
 # Change only external ports at the actual production composition root. Fail on drift.
 native = app / 'src/native'
 index = native / 'index.ts'
+revision = check_output(['git', '-C', here, 'rev-parse', 'HEAD'], text=True).strip()
 text = "import { createQaPeer } from './qa-peer'\n" + index.read_text()
 for before, after in [
     ('const connected = networkSignal()', 'const peer = createQaPeer(config)\n  const connected = networkSignal()'),
     ('fetch: (input, init) => globalThis.fetch(input, init)', 'fetch: peer.fetch'),
     ('openAuthSession: openSystemAuthSession', "openAuthSession: async (_url, redirect) => ({ type: 'success', url: `${redirect}&code=qa` })"),
+    ('clientLabel: platformClientLabel', f"clientLabel: 'Phosphor QA {revision}'"),
     ('socket: openPlatformSocket', 'socket: peer.socket'),
     ('connected.dispose()', 'connected.dispose()\n      peer.stop()'),
 ]:

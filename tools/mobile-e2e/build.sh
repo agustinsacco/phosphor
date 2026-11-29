@@ -13,6 +13,7 @@ export CI=1 EXPO_NO_TELEMETRY=1 NODE_ENV=production
 for dir in platforms/android-37.0 build-tools/37.0.0 ndk/27.1.12297006 cmake/3.22.1; do
   [[ -d $ANDROID_HOME/$dir ]] || { echo "Missing $dir; check existing SDK licenses." >&2; exit 1; }
 done
+rm -rf "$stage"
 mkdir -p "$stage"
 git -C "$root" archive HEAD apps/mobile libs/shared libs/host-client | tar -x -C "$stage"
 cd "$stage/apps/mobile"
@@ -23,10 +24,4 @@ node_modules/.bin/tsc --types node --noEmit -p tsconfig.json
 node_modules/.bin/expo prebuild --platform android --clean --no-install
 cd android
 ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --max-workers=2 --console=plain </dev/null
-apk=app/build/outputs/apk/release/app-release.apk
-aapt=$ANDROID_HOME/build-tools/37.0.0/aapt
-"$aapt" dump badging "$apk" | grep "^package: name='works.phosphor.mobile.qa'" >/dev/null
-perms=$("$aapt" dump permissions "$apk")
-if [[ $perms == *android.permission.INTERNET* ]]; then echo 'Refusing network-capable QA APK' >&2; exit 1; fi
-cp "$apk" "$state/qa.apk"
-git -C "$root" rev-parse HEAD >"$state/qa.commit"
+"$here/accept-apk.sh"
