@@ -131,3 +131,10 @@ it('characterize: a decision needs sessions.control on a ready connection', asyn
   )
   expect(t.send).not.toHaveBeenCalled()
 })
+
+it('regression: machine approvals use the shared confirm parser, so a non-string reason is unreadable', async () => {
+  const t = wire({ reads: [{ ...info(), reason: 42 }] })
+  await expect(t.approvals.inspect(HOST, { confirmId: info().confirmId })).rejects.toThrow(
+    'Unreadable approval.',
+  )
+})
