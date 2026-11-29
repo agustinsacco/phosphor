@@ -20,7 +20,9 @@ import type { OwnerChannel } from './owner-channel'
 import { buildPlan, sectionHash, writePlan, type MigrationPlan } from './plan'
 import type { PlanFacts } from './plan-facts'
 import type { ArchiveListing } from './scan'
+import { readMigrationBackup } from '../../prefs/migration-config'
 import { unplannedMarks } from './reconcile'
+import { draftsAccounted, rekeyDevice } from './rekey'
 import { refusalDetail } from './refusal'
 import { countRoutines } from './scan-routines'
 import { gateCode, verifyMigration, type VerifyPorts } from './verify'
@@ -212,7 +214,7 @@ async function prepare(run: Run): Promise<void> {
     const built = buildPlan(facts, await serviceLaneIds(ports.owner))
     const outside = unplannedMarks(facts, built)
     if (outside.pins + outside.markers > 0) ports.log('migration.unplanned', outside)
-    const refusal = built.refusals[0]
+    const refusal = built.refusals[0] ?? draftsRefusal(run, built)
     if (refusal === 'limits')
       throw new StepFailed(refusal, {
         folders: built.expected.folders,
@@ -236,6 +238,14 @@ async function prepare(run: Run): Promise<void> {
   })
   await stage(run, plan)
   await step(run, 'verify', () => verify(run, plan, archives))
+}
+
+/** (Pre-commit) a dry run of the device re-key must give every saved draft one place. */
+function draftsRefusal(run: Run, plan: MigrationPlan): 'reconcile-drafts' | undefined {
+  const { ports, backupDir } = run
+  const { config } = readMigrationBackup(backupDir, run.journal.migrationId, ports.routinesFile)
+  const placed = rekeyDevice(config, plan, run.journal.machineId ?? '')
+  return draftsAccounted(config, placed) ? undefined : 'reconcile-drafts'
 }
 
 /** An aborted attempt's backup, once a newer one exists; nothing past `commit-requested` is aborted. */

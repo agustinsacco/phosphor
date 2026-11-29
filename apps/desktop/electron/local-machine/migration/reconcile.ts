@@ -21,6 +21,8 @@ export type ReconcileSection =
   | 'archives'
   | 'accounts'
   | 'routines'
+  /** Checked by the runner against the backed-up prefs (`rekey.ts` `draftsAccounted`). */
+  | 'drafts'
 
 /** Every session that moves: each one in a moving folder, rewind predecessors included, no routine's. */
 function movingLanes(facts: PlanFacts): PlanSessionFact[] {
