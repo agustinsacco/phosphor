@@ -42,8 +42,8 @@ class StageTest(unittest.TestCase):
             self.assertIn('fetch: peer.fetch', staged_index)
             self.assertNotIn('fetch: expoFetch', staged_index)
 
-    def test_qa_uses_the_web_shell_unless_asked_for_native(self):
-        for env, shell in (({}, 'web'), ({'E2E_SHELL': 'native'}, 'native')):
+    def test_qa_keeps_the_native_shell_unless_asked_for_web(self):
+        for env, shell in (({}, 'native'), ({'E2E_SHELL': 'web'}, 'web')):
             with TemporaryDirectory() as scratch:
                 result, app = self.stage(scratch, env)
                 self.assertEqual(result.returncode, 0, result.stderr)
