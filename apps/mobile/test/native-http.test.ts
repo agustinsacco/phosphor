@@ -4,7 +4,17 @@ import { createNativeRuntime } from '../src/native'
 jest.mock('expo-widgets', () => ({ createLiveActivity: jest.fn() }))
 jest.mock('expo-constants', () => ({
   __esModule: true,
-  default: { expoConfig: jest.requireActual('../app.json').expo },
+  default: {
+    expoConfig: {
+      extra: {
+        phosphor: {
+          controlUrl: 'https://control.fixture.invalid',
+          supabase: { url: 'https://auth.fixture.invalid', key: 'sb_publishable_fixturefixture' },
+          nativePush: false,
+        },
+      },
+    },
+  },
 }))
 jest.mock('expo-network', () => ({
   getNetworkStateAsync: jest.fn(async () => ({ isConnected: false })),
@@ -33,10 +43,12 @@ it('uses the no-follow native transport; a redirect never reaches a second URL',
     if (init?.redirect !== 'error') visited.push(redirect)
     throw new Error('Redirect refused')
   })
-  const legacy = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'fetch')!
+  const legacy = jest.fn(async (input: unknown) => {
     visited.push(String(input), redirect) // React Native XHR follows regardless of init.redirect.
     throw new Error('No fixture at redirect target')
   })
+  Object.defineProperty(globalThis, 'fetch', { configurable: true, value: legacy })
   const handle = createNativeRuntime()
   try {
     if (!handle.configured) throw new Error('Expected the fixture config')
@@ -46,6 +58,6 @@ it('uses the no-follow native transport; a redirect never reaches a second URL',
     expect(visited).toEqual([expect.stringContaining('/auth/v1/token')])
   } finally {
     if (handle.configured) handle.dispose()
-    legacy.mockRestore()
+    Object.defineProperty(globalThis, 'fetch', original)
   }
 })
