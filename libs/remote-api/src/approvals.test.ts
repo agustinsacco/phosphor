@@ -1,4 +1,6 @@
 import { expect, it, vi } from 'vitest'
+import { createBrowserBrain } from './brain'
+
 import { createBrowserHandlers, type BrowserHandlerPorts } from './handlers'
 import type { ApprovalPort } from './ports'
 import type { ExtensionUIResponse } from '@phosphor/shared/rpc'
@@ -65,3 +67,35 @@ it.each(['confirm.approve', 'confirm.deny'])(
     expect(call).toHaveBeenCalledExactlyOnceWith('ops.run', list)
   },
 )
+
+it('routes a Brain answer to review or refuses it when the configured port has no Brain route', async () => {
+  const target = { hostId: 'fixture', connectionToken: 'connection' }
+  const view = {
+    brain: true,
+    state: 'ready' as const,
+    connectionToken: target.connectionToken,
+    lanes: [],
+    repositories: [],
+    capabilities: [],
+  }
+  const connection = { snapshot: () => view }
+  const answerApproval = vi.fn(async () => {})
+  const review = vi.fn(async () => {})
+  const ports = {
+    connection: () => connection,
+    owner: () => 1,
+    client: { invoke: vi.fn(), listApprovals: async () => [], answerApproval },
+    grants: { setBrainAccess: vi.fn(), grantFor: vi.fn() },
+    reconnect: vi.fn(),
+  }
+  const noBrain = { ...ports, approvals: {} }
+  await expect(createBrowserBrain(noBrain).answer(target, 'approval', true)).rejects.toThrow(
+    'unavailable',
+  )
+  const configured = { ...ports, approvals: { brain: review } }
+  await createBrowserBrain(configured).answer(target, 'approval', false)
+  expect(review).toHaveBeenCalledExactlyOnceWith(target, 'approval', false)
+  expect(answerApproval).not.toHaveBeenCalled()
+  await createBrowserBrain(ports).answer(target, 'approval', true)
+  expect(answerApproval).toHaveBeenCalledExactlyOnceWith(target.hostId, 'approval', true)
+})
