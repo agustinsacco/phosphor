@@ -12,6 +12,25 @@ describe('app.json', () => {
     expect(app.expo.scheme).toBe('phosphor')
     expect(app.expo.plugins).toContain('expo-router')
   })
+
+  it('configures the native account and device features conservatively', () => {
+    const plugins = new Map(
+      app.expo.plugins.map((entry) =>
+        typeof entry === 'string' ? [entry, {}] : [entry[0] as string, entry[1] as object],
+      ),
+    )
+    // Secure-store entries stay out of Android backups (Keystore keys do not restore).
+    expect(plugins.get('expo-secure-store')).toMatchObject({ configureAndroidBackup: true })
+    expect(plugins.get('expo-local-authentication')).toHaveProperty('faceIDPermission')
+    // No ActivityKit push and no background remote notifications until a relay exists.
+    expect(plugins.get('expo-widgets')).toMatchObject({ enablePushNotifications: false })
+    expect(plugins.get('expo-notifications')).toMatchObject({
+      enableBackgroundRemoteNotifications: false,
+    })
+    const { phosphor } = app.expo.extra
+    expect(phosphor.supabase.key).toMatch(/^sb_publishable_/)
+    expect(phosphor.nativePush).toBe(false)
+  })
 })
 
 describe('eas.json', () => {

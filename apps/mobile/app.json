@@ -14,7 +14,41 @@
     "android": {
       "package": "works.phosphor.mobile"
     },
-    "plugins": ["expo-router", "expo-status-bar"],
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      "expo-web-browser",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": "Phosphor uses Face ID to confirm approvals you give an agent.",
+          "configureAndroidBackup": true
+        }
+      ],
+      [
+        "expo-local-authentication",
+        { "faceIDPermission": "Phosphor uses Face ID to confirm approvals you give an agent." }
+      ],
+      ["expo-notifications", { "enableBackgroundRemoteNotifications": false }],
+      [
+        "expo-widgets",
+        {
+          "groupIdentifier": "group.works.phosphor.mobile",
+          "enablePushNotifications": false,
+          "frequentUpdates": false
+        }
+      ]
+    ],
+    "extra": {
+      "phosphor": {
+        "controlUrl": "https://phosphor.saccolabs.com",
+        "supabase": {
+          "url": "https://bzdbiswndlqvviiywsvj.supabase.co",
+          "key": "sb_publishable_FAfhFtw4XYaHXjJzGG7Ttg_1PJBlgab"
+        },
+        "nativePush": false
+      }
+    },
     "experiments": {
       "tsconfigPaths": false
     }
