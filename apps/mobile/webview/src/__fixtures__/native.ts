@@ -17,11 +17,16 @@ export function createNativeEnd(epoch = 1) {
   let listener: (text: string) => void = () => {}
   let seq = 0
   let document = ''
+  let realmSeq = 0
+  /** Realm seqs that did not follow the previous one: the broker would refuse everything after. */
+  const gaps: number[] = []
   const relay: NativeRelay = {
     post(text) {
       const decoded = decodeRealmMessage(text)
       if (!decoded.ok) throw new Error(`Realm sent an invalid message: ${decoded.reason}`)
       let message = decoded.message
+      if (message.seq !== realmSeq + 1) gaps.push(message.seq)
+      realmSeq = message.seq
       if (message.type === 'part') {
         const whole = parts.push(message)
         if (!whole) return
@@ -42,6 +47,7 @@ export function createNativeEnd(epoch = 1) {
   return {
     relay,
     received,
+    gaps,
     of: <T extends RealmToNative['type']>(type: T) =>
       received.filter((m): m is Extract<RealmToNative, { type: T }> => m.type === type),
     setEpoch(next: number) {

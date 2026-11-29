@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { MOBILE_BRIDGE_UPDATE } from '@phosphor/shared/mobile-bridge'
+import { MOBILE_BRIDGE_LIMITS, MOBILE_BRIDGE_UPDATE } from '@phosphor/shared/mobile-bridge'
 import { createNativeEnd } from './__fixtures__/native'
 import { NOT_SENT, UNKNOWN } from './calls'
 import { BRIDGE_STOPPED, createRealmStub } from './stub'
@@ -175,5 +175,20 @@ describe('createRealmStub', () => {
     }
     expect(revoke).toHaveBeenCalledWith('blob:a')
     expect(api.hostBrain).toBeUndefined()
+  })
+
+  it('refuses an upload over the stream cap, and the next invoke still completes', async () => {
+    const { native, api } = setup()
+    native.ready()
+    const huge = 'x'.repeat(MOBILE_BRIDGE_LIMITS.streamBytes + 1)
+    const upload = api.invoke('hosts:uploadAttachments', 'h', [
+      { name: 'a', mimeType: 'text/plain', data: huge },
+    ] as never)
+    await expect(upload).rejects.toThrow(/too large/)
+    const prefs = api.invoke('app:getPrefs')
+    const [call] = native.of('invoke')
+    expect(native.gaps).toEqual([])
+    native.send({ type: 'result', replyTo: call!.seq, status: 'ok', value: { theme: 'dark' } })
+    await expect(prefs).resolves.toEqual({ theme: 'dark' })
   })
 })

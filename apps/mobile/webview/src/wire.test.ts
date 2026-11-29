@@ -78,4 +78,17 @@ describe('connectRealmWire', () => {
     native.send({ type: 'result', replyTo: 2, status: 'ok', value })
     expect(seen).toHaveBeenLastCalledWith(expect.objectContaining({ replyTo: 2, value }))
   })
+
+  it('a message too large to send consumes no seq, so the next one still follows', () => {
+    const native = createNativeEnd()
+    const wire = connectRealmWire(native.relay, DOC)
+    native.ready()
+    const huge = 'x'.repeat(MOBILE_BRIDGE_LIMITS.streamBytes + 1)
+    expect(() =>
+      wire.send({ type: 'invoke', channel: 'hosts:uploadAttachments', args: [huge] }),
+    ).toThrow(/too large/)
+    wire.send({ type: 'invoke', channel: 'app:getPrefs', args: [] })
+    expect(native.gaps).toEqual([])
+    expect(native.of('invoke')).toMatchObject([{ channel: 'app:getPrefs', seq: 2 }])
+  })
 })
