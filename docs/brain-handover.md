@@ -134,8 +134,10 @@ The service imports every sealed transcript into the reserved Brain lane's pi fo
 The import never overwrites a file and never follows a link. It refuses a file under the same
 name with different bytes. Each sealed copy must still match its verified digest and header id.
 
-The import then asks the lane owner's binding to bind the active transcript, and the reserved
-lane resumes it by path. Running the import again changes nothing. If the binding already
+Before the binding or commit, the import syncs the transcript folder, the lane folder and
+both paths' ancestor directories. On retry it syncs them again: an existing directory may
+still have an unsynced entry in its parent. The import then asks the lane owner's binding to
+bind the active transcript, and the reserved lane resumes it by path. If the binding already
 names another conversation, the import refuses. A move with no history binds nothing. The
 conversation is never chosen by name, by modification time or from `agent_runs`.
 
@@ -245,8 +247,8 @@ a path, to remove once no Host is running:
   `verified` or `published` with the marker's source generation, no other move holds the claim,
   every published Brain file still has its sealed SHA-256 and every sealed transcript is still a
   regular file. Otherwise, or without the reserved lane's importer, the move stays fenced
-  (`handover`) and the log names why. A failed binding leaves it `published` for Desktop's next
-  `commit` or the next restart.
+  (`handover`) and the log names why. A failed import sync or binding leaves it `published`
+  with its sealed transcripts for Desktop's next `commit` or the next restart.
 - **Verified, never published:** nothing changes. Only Desktop's `commit` publishes.
 - **Committed or aborted:** leftover `stage/`, `sealed/` and `scratch/` are deleted; the record
   and anything else in the move folder stay. A move that has not settled, or whose record is

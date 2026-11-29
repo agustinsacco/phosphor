@@ -139,6 +139,7 @@ async function publishedMove() {
   const laneFolder = join(fs.realpathSync(paths.target), 'Brain')
   const target = join(sessionDirForCwd(laneFolder, sessionsRoot), basename(ACTIVE))
   const path = join(paths.target, 'agent-lane.json')
+  let bindingInProgress = false
   const reopen = () => {
     const agent = createProductionBrainAgent(
       stateDir,
@@ -151,20 +152,53 @@ async function publishedMove() {
       agent,
       importAgentTranscripts: createBrainAgentTranscriptImport({
         sessionsRoot,
-        binding: agent.importBinding,
+        binding: {
+          read: agent.importBinding.read,
+          bind: async (file) => {
+            bindingInProgress = true
+            try {
+              await agent.importBinding.bind(file)
+            } finally {
+              bindingInProgress = false
+            }
+          },
+        },
       }),
     }
   }
   const live = reopen()
   const original = await live.agent.binding.read()
-  return { world, stateDir, id, paths, laneFolder, target, path, reopen, live, original }
+  return {
+    world,
+    stateDir,
+    id,
+    paths,
+    laneFolder,
+    target,
+    path,
+    reopen,
+    live,
+    original,
+    isBinding: () => bindingInProgress,
+  }
 }
 
 it.each(['staged', 'directory'])(
   'retains the seal on %s fsync failure and recovers the exact transcript on reopen',
   async (fault) => {
-    const { world, stateDir, id, paths, laneFolder, target, path, reopen, live, original } =
-      await publishedMove()
+    const {
+      world,
+      stateDir,
+      id,
+      paths,
+      laneFolder,
+      target,
+      path,
+      reopen,
+      live,
+      original,
+      isBinding,
+    } = await publishedMove()
     const seen: string[] = []
     let fail = true
     const activeOnDisk = () =>
@@ -176,6 +210,8 @@ it.each(['staged', 'directory'])(
       for (const dir of [paths.stage, paths.scratch]) expect(fs.existsSync(dir)).toBe(true)
     }
     const sync = await watchSync(path, (kind) => {
+      // The importer also syncs lane ancestors, before the binding is installed.
+      if (!isBinding()) return
       seen.push(kind)
       held()
       if (kind === 'staged') {

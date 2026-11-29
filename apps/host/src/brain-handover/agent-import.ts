@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto'
 import { isUuid } from '@phosphor/shared/control-api'
 import { constants, createReadStream, lstatSync } from 'node:fs'
 import { link, lstat, mkdir, open, realpath, rm, type FileHandle } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { errnoIs } from '@phosphor/session-runtime/fs-safety'
 import { sessionDirForCwd } from '@phosphor/session-runtime/pi/pi-paths'
 import type { BrainAgentTranscriptImporter } from './handlers'
@@ -189,6 +189,14 @@ async function laneFolders(laneFolder: string, sessionsRoot: string) {
   return { folder, directory }
 }
 
+/** Sync the directory and each entry leading to it. A retry may see mkdir's unsynced entries. */
+function syncDirectoryChain(directory: string, synced: Set<string>): void {
+  for (let path = resolve(directory); !synced.has(path); path = dirname(path)) {
+    syncDirectory(path)
+    synced.add(path)
+  }
+}
+
 export function createBrainAgentTranscriptImport(
   ports: BrainAgentImportPorts,
 ): BrainAgentTranscriptImporter {
@@ -211,7 +219,11 @@ export function createBrainAgentTranscriptImport(
         await plan(transcript, transcript.name === input.active ? folder : null),
         input.migrationId,
       )
-    syncDirectory(directory)
+    const synced = new Set<string>()
+    // Sync the physical session tree as well as the configured path, which may use an alias.
+    syncDirectoryChain(await realpath(directory), synced)
+    syncDirectoryChain(directory, synced)
+    syncDirectoryChain(folder, synced)
     if (target !== null) {
       if (!lstatSync(target).isFile()) throw new AgentImportRefused('The bound file is missing.')
       await ports.binding.bind(target)
