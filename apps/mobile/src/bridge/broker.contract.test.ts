@@ -123,10 +123,13 @@ describe('createBroker over a fake Control and fake Host', () => {
     const tag = prefs.data.get(REALM_OWNER_KEY)
     expect(tag).toMatch(/^[0-9a-f]{64}$/)
 
-    const again = brokerWorld({ prefs })
-    again.owner.ownerId = world.owner.ownerId
+    // The same owner relaunches: the vault restores the session, the page storage is kept.
+    const again = brokerWorld({ prefs, relaunch: world })
     const second = started(again)
-    await signedIn(again, second.realm)
+    await second.realm.ready()
+    await vi.waitFor(() =>
+      expect(again.runtime.account.session()?.ownerId).toBe(world.owner.ownerId),
+    )
     await tick()
     expect(second.realm.endpoint.clearStorage).not.toHaveBeenCalled()
     expect(prefs.data.get(REALM_OWNER_KEY)).toBe(tag)

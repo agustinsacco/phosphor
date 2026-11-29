@@ -1,19 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { expect, vi } from 'vitest'
 import type { MachineView } from '@phosphor/shared/control-api'
-import {
-  createBridgeReassembler,
-  decodeNativeMessage,
-  decodeRealmMessage,
-  type NativeToRealm,
-  type RealmToNative,
-} from '@phosphor/shared/mobile-bridge'
 import { CONTROL, TARGET, fakeFetch, nodeRandom, sessionBody } from '../../native/__fixtures__/auth'
 import { enrolledHost, fakeSocketModule } from '../../native/__fixtures__/host'
 import { createNativeSocketOpener } from '../../native/native-socket'
 import { composeNativeRuntime } from '../../native/runtime'
 import { REALM_NO_OWNER, REALM_OWNER_KEY, createBroker, type BrokerDeps } from '../broker'
-import type { RealmEndpoint } from '../wire'
+import { fakeRealm, type FakeRealm } from './realm'
+
+export { fakeRealm, type FakeRealm } from './realm'
 
 function memoryStore() {
   const data = new Map<string, string>()
@@ -52,7 +47,9 @@ function directoryEntry(machine: { id: string; endpoint: string; keyFingerprint:
 
 type Lifecycle = { on: boolean; listeners: Set<() => void> }
 /** The real native runtime over fakes: no network, keychain, biometrics or push service. */
+type Vault = ReturnType<typeof memoryStore>
 function fixtureRuntime(
+  vault: Vault,
   impl: typeof fetch,
   native: ReturnType<typeof fakeSocketModule>,
   lifecycle: Lifecycle,
@@ -61,7 +58,7 @@ function fixtureRuntime(
     config: { controlUrl: CONTROL, supabase: TARGET, nativePush: false },
     fetch: impl,
     random: nodeRandom,
-    secureStore: memoryStore(),
+    secureStore: vault,
     openAuthSession: async (_url, redirect) => ({ type: 'success', url: `${redirect}&code=fx` }),
     socket: createNativeSocketOpener(native),
     lifecycle: {
@@ -155,9 +152,16 @@ function fixtureControl(
  * Fake Control + GoTrue (route table) and one in-memory Host, behind the real native runtime.
  * `secrets` holds every credential the fixtures minted: none may ever reach the realm.
  */
-export function brokerWorld(options: { prefs?: ReturnType<typeof memoryPrefs> } = {}) {
-  const owner = { ownerId: randomUUID(), sessionId: randomUUID() }
-  const clientId = randomUUID()
+export function brokerWorld(
+  options: {
+    prefs?: ReturnType<typeof memoryPrefs>
+    /** A previous world's vault, owner and client: this launch restores its session. */
+    relaunch?: Pick<World, 'vault' | 'owner' | 'clientId'>
+  } = {},
+) {
+  const owner = options.relaunch?.owner ?? { ownerId: randomUUID(), sessionId: randomUUID() }
+  const clientId = options.relaunch?.clientId ?? randomUUID()
+  const vault = options.relaunch?.vault ?? memoryStore()
   const t = enrolledHost(owner)
   const control: ControlState = {
     secrets: [],
@@ -176,7 +180,7 @@ export function brokerWorld(options: { prefs?: ReturnType<typeof memoryPrefs> } 
     sockets.push(id)
     connect(id, url, max)
   }
-  const runtime = fixtureRuntime(impl, native, lifecycle)
+  const runtime = fixtureRuntime(vault, impl, native, lifecycle)
   const deps: BrokerDeps = {
     runtime,
     platform: 'linux',
@@ -194,6 +198,7 @@ export function brokerWorld(options: { prefs?: ReturnType<typeof memoryPrefs> } 
   return {
     owner,
     clientId,
+    vault,
     t,
     runtime,
     deps,
@@ -213,148 +218,6 @@ export function brokerWorld(options: { prefs?: ReturnType<typeof memoryPrefs> } 
     broker: (overrides: Partial<BrokerDeps> = {}) => createBroker({ ...deps, ...overrides }),
   }
 }
-
-type Body = RealmToNative extends infer T
-  ? T extends RealmToNative
-    ? Omit<T, 'v' | 'document' | 'epoch' | 'seq'>
-    : never
-  : never
-
-/** The broker installs an epoch only with these, as the realm wire admits them. */
-const installsEpoch = (message: NativeToRealm) =>
-  message.type === 'lifecycle' ||
-  message.type === 'authority-changed' ||
-  (message.type === 'result' && message.replyTo === 1)
-
-/**
- * The realm as the broker sees it over a RealmEndpoint, with the real realm wire's rules
- * (apps/mobile/webview): the shared decoders, reassembled parts, exact native seq, and an
- * epoch installed only by the broker's control messages. A wire failure stops the realm, as the
- * real one does. Events are acked right after delivery, as the stub does.
- */
-export function fakeRealm() {
-  const wire: string[] = []
-  const received: NativeToRealm[] = []
-  /** Every delivered message of every document, for canary checks on reassembled text. */
-  const history: NativeToRealm[] = []
-  const failures: string[] = []
-  const starts = new Set<() => void>()
-  let parts = createBridgeReassembler('to-realm')
-  let handler: ((message: RealmToNative) => boolean) | undefined
-  let document = `doc-${randomUUID()}`
-  let seq = 0
-  let nativeSeq = 0
-  let epoch = 0
-  const realm = {
-    wire,
-    received,
-    history,
-    failures,
-    get document() {
-      return document
-    },
-    endpoint: {
-      send: (message) => realm.receive(JSON.stringify(message)),
-      post: (text) => realm.receive(text),
-      onMessage(fn) {
-        handler = fn
-        return () => {
-          if (handler === fn) handler = undefined
-        }
-      },
-      onDocumentStart(fn) {
-        starts.add(fn)
-        return () => starts.delete(fn)
-      },
-      clearStorage: vi.fn(async () => {}),
-      /** A reload starts a new native document, whose page then posts `ready`. */
-      reload: vi.fn(() => queueMicrotask(() => realm.navigate())),
-    } satisfies RealmEndpoint,
-    receive(text: string) {
-      wire.push(text)
-      if (failures.length) return
-      try {
-        const decoded = decodeNativeMessage(text)
-        if (!decoded.ok) throw new Error(`bad native message: ${decoded.reason}`)
-        const raw = decoded.message
-        if (raw.document !== document) return
-        if (raw.seq !== nativeSeq + 1) throw new Error(`native seq gap at ${raw.seq}`)
-        nativeSeq = raw.seq
-        let message: NativeToRealm = raw
-        if (raw.type === 'part') {
-          const whole = parts.push(raw)
-          if (!whole) return
-          if (!whole.ok) throw new Error(`bad stream: ${whole.reason}`)
-          message = whole.message as NativeToRealm
-        }
-        if (installsEpoch(message)) epoch = message.epoch
-        else if (message.epoch !== epoch) return
-        received.push(message)
-        history.push(message)
-        if (message.type === 'events')
-          queueMicrotask(() => realm.post({ type: 'ack', replyTo: message.seq }))
-      } catch (error) {
-        failures.push(error instanceof Error ? error.message : String(error))
-      }
-    },
-    /** Post as the page; `at` overrides the stamp's epoch, as a page that missed a fence. */
-    post(body: Body, at = epoch): boolean {
-      const message = { v: 1, document, epoch: at, seq: ++seq, ...body }
-      const decoded = decodeRealmMessage(JSON.stringify(message))
-      if (!decoded.ok) throw new Error(`bad realm message: ${decoded.reason}`)
-      return handler?.(decoded.message) ?? false
-    },
-    /** The native view started a new top-level document (Android onPageStarted, iOS commit). */
-    start() {
-      for (const listener of [...starts]) listener()
-    },
-    /** A new native document whose page posts `ready`. */
-    navigate() {
-      realm.start()
-      return realm.announce()
-    },
-    /** The current page posts a fresh `ready`, with no new native document behind it. */
-    announce() {
-      document = `doc-${randomUUID()}`
-      parts = createBridgeReassembler('to-realm')
-      seq = 1
-      nativeSeq = 0
-      epoch = 0
-      received.length = 0
-      return handler?.({ v: 1, document, epoch: 0, seq: 1, type: 'ready' }) ?? false
-    },
-    /** A new document: epoch 0, seq 1, then the broker's reply installs the epoch. */
-    async ready() {
-      realm.navigate()
-      return realm.result(1)
-    },
-    result(replyTo: number, timeout = 3000) {
-      return vi.waitFor(
-        () => {
-          const found = received.find((m) => m.type === 'result' && m.replyTo === replyTo)
-          if (!found || found.type !== 'result') throw new Error(`no result for ${replyTo}`)
-          return found
-        },
-        { timeout },
-      )
-    },
-    seq: () => seq,
-    /** Post an invoke now; the result arrives later. */
-    send(channel: string, ...args: unknown[]) {
-      realm.post({ type: 'invoke', channel, args: args as never })
-      return seq
-    },
-    async invoke(channel: string, ...args: unknown[]) {
-      return realm.result(realm.send(channel, ...args))
-    },
-    events: (topic: string) =>
-      received.flatMap((m) =>
-        m.type === 'events' ? m.events.filter((e) => e.topic === topic) : [],
-      ),
-  }
-  return realm
-}
-export type FakeRealm = ReturnType<typeof fakeRealm>
 
 type World = ReturnType<typeof brokerWorld>
 

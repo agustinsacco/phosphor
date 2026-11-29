@@ -26,6 +26,7 @@ function link(value: unknown, fail?: Error) {
     effect: async () => {},
     adopted: () => {},
     admitting: () => true,
+    opened: () => {},
   }
   createRealmLink(endpoint, core)
   handler({ v: 1, document: 'd', epoch: 0, seq: 1, type: 'ready' })

@@ -47,9 +47,9 @@ describe('page-storage partition (contract §3.5)', () => {
     realm.send('account:signOut')
     await vi.waitFor(() => expect(realm.endpoint.clearStorage).toHaveBeenCalledTimes(1))
     expect(prefs.data.get(REALM_OWNER_KEY)).toBe(tag)
+    expect(realm.post({ type: 'invoke', channel: 'account:get', args: [] })).toBe(false)
     // The old page announces itself again, with no native document behind it.
     expect(realm.announce()).toBe(false)
-    expect(realm.post({ type: 'invoke', channel: 'account:get', args: [] })).toBe(false)
     expect(answeredReady(realm, realm.document)).toBe(false)
     expect(realm.endpoint.reload).not.toHaveBeenCalled()
     clear.resolve()
