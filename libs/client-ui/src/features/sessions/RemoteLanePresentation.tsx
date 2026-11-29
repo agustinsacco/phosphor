@@ -16,10 +16,23 @@ import { laneRowBody } from './laneRowBody'
 import { remoteLanePresentation, remoteLaneTitle } from './remoteLaneView'
 import { useHostLaneOpenInFlight } from '@/stores/hostLaneOpen'
 
-/** Read-only title projection: subscribed transcript metadata wins over a lagging Host scan. */
-export function useRemoteLaneTitle(lane: HostLaneView, hostId?: string): string {
+/**
+ * A Host lane's one title on every surface (row, phone and wide headers, Desktop's top
+ * bar): subscribed transcript metadata wins over a lagging Host scan unless the lane
+ * stopped or failed, then the Host's title, then the first prompt. Undefined while the
+ * Host has not listed the lane.
+ */
+export function useRemoteLaneTitle(lane: HostLaneView, hostId?: string): string
+export function useRemoteLaneTitle(
+  lane: HostLaneView | undefined,
+  hostId?: string,
+): string | undefined
+export function useRemoteLaneTitle(
+  lane: HostLaneView | undefined,
+  hostId?: string,
+): string | undefined {
   const sessionId = useSessionsStore((s) =>
-    hostId
+    hostId && lane
       ? Object.values(s.live).find(
           (e) =>
             e.target?.kind === 'remote' && e.target.hostId === hostId && e.laneId === lane.laneId,
@@ -27,6 +40,7 @@ export function useRemoteLaneTitle(lane: HostLaneView, hostId?: string): string 
       : undefined,
   )
   const chat = useChatStore((s) => (sessionId ? s.sessions[sessionId] : undefined))
+  if (!lane) return undefined
   const first = chat?.items.find((item) => item.kind === 'user')
   return remoteLaneTitle(
     lane.activity === 'stopped' || lane.activity === 'failed' ? undefined : chat?.meta?.sessionName,

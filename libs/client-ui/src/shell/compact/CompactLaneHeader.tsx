@@ -21,6 +21,7 @@ import { SCREENS } from '@/navigation/screens'
 import type { LanePane, Location } from '@/navigation/location'
 import { useChatStore } from '@/stores/chat'
 import { LaneLinks } from '@/features/sessions/LaneLinks'
+import { useRemoteLaneTitle } from '@/features/sessions/RemoteLanePresentation'
 import { useMachinesStore } from '@/stores/machines'
 import { machineLabel, useRemoteLanesStore } from '@/stores/remoteLanes'
 import { hostPhaseLabel, hostReady } from '@/stores/hostReadiness'
@@ -53,7 +54,7 @@ export function CompactLaneHeader({ location }: { location: LaneLocation }): Rea
   const lane = useRemoteLanesStore((s) =>
     s.hosts[hostId]?.lanes.find((item) => item.laneId === laneId),
   )
-  const title = lane?.title || 'Lane'
+  const title = useRemoteLaneTitle(lane, hostId) ?? 'Lane'
   const session = useRemoteLaneSession(hostId, laneId)
   const control = useLaneControl(session?.phosphorId)
   const [open, setOpen] = useState(false)

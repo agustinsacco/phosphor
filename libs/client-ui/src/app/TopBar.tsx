@@ -25,6 +25,7 @@ import { useNameTransition } from '@/features/sessions/nameTransition'
 import { formatShortcut } from '@/lib/shortcuts'
 import { useCurrentWork } from '@/features/chat/currentWork'
 import { LaneLinks } from '@/features/sessions/LaneLinks'
+import { useRemoteLaneTitle } from '@/features/sessions/RemoteLanePresentation'
 import { NotificationsButton } from '@/features/notifications/NotificationsButton'
 import { HostTelemetryButton } from '@/features/telemetry/HostTelemetryButton'
 
@@ -151,10 +152,10 @@ function ActiveSessionControls({ sessionId }: { sessionId: string }): React.JSX.
     const first = s.sessions[sessionId]?.items.find((item) => item.kind === 'user')
     return first?.kind === 'user' ? first.text : undefined
   })
-  const hostTitle = useSessionHostLane(sessionId)?.lane?.title
-  const title =
-    sessionTitle({ explicitName: sessionName, firstUserText }) ??
-    sessionTitle({ explicitName: hostTitle })
+  // A listed Host lane reads as it does everywhere else (useRemoteLaneTitle).
+  const hostLane = useSessionHostLane(sessionId)
+  const hostTitle = useRemoteLaneTitle(hostLane?.lane, hostLane?.hostId)
+  const title = hostTitle ?? sessionTitle({ explicitName: sessionName, firstUserText })
   const naming = useNameTransition(sessionId)
   const rightPane = useLayoutStore((s) => sessionPanes(s, sessionId).pane)
 

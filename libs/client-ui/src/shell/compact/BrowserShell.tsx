@@ -14,6 +14,7 @@ import { locationMachine } from '@/navigation/location'
 import { HostMachineChip } from '@/features/machines/RemoteLaneControls'
 import { HostLaneBranchControl } from '@/features/worktrees/HostLaneBranchControl'
 import { RemoteLaneLinks } from '@/features/sessions/LaneLinks'
+import { useRemoteLaneTitle } from '@/features/sessions/RemoteLanePresentation'
 import { BrowserNavigation } from './BrowserNavigation'
 import { CompactLane } from './CompactLane'
 import { CompactLaneHeader } from './CompactLaneHeader'
@@ -66,15 +67,18 @@ function BrowserHeader({ machine }: { machine?: string }): React.JSX.Element {
   const { location, navigate } = useNavigation()
   const compact = usePlatform().formFactor === 'compact'
   const lanes = useBrowserMemory((s) => s.lanes)
-  const title = useRemoteLanesStore((s) =>
-    location.to === 'lane' && 'hostId' in location.lane
-      ? s.hosts[location.lane.hostId]?.lanes.find(
-          (lane) => 'laneId' in location.lane && lane.laneId === location.lane.laneId,
-        )?.title || 'Lane'
+  const key = location.to === 'lane' && 'hostId' in location.lane ? location.lane : undefined
+  const hostId = key?.hostId ?? ''
+  const lane = useRemoteLanesStore((s) =>
+    key ? s.hosts[key.hostId]?.lanes.find((lane) => lane.laneId === key.laneId) : undefined,
+  )
+  const laneTitle = useRemoteLaneTitle(lane, hostId)
+  const title =
+    location.to === 'lane' && hostId
+      ? (laneTitle ?? 'Lane')
       : compact && location.to === 'new'
         ? 'New lane'
-        : 'Phosphor',
-  )
+        : 'Phosphor'
   const back = compact ? (lanes ?? { to: 'lanes' as const }) : { to: 'lanes' as const, machine }
   return (
     <header className="compact-header">
