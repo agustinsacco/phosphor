@@ -49,6 +49,39 @@ describe('Codex usage', () => {
     })
   })
 
+  it('keeps additional limits distinct from account windows, even without a main limit', () => {
+    const extra = {
+      additional_rate_limits: [
+        null,
+        { rate_limit: payload.rate_limit },
+        {
+          metered_feature: 'reasoning_pool',
+          limit_name: 'Reasoning pool',
+          rate_limit: { primary_window: window(0, 18000), secondary_window: window(83) },
+        },
+        { metered_feature: 'review', rate_limit: { secondary_window: window(75, 7200) } },
+      ],
+    }
+    const result = parseCodexUsage(extra)
+    const expected = [
+      ['Reasoning pool · 5-hour', 'five_hour', 0],
+      ['Reasoning pool · Weekly', 'weekly', 83],
+      ['review · 2-hour', 'other', 75],
+    ]
+    expect(
+      result.ok && result.snapshot.windows.map((w) => [w.label, w.kind, w.percentUsed]),
+    ).toEqual(expected)
+    const mixed = parseCodexUsage({ ...payload, ...extra })
+    expect(mixed.ok && mixed.snapshot.windows.slice(1)).toEqual(
+      result.ok && result.snapshot.windows,
+    )
+    expect(mixed.ok && mixed.snapshot.credits?.remaining).toBe(56.15)
+    expect(mixed.ok && mixed.snapshot.windows[1]?.resetsAt).toBe(1_791_948_694_000)
+    expect(parseCodexUsage({ ...payload, additional_rate_limits: {} }, 0)).toEqual(
+      parseCodexUsage(payload, 0),
+    )
+  })
+
   it('supports both windows, zero usage, unknown durations and absent reset dates', () => {
     const result = parseCodexUsage({
       rate_limit: {
