@@ -8,7 +8,7 @@ import {
 } from '@phosphor/shared/host-protocol-attachments'
 import type { WriteLane } from './ports'
 import { REMOTE_UNAVAILABLE } from './lane-ops'
-import { sha256Hex } from './crypto'
+import { sha256Hex, type HexDigest } from './crypto'
 
 const SHA256_HEX = /^[0-9a-f]{64}$/
 
@@ -20,7 +20,7 @@ const SHA256_HEX = /^[0-9a-f]{64}$/
 export async function uploadAttachments(
   input: unknown,
   lane: WriteLane,
-  digest: (bytes: Uint8Array<ArrayBuffer>) => Promise<string> = sha256Hex,
+  digest: HexDigest = sha256Hex,
 ): Promise<string[]> {
   if (!Array.isArray(input) || input.length > LIMIT.files) throw new Error(REMOTE_UNAVAILABLE)
   const files: {

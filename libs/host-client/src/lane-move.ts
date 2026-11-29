@@ -1,7 +1,7 @@
 import { normalizePrefix } from '@phosphor/shared/branchName'
 import { isBranchPrefix, type LaneMoveNotice } from '@phosphor/shared/host-protocol-lane-transfer'
 import type { LaneMovePlan, LaneMoveRequest, LaneMoveResult } from '@phosphor/shared/lane-move'
-import { sha256Hex } from './crypto'
+import { sha256Hex, type HexDigest } from './crypto'
 import {
   remoteLaneTransfer,
   type LaneBundleWriter,
@@ -43,6 +43,7 @@ export interface HostLaneMovePorts {
   connection: LaneTransferConnection
   label(hostId: string): string
   branchPrefix(): string | Promise<string>
+  digest?: HexDigest
 }
 
 async function moveContext(
@@ -125,7 +126,10 @@ async function moveHostLane(
   const exported = await ctx.source.download(request.source.laneId, bundle.open)
   if ('blockers' in exported) return exported
   const bytes = bundle.bytes()
-  if (bytes.length !== exported.size || (await sha256Hex(bytes)) !== exported.sha256)
+  if (
+    bytes.length !== exported.size ||
+    (await (ports.digest ?? sha256Hex)(bytes)) !== exported.sha256
+  )
     return { blockers: [LANE_BUNDLE_DAMAGED] }
   const added = await ctx.target.upload(
     {
