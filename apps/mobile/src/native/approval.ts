@@ -1,7 +1,7 @@
 /**
  * Approving an agent's command from the phone. Authority comes only from a
  * person in front of an unlocked phone with the app in the foreground who
- * passes the system's biometric (or device-passcode) prompt now. Nothing is
+ * passes the system's biometric prompt now. Nothing is
  * granted to the lock screen, a notification, a Live Activity or a stale
  * prompt: those can only open the app to this check.
  */
@@ -17,7 +17,7 @@ export interface LocalAuthPorts {
 export type ApprovalResult =
   | 'approved'
   | 'cancelled'
-  /** No passcode or biometrics: the phone cannot prove who is holding it. */
+  /** No enrolled strong biometric. */
   | 'unavailable'
   /** The app was not, or stopped being, in the foreground. */
   | 'background'
@@ -33,7 +33,7 @@ export function createApprovalGate(ports: LocalAuthPorts) {
       pending = true
       try {
         const level = await ports.enrolledLevel().catch((): EnrolledLevel => 'none')
-        if (level === 'none') return 'unavailable'
+        if (level !== 'biometric-strong') return 'unavailable'
         const prompt = `Approve: ${action.replace(/\s+/g, ' ').trim().slice(0, 80)}`
         const result = await ports.authenticate(prompt).catch(() => ({ success: false }))
         if (!ports.foreground()) return 'background'

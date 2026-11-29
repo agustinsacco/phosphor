@@ -56,8 +56,8 @@ export const platformLocalAuth: LocalAuthPorts = {
     const result = await LocalAuthentication.authenticateAsync({
       promptMessage,
       cancelLabel: 'Cancel',
-      // Face ID / Touch ID / fingerprint, or the device passcode as the system offers it.
-      disableDeviceFallback: false,
+      fallbackLabel: '', // Hide the iOS biometric prompt's fallback action.
+      disableDeviceFallback: true,
       biometricsSecurityLevel: 'strong',
       requireConfirmation: true,
     })

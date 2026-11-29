@@ -125,7 +125,8 @@ writes, terminals, uploads, artifacts as inert text, the library, the inbox and
 reviews (`src/data/README.md` has the client's contract).
 
 **Approvals.** Approving needs the app in the foreground and a fresh system
-biometric or passcode prompt (`approval.ts`). A notification, a Live Activity or a
+strong biometric prompt (`approval.ts`). Passcode fallback is disabled, and
+approval is unavailable without enrolled strong biometrics. A notification, a Live Activity or a
 link only opens the app; none of them approves anything.
 
 **Live Activity (iOS).** One activity with running and waiting counts only, started
@@ -223,7 +224,7 @@ passes only when it has been observed on both phones.
    the Host's log line and confirm the request carried no `Origin`.
 5. Backgrounding the app or turning on airplane mode closes the Host session;
    returning reconnects it.
-6. An approval succeeds only after the biometric or passcode prompt.
+6. An approval succeeds only after the biometric prompt; a passcode-only device cannot approve.
 7. With a push-enabled build and a configured Control: opting in registers the
    device, a lane needing input shows the generic alert, and the tap opens the
    Inbox without approving anything.
