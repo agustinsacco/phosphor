@@ -8,12 +8,14 @@ export type { ExpoApprovalDeps, ReviewOutcome, ReviewAuthority, ReviewUi } from 
 
 /** Every realm route to a decision ends here: only the native review sends one. */
 export const REVIEW_ONLY = 'Approvals are answered on this phone’s review screen.'
+export const NOT_PENDING = 'This request is no longer pending.'
 
 /**
  * The Expo `ApprovalPort` and the trusted reviewer behind `approval.review{ref}`. As the
- * port, it refuses what would approve (`confirm.*` ops, confirmed or permission-select dialog
- * replies) and has no Brain route, so R refuses Brain answers. `review` re-reads the Host's
- * state itself and returns only the outcome. One review at a time; `cancelAll` ends it.
+ * port, it refuses `confirm.*` ops and any reply, cancellation included, to a confirm or
+ * select (a realm cancel would deny a Host-bound ask), and has no Brain route, so R refuses
+ * Brain answers. `review` re-reads the Host's state itself and returns only the outcome. One
+ * review at a time, and the slot stays taken until its native sheet and prompt are gone.
  */
 export function createExpoApprovals(deps: ExpoApprovalDeps) {
   let open: ReviewSession | undefined
@@ -23,38 +25,41 @@ export function createExpoApprovals(deps: ExpoApprovalDeps) {
     },
     async dialog(handle, response) {
       const lanes = deps.lanes()
-      if ('confirmed' in response) throw new Error(REVIEW_ONLY)
-      if (!('cancelled' in response)) {
-        const lane = lanes.list(1).find((info) => info.sessionId === handle)
-        const hostId = lane?.target?.kind === 'remote' ? lane.target.hostId : undefined
-        const dialog =
-          hostId && lane?.laneId
-            ? lanes.pendingDialog(1, hostId, lane.laneId, response.id)
-            : undefined
-        // Unknown dialogs can't be classified: refuse rather than guess.
-        if (!dialog) throw new Error('This request is no longer pending.')
-        if (reviewedDialog(dialog.request)) throw new Error(REVIEW_ONLY)
+      // Unknown dialogs can't be classified: refuse rather than guess.
+      const dialog = lanes.handleDialog(1, handle, response.id)
+      if (!dialog) throw new Error(NOT_PENDING)
+      if (reviewedDialog(dialog.request) || 'confirmed' in response) {
+        // The realm dropped the dialog when it answered; it is still pending on the Host.
+        deps.reopen?.(handle, dialog.request)
+        throw new Error(REVIEW_ONLY)
       }
       await lanes.respond(1, handle, response)
     },
   }
+  async function run(session: ReviewSession, ref: ApprovalRef): Promise<ReviewOutcome> {
+    try {
+      return 'confirmId' in ref
+        ? await reviewMachineConfirm(session, ref)
+        : await reviewLaneDialog(session, ref)
+    } catch {
+      return 'changed'
+    }
+  }
   return {
     ...port,
-    async review(ref: ApprovalRef): Promise<ReviewOutcome> {
-      if (open) return 'busy'
+    review(ref: ApprovalRef): Promise<ReviewOutcome> {
+      if (open) return Promise.resolve('busy')
       const pin = deps.authority()
-      if (!pin) return 'unavailable'
+      if (!pin) return Promise.resolve('unavailable')
       const session = (open = new ReviewSession(deps, pin))
-      try {
-        return 'confirmId' in ref
-          ? await reviewMachineConfirm(session, ref)
-          : await reviewLaneDialog(session, ref)
-      } catch {
-        return 'changed'
-      } finally {
+      const outcome = run(session, ref)
+      // Neither promise rejects: `run` catches, `settled` waits with allSettled.
+      void outcome.then(async () => {
+        await session.settled()
         session.dispose()
         if (open === session) open = undefined
-      }
+      })
+      return outcome
     },
     /** Background, owner or document change, sign-out: the open review sends nothing. */
     cancelAll() {

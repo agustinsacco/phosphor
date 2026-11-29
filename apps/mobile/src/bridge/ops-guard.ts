@@ -80,8 +80,8 @@ function admitOp(target: unknown, value: unknown): OpsGuardVerdict {
 /**
  * Default deny for every realm route to a decision: `confirm.approve` and `confirm.deny` (R
  * sends them as commands; the call form has no realm route), a dialog reply carrying
- * `confirmed`, and Brain. Dialog replies by `value` reach the `ApprovalPort`, which refuses
- * the ones that answer a permission prompt.
+ * `confirmed`, and Brain. Other dialog replies reach the `ApprovalPort`, which refuses every
+ * reply, cancellation included, to a confirm or select.
  */
 export function createOpsGuard(): OpsGuard {
   return {

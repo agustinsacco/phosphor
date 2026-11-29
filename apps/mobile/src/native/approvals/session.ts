@@ -6,7 +6,15 @@ export type HostConnection = ReturnType<typeof createHostConnection>
 
 /** What the realm learns from a review. Only trusted code ever sends the verdict. */
 export type ReviewOutcome =
-  'approved' | 'denied' | 'cancelled' | 'expired' | 'changed' | 'busy' | 'unavailable'
+  | 'approved'
+  | 'denied'
+  | 'cancelled'
+  | 'expired'
+  | 'changed'
+  | 'busy'
+  | 'unavailable'
+  /** Sent, but the Host's answer was lost and one re-read could not settle it. Never resent. */
+  | 'unknown'
 
 /** The broker's authority when a review opens; any change before the send cancels it. */
 export interface ReviewAuthority {
@@ -16,33 +24,41 @@ export interface ReviewAuthority {
   epoch: number
 }
 
+/** `deny` needs no biometric; every other choice grants something, or might. */
+export interface ReviewChoice {
+  label: string
+  tone: 'approve' | 'deny' | 'option'
+}
+/** Cancel is always offered besides `choices`. */
 export interface ReviewSheet {
   title: string
   message: string
-  /** False shows Deny and Cancel only. */
-  approvable: boolean
+  choices: readonly ReviewChoice[]
 }
-export type ReviewAnswer = 'approve' | 'deny' | 'cancel'
+/** The index of the chosen `choices` entry, or a cancel or dismissal. */
+export type ReviewAnswer = number | 'cancel'
 
-/** A native system sheet (`Alert.alert`). The realm can neither draw nor answer it. */
+/** A native sheet the realm can neither draw nor answer (`ReviewModal`). */
 export interface ReviewUi {
   ask(sheet: ReviewSheet): Promise<ReviewAnswer>
+  /** Close the open sheet as a cancel: the review it belonged to stopped. */
+  dismiss?(): void
 }
 
 export interface ExpoApprovalDeps {
   /** The broker's own verified Host session, as R/hosts holds it now. */
   connection(hostId: string): HostConnection | undefined
   /** The broker's lane projection: R's window-1 lanes. */
-  lanes(): Pick<RemoteLanes, 'list' | 'pendingDialog' | 'respond'>
+  lanes(): Pick<RemoteLanes, 'pendingDialog' | 'handleDialog' | 'respond'>
   /** Biometric only (`createApprovalGate` over `platformLocalAuth`). */
   gate: { confirm(action: string): Promise<ApprovalResult> }
   ui: ReviewUi
   /** Null when no review may open: signed out, not ready, background or no document. */
   authority(): ReviewAuthority | null
   now(): number
-  /** A decision the Host confirmed. */
+  /** A decision the Host confirmed, while the review's authority still holds. */
   decided?(): void
-  /** The realm removed this dialog when it asked; show it again after a cancelled review. */
+  /** The realm removed this still-pending dialog when it asked; show it to it again. */
   reopen?(handle: string, request: unknown): void
 }
 
@@ -51,6 +67,8 @@ export class ReviewSession {
   private stopped?: 'cancelled' | 'expired'
   private wake: Array<(outcome: 'cancelled' | 'expired') => void> = []
   private timer?: ReturnType<typeof setTimeout>
+  /** Native surfaces still up (sheet, biometric); the review slot waits for them. */
+  private surfaces: Promise<unknown>[] = []
   constructor(
     readonly deps: ExpoApprovalDeps,
     readonly pin: ReviewAuthority,
@@ -61,6 +79,8 @@ export class ReviewSession {
     this.stopped = outcome
     clearTimeout(this.timer)
     for (const wake of this.wake.splice(0)) wake(outcome)
+    // After the wake, so the stop wins the race against the sheet's own cancel.
+    this.deps.ui.dismiss?.()
   }
   /** Expire the review at the Host's absolute deadline, also while the sheet is open. */
   expireAt(deadline: number | null) {
@@ -73,6 +93,7 @@ export class ReviewSession {
   /** Settles first with the stop, if any; the late value is ignored. */
   race<T>(work: Promise<T>): Promise<T | 'cancelled' | 'expired'> {
     if (this.stopped) return Promise.resolve(this.stopped)
+    this.surfaces.push(work.catch(() => {}))
     return Promise.race([work, new Promise<'cancelled' | 'expired'>((r) => this.wake.push(r))])
   }
   get outcome() {
@@ -89,6 +110,10 @@ export class ReviewSession {
       now.document === this.pin.document &&
       now.epoch === this.pin.epoch
     )
+  }
+  /** Settles once every native surface this review opened is gone. */
+  async settled() {
+    await Promise.allSettled(this.surfaces)
   }
   dispose() {
     clearTimeout(this.timer)
@@ -113,18 +138,19 @@ export function decidable(
   )
 }
 
-/** Sheet, then biometric for Approve only (Deny needs none), each raced against the stop. */
+/** Sheet, then a biometric for anything but a deny, each raced against the stop. */
 export async function askAndConfirm(
   session: ReviewSession,
   sheet: ReviewSheet,
-): Promise<'approve' | 'deny' | ReviewOutcome> {
+): Promise<{ choice: ReviewChoice } | ReviewOutcome> {
   const answer = await session.race(session.deps.ui.ask(sheet))
   if (answer === 'cancel') return 'cancelled'
   if (answer === 'cancelled' || answer === 'expired') return answer
-  if (answer === 'deny') return 'deny'
-  if (!sheet.approvable) return 'changed'
+  const choice = sheet.choices[answer]
+  if (!choice) return 'changed'
+  if (choice.tone === 'deny') return { choice }
   const result = await session.race(session.deps.gate.confirm(sheet.title))
-  if (result === 'approved') return 'approve'
+  if (result === 'approved') return { choice }
   if (result === 'busy' || result === 'unavailable' || result === 'expired') return result
   return 'cancelled'
 }

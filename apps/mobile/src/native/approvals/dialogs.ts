@@ -1,13 +1,14 @@
 import { approvalOptions } from '@phosphor/shared/command-approval'
 import { CONFIRM_TITLE_PREFIX, type ConfirmInfo } from '@phosphor/shared/ops'
 import type { ExtensionUIRequest } from '@phosphor/shared/rpc'
-import { machineApprovals } from './machine'
+import { confirmChoices, machineApprovals, reconcileDecision } from './machine'
 import {
   askAndConfirm,
   decidable,
   lostPin,
   oneLine,
   type ExpoApprovalDeps,
+  type ReviewChoice,
   type ReviewOutcome,
   type ReviewSession,
 } from './session'
@@ -40,48 +41,54 @@ export function boundRecordMatches(request: Confirm, info: ConfirmInfo, now: num
 
 /**
  * When a plain dialog stops being answerable: `null` has no timeout. Plain extension dialogs
- * carry no absolute deadline on the wire, so a timed dialog restored from a snapshot is
- * `unverifiable` and can never be approved; a live one runs from its arrival.
+ * carry no absolute deadline on the wire, so a timed dialog whose age is unknown (from a
+ * snapshot, or replayed after a reconnect) is `unverifiable` and can never be approved; a live
+ * one runs from its arrival.
  */
 export function plainDialogDeadline(
   request: ExtensionUIRequest,
-  restored: boolean,
+  ageUnknown: boolean,
   receivedAt: number,
 ): number | null | 'unverifiable' | 'invalid' {
   if (!('timeout' in request) || request.timeout === undefined) return null
-  if (restored) return 'unverifiable'
+  if (ageUnknown) return 'unverifiable'
   if (!Number.isFinite(request.timeout) || request.timeout <= 0) return 'invalid'
   return receivedAt + request.timeout
 }
 
-/** The yes and no a dialog that asks for permission offers, in its own words. */
+/** A dialog only the native review may answer, and the deny option a select names, if any. */
 export type ReviewedDialog =
-  | { kind: 'confirm'; request: Confirm }
-  | { kind: 'select'; request: Select; allow: string; deny: string }
+  { kind: 'confirm'; request: Confirm } | { kind: 'select'; request: Select; deny?: string }
 
 /**
- * Dialogs whose answer grants something, so only the phone's native review may answer them:
- * every confirm, and a select offering a recognisable allow and deny (permission-gate's
- * "Dangerous command … Allow?" asks through select; `parseCommandApproval` needs the same
- * pair). Other selects, inputs and editors are ordinary replies.
+ * Every confirm and every select: a fixed set of answers can grant something, and nothing
+ * trustworthy says which ones do (a permission gate is an ordinary extension request). Wording
+ * only picks which select option needs no biometric. Inputs and editors are ordinary replies.
  */
 export function reviewedDialog(request: ExtensionUIRequest): ReviewedDialog | null {
   if (request.method === 'confirm') return { kind: 'confirm', request }
   if (request.method !== 'select') return null
-  const options = approvalOptions(request.options)
-  return options && { kind: 'select', request, ...options }
+  const deny = approvalOptions(request.options)?.deny
+  return deny === undefined ? { kind: 'select', request } : { kind: 'select', request, deny }
 }
 
 type LaneRef = { hostId: string; laneId: string; dialogId: string }
 type Pending = NonNullable<ReturnType<ReturnType<ExpoApprovalDeps['lanes']>['pendingDialog']>>
 
+/** A plain dialog's deadline: the projection's `expires`, set only for a live timed arrival. */
+function plainDeadline(dialog: Pending): number | null | 'unverifiable' {
+  const kind = plainDialogDeadline(dialog.request, dialog.ageUnknown === true, 0)
+  if (kind === null) return null
+  if (typeof kind !== 'number' || dialog.expires === undefined) return 'unverifiable'
+  return dialog.expires
+}
+
 /** The deadline and the Host record a dialog's review is pinned to; null when it can't be. */
 async function pinDialog(session: ReviewSession, ref: LaneRef, dialog: Pending) {
   const { deps } = session
   if (!isBoundDialog(dialog.request)) {
-    const deadline = plainDialogDeadline(dialog.request, dialog.restored, dialog.receivedAt)
-    if (deadline === 'unverifiable' || deadline === 'invalid')
-      return { deadline: null, approvable: false, record: null }
+    const deadline = plainDeadline(dialog)
+    if (deadline === 'unverifiable') return { deadline: null, approvable: false, record: null }
     return { deadline, approvable: true, record: null }
   }
   const approvals = machineApprovals(deps.connection, deps.now)
@@ -91,6 +98,22 @@ async function pinDialog(session: ReviewSession, ref: LaneRef, dialog: Pending) 
   if (!record || !boundRecordMatches(dialog.request, record, deps.now())) return null
   const relay = record.items.some((item) => item.confirmId)
   return { deadline: record.expiresAt, approvable: !relay, record }
+}
+
+/** The sheet's choices: the request's own options for a select, Deny/Approve for a confirm. */
+function dialogChoices(reviewed: ReviewedDialog, approvable: boolean): ReviewChoice[] {
+  if (reviewed.kind === 'confirm') return confirmChoices(approvable)
+  return reviewed.request.options
+    .map((label): ReviewChoice => ({ label, tone: label === reviewed.deny ? 'deny' : 'option' }))
+    .filter((choice) => approvable || choice.tone === 'deny')
+}
+
+/** Only a still-pending dialog goes back to the same, still-authorized document. */
+function reopenIfPending(session: ReviewSession, ref: LaneRef, dialog: Pending) {
+  const lanes = session.deps.lanes()
+  const now = lanes.pendingDialog(1, ref.hostId, ref.laneId, ref.dialogId)
+  if (session.current() && now?.request === dialog.request)
+    session.deps.reopen?.(dialog.handle, dialog.request)
 }
 
 /**
@@ -120,10 +143,13 @@ export async function reviewLaneDialog(
   const verdict = await askAndConfirm(session, {
     title: oneLine(request.title),
     message: request.method === 'confirm' ? request.message : request.title,
-    approvable: pin.approvable,
+    choices: dialogChoices(reviewed, pin.approvable),
   })
-  if (verdict === 'cancelled') deps.reopen?.(dialog.handle, request)
-  if (verdict !== 'approve' && verdict !== 'deny') return verdict
+  if (typeof verdict === 'string') {
+    if (verdict === 'cancelled' || verdict === 'busy' || verdict === 'unavailable')
+      reopenIfPending(session, ref, dialog)
+    return verdict
+  }
   const still = () => {
     const now = lanes.pendingDialog(1, ref.hostId, ref.laneId, ref.dialogId)
     return (
@@ -150,20 +176,32 @@ export async function reviewLaneDialog(
     )
       return lostPin(session, pin.deadline)
   }
-  const approve = verdict === 'approve'
+  const approve = verdict.choice.tone !== 'deny'
   const response =
     reviewed.kind === 'confirm'
       ? { type: 'extension_ui_response' as const, id: request.id, confirmed: approve }
-      : {
-          type: 'extension_ui_response' as const,
-          id: request.id,
-          value: approve ? reviewed.allow : reviewed.deny,
-        }
+      : { type: 'extension_ui_response' as const, id: request.id, value: verdict.choice.label }
+  let outcome: ReviewOutcome = approve ? 'approved' : 'denied'
   try {
     await lanes.respond(1, dialog.handle, response, { replay: false, fence: dialog.fence })
-  } catch {
-    return 'changed'
+  } catch (error) {
+    if (unsent(error)) return 'changed'
+    // The Host may have the answer. A bound record can say so; a plain dialog cannot.
+    outcome = pin.record
+      ? await reconcileDecision(
+          machineApprovals(deps.connection, deps.now),
+          ref.hostId,
+          { dialogId: ref.dialogId },
+          approve,
+        )
+      : 'unknown'
   }
-  deps.decided?.()
-  return approve ? 'approved' : 'denied'
+  if ((outcome === 'approved' || outcome === 'denied') && session.current()) deps.decided?.()
+  return outcome
+}
+
+/** A receipt that says the Host never took the answer: not sent, or refused before running. */
+function unsent(error: unknown): boolean {
+  const result = (error as { result?: { status?: unknown } } | null)?.result
+  return result?.status === 'not-sent' || result?.status === 'rejected'
 }

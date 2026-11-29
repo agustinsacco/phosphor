@@ -7,6 +7,7 @@ import {
   decidable,
   lostPin,
   oneLine,
+  type ReviewChoice,
   type ReviewOutcome,
   type ReviewSession,
 } from './session'
@@ -40,6 +41,8 @@ export function machineApprovals(
       reviewed: ConfirmInfo,
       approve: boolean,
       stillReviewed?: () => void,
+      /** Called as the decision goes on the wire: any later failure is uncertain. */
+      sent?: () => void,
     ) {
       const c = connection(hostId),
         generation = c?.incarnation().generation
@@ -69,6 +72,7 @@ export function machineApprovals(
           c,
           generation,
           stillReviewed,
+          sent,
         ),
       )
       if (
@@ -91,6 +95,7 @@ function approvalRun(connection: (hostId: string) => Connection | undefined) {
     c = connection(hostId),
     generation = c?.incarnation().generation,
     stillReviewed?: () => void,
+    sent?: () => void,
   ) {
     function check() {
       const view = c?.snapshot()
@@ -107,6 +112,7 @@ function approvalRun(connection: (hostId: string) => Connection | undefined) {
     }
     check()
     stillReviewed?.()
+    sent?.()
     // A decision is sent once: a lost transport reads as unknown, never as a resend.
     const result = await opsRun(c!, { op, args }, write ? { write, replay: false } : { write })
     check()
@@ -114,6 +120,22 @@ function approvalRun(connection: (hostId: string) => Connection | undefined) {
       throw new Error(result.status === 'denied' ? result.code : 'Approval not confirmed.')
     return result.data
   }
+}
+
+/**
+ * After a decision whose answer was lost: one fresh `confirm.info` read through the same
+ * surface-authorized path. A settled record says what happened; anything else is unknown.
+ */
+export async function reconcileDecision(
+  approvals: ReturnType<typeof machineApprovals>,
+  hostId: string,
+  key: { confirmId: string } | { dialogId: string },
+  approve: boolean,
+): Promise<ReviewOutcome> {
+  const record = await approvals.inspect(hostId, key).catch(() => null)
+  if (record?.state === (approve ? 'approved' : 'denied')) return approve ? 'approved' : 'denied'
+  if (record && record.state !== 'pending') return 'changed'
+  return 'unknown'
 }
 
 /**
@@ -145,19 +167,31 @@ export async function reviewMachineConfirm(
     message:
       `Requested by ${oneLine(info.origin.label)} · ${info.op}\n\n${info.message}` +
       (relay ? '\n\nReview each target on its machine.' : ''),
-    approvable: !relay,
+    choices: confirmChoices(!relay),
   })
-  if (verdict !== 'approve' && verdict !== 'deny') return verdict
+  if (typeof verdict === 'string') return verdict
+  const approve = verdict.choice.tone !== 'deny'
   const pinned = () => {
     if (!session.current() || !decidable(deps, ref.hostId, c, generation))
       throw new Error('Review changed.')
   }
+  let sent = false
+  let outcome: ReviewOutcome = approve ? 'approved' : 'denied'
   try {
     pinned()
-    await approvals.decide(ref.hostId, info, verdict === 'approve', pinned)
+    await approvals.decide(ref.hostId, info, approve, pinned, () => (sent = true))
   } catch {
-    return lostPin(session, info.expiresAt)
+    if (!sent) return lostPin(session, info.expiresAt)
+    outcome = await reconcileDecision(approvals, ref.hostId, { confirmId: info.confirmId }, approve)
   }
-  deps.decided?.()
-  return verdict === 'approve' ? 'approved' : 'denied'
+  if ((outcome === 'approved' || outcome === 'denied') && session.current()) deps.decided?.()
+  return outcome
+}
+
+/** A yes/no ask: Deny always, Approve only when it may be approved here. */
+export function confirmChoices(approvable: boolean): ReviewChoice[] {
+  return [
+    { label: 'Deny', tone: 'deny' },
+    ...(approvable ? [{ label: 'Approve', tone: 'approve' as const }] : []),
+  ]
 }
