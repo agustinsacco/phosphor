@@ -41,11 +41,13 @@ class PhosphorWebView(context: Context, appContext: AppContext) : ExpoView(conte
     web = view
     configure(view)
     addView(view, MATCH_PARENT, MATCH_PARENT)
+    ViewCompat.requestApplyInsets(this)
     view.loadUrl("$REALM_ORIGIN/")
   }
 
   @Suppress("SetJavaScriptEnabled") // Only the packaged realm may execute scripts.
   private fun configure(view: WebView) {
+    // A debuggable Android OS can force inspection independently of the app.
     WebView.setWebContentsDebuggingEnabled(false)
     view.settings.apply {
       javaScriptEnabled = true
@@ -56,10 +58,15 @@ class PhosphorWebView(context: Context, appContext: AppContext) : ExpoView(conte
       setSupportMultipleWindows(true) // Default onCreateWindow refuses every popup.
       javaScriptCanOpenWindowsAutomatically = false
     }
-    ViewCompat.setOnApplyWindowInsetsListener(view) { child, insets ->
+    // Resize the WebView viewport; padding WebView itself does not inset its document.
+    ViewCompat.setOnApplyWindowInsetsListener(this) { host, insets ->
       val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
       val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-      child.setPadding(safe.left, safe.top, safe.right, maxOf(safe.bottom, ime.bottom))
+      val bottom = maxOf(safe.bottom, ime.bottom)
+      if (host.paddingLeft != safe.left || host.paddingTop != safe.top ||
+        host.paddingRight != safe.right || host.paddingBottom != bottom) {
+        host.setPadding(safe.left, safe.top, safe.right, bottom)
+      }
       insets
     }
     WebViewCompat.addWebMessageListener(view, "PhosphorRealm", setOf(REALM_ORIGIN)) { _, message, origin, mainFrame, sender ->
