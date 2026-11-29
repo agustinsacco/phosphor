@@ -12,6 +12,7 @@ it('names every in-app writer channel the service may own', () => {
     'git:removeWorktree',
     'maintenance:run',
     'pi:createSession',
+    'routines:background',
     'routines:delete',
     'routines:run',
     'sessions:appendLabel',

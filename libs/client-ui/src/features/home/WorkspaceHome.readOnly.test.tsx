@@ -92,3 +92,17 @@ it('leaves the start composer as it was without the field', async () => {
   expect(button('New lane')?.disabled).toBe(false)
   expect(container.textContent).not.toContain(LINE)
 })
+
+it('names the other service under the composer when Desktop cannot release it', async () => {
+  status = {
+    mode: 'in-app',
+    migration: 'consent-needed',
+    notice: 'other-daemon',
+    readOnly: true,
+    otherService: { pid: 4242 },
+  }
+  await renderHome()
+  expect(container.querySelector('.start-composer [role=status]')?.textContent).toBe(
+    'Another Phosphor service runs this Mac’s lanes. See Settings → Advanced.',
+  )
+})

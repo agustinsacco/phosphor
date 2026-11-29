@@ -28,7 +28,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }))
 const lockHolder = async () => ({ pid: 4242, program: 'phosphor run' })
 
 const gateWorld = (over: Partial<GatePorts> = {}) =>
-  makeGateWorld(root, { locked: true, waitingLanes: () => 7, ...over })
+  makeGateWorld(root, { locked: true, waitingLanes: () => 7, ownershipRetryMs: 1, ...over })
 
 async function lockedRun(over: Partial<GatePorts> = {}) {
   const w = gateWorld(over)

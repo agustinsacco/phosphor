@@ -79,6 +79,21 @@ it('names another service Desktop cannot reach, with what to do and diagnostics,
   await click('Export diagnostics')
   expect(action).toHaveBeenCalledWith('export-diagnostics')
 })
+it('names an unknown lock holder as another service, with diagnostics', async () => {
+  current = {
+    mode: 'in-app',
+    migration: 'consent-needed',
+    notice: 'other-daemon',
+    readOnly: true,
+    otherService: {},
+  }
+  await show()
+  expect(el.textContent).toContain(
+    'Another Phosphor service runs this Mac’s lanes, and Phosphor can’t reach it. Add it as a machine or stop it, then restart Phosphor.',
+  )
+  expect(el.textContent).not.toContain('Continue setup')
+  expect(el.textContent).toContain('Export diagnostics')
+})
 it('shows the consent notice and explicit action and limits restart to a committed in-app migration', async () => {
   current = { mode: 'in-app', migration: 'consent-needed' }
   await show()
