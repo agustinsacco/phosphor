@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
+  chmodSync,
   existsSync,
   linkSync,
   mkdirSync,
@@ -224,6 +225,11 @@ it.each([
   'a hard-linked record',
   'a record under another id',
   'a record with trailing bytes',
+  'a second terminal newline',
+  'a CR before the newline',
+  'a malformed byte suffix',
+  'an unreadable history folder',
+  'an unreadable move folder',
   'an unreadable record',
   'a published Brain beside the history',
   'a linked history folder',
@@ -250,13 +256,29 @@ it.each([
   else if (reason === 'a record under another id') renameSync(move, join(root, other))
   else if (reason === 'a record with trailing bytes')
     writeFileSync(record, abortedBeforeVerifyRecord() + '{}\n')
+  else if (reason === 'a second terminal newline')
+    writeFileSync(record, abortedBeforeVerifyRecord() + '\n')
+  else if (reason === 'a CR before the newline')
+    writeFileSync(record, abortedBeforeVerifyRecord().replace('\n', '\r\n'))
+  else if (reason === 'a malformed byte suffix')
+    writeFileSync(
+      record,
+      Buffer.concat([Buffer.from(abortedBeforeVerifyRecord()), Buffer.of(0xff)]),
+    )
+  else if (reason === 'an unreadable history folder') chmodSync(root, 0o300)
+  else if (reason === 'an unreadable move folder') chmodSync(move, 0o300)
   else if (reason === 'an unreadable record') writeFileSync(record, '{"state":"aborted"')
   else if (reason === 'a published Brain beside the history') mkdirSync(join(state, 'brain'))
   else if (reason === 'a linked history folder') {
     renameSync(root, join(state, 'history'))
     symlinkSync(join(state, 'history'), root)
   }
-  expect(await runUpdate(f.context)).toBe(69)
+  try {
+    expect(await runUpdate(f.context)).toBe(69)
+  } finally {
+    if (existsSync(move)) chmodSync(move, 0o700)
+    chmodSync(root, 0o700)
+  }
   expect(readlinkSync(join(f.lib, 'current'))).toBe('versions/1.0.0')
 })
 

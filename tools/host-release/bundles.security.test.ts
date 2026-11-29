@@ -219,12 +219,17 @@ describe('signed Host bundle tools', { timeout: 60_000 }, () => {
     'a live claim',
     'a staged move',
     'trailing bytes',
+    'a second terminal newline',
+    'a CR before the newline',
     'a NUL byte',
+    'an unreadable history folder',
+    'an unreadable move folder',
     'an unknown entry',
     'a record under another id',
     'a linked record',
     'a hard-linked record',
   ])('refuses installer replacement when handover history has %s', (reason) => {
+    let locked = ''
     const { result, old } = install(fixture, {
       prepare(home) {
         const state = join(home, '.local/state/phosphor-host')
@@ -235,6 +240,16 @@ describe('signed Host bundle tools', { timeout: 60_000 }, () => {
           writeFileSync(join(state, 'brain-handover/active.json'), '{}\n')
         if (reason === 'a staged move') writeFileSync(record, bytes.replace('aborted', 'staged'))
         if (reason === 'trailing bytes') writeFileSync(record, `${bytes}x`)
+        if (reason === 'a second terminal newline') writeFileSync(record, `${bytes}\n`)
+        if (reason === 'a CR before the newline') writeFileSync(record, bytes.replace('\n', '\r\n'))
+        if (reason === 'an unreadable history folder') {
+          chmodSync(join(state, 'brain-handover'), 0o300)
+          locked = join(state, 'brain-handover')
+        }
+        if (reason === 'an unreadable move folder') {
+          chmodSync(move, 0o300)
+          locked = move
+        }
         if (reason === 'a NUL byte') writeFileSync(record, bytes.replace('1.2.3', '1.2.3\0'))
         if (reason === 'an unknown entry') mkdirSync(join(move, 'sealed'))
         if (reason === 'a record under another id')
@@ -247,6 +262,7 @@ describe('signed Host bundle tools', { timeout: 60_000 }, () => {
         return {}
       },
     })
+    if (locked) chmodSync(locked, 0o700)
     expect(result.status).not.toBe(0)
     expect(result.stderr).toContain('Brain')
     expect(execFileSync('readlink', [join(old, 'current')], { encoding: 'utf8' }).trim()).toBe(
