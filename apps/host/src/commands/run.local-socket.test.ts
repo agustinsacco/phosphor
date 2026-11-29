@@ -327,6 +327,43 @@ describe('run with the local-mode marker serves the owner socket', () => {
     }
   }, 30_000)
 
+  it('releases the owner lock for restore after startup completes without pi', async () => {
+    const host = await localRunMachine({ enrolled: false, marker: true, heartbeat: 'accepted' })
+    const path = await socketPath()
+    const log = vi.fn()
+    const context = { ...host.context(), log }
+    const local = await writeLocalIdentity(dirname(context.configPath), context.uid)
+    // inspectHost sees no usable pi. The owner socket still serves Desktop.
+    const run = runHost({
+      ...context,
+      startLocalSocket: createLocalSocketStarter(context, { candidates: [path] }),
+    })
+    try {
+      await vi.waitFor(() =>
+        expect(log).toHaveBeenCalledWith('host', 'lanes.unavailable', {
+          reason: 'machine-unusable',
+        }),
+      )
+      const desktop = await ownerConnection(path, local, context.now ?? Date.now)
+      desktop.send({
+        type: 'call',
+        id: 'free',
+        method: 'machine.owner',
+        params: { action: 'release' },
+      })
+      expect(await result(desktop, 'free')).toMatchObject({
+        ok: true,
+        data: { held: true, holder: 'daemon', standby: true },
+      })
+      expect(await run).toBe(75)
+      expect(existsSync(join(host.state, HOST_SIDECARS.standby))).toBe(true)
+    } finally {
+      await host.target()?.drain('SIGTERM')
+      await run
+      await host.cleanup()
+    }
+  }, 30_000)
+
   it('serves the Brain registration as an owner call and drops it on disconnect', async () => {
     const host = await localRunMachine({
       enrolled: false,

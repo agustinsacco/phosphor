@@ -15,7 +15,9 @@ function setup() {
   const directory = mkdtempSync(join(tmpdir(), 'host-routines-pause-'))
   let paused = true
   const changed = vi.fn()
-  const runtime = { life: { assertReady: () => {} } } as unknown as HostRuntime
+  const runtime = {
+    life: { assertReady: () => {}, takesReadsOnly: () => false },
+  } as unknown as HostRuntime
   const routines = createHostRoutines({
     directory,
     uid: process.getuid?.(),

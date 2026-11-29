@@ -25,7 +25,28 @@ refuse with the fixed unavailable hint; they never run against This Mac instead.
 
 - **Paged lane projection.** Merge inventory pages into the sidebar and lift the legacy 64-folder / 1,000-lane ceiling. Paging a catalog query is not paging the subscribed lane topic.
 - **Routine `allowOps`.** A reviewed, per-routine authorization for unattended ops that otherwise ask. Today those requests are refused, not pre-approved by routine trust.
-- **`owner.print`.** A fixed-purpose owner call for Brain’s model runs. Today Desktop owns those ephemeral print processes; registering Brain recall does not give the service general-purpose print access.
+
+## Host Brain follow-ups
+
+The [Brain guide](brain.md), [wire and CLI contract](host-brain-api.md) and
+[handover contract](brain-handover.md) describe the implemented Host path.
+The following work is not built or qualified:
+
+- **Send and Tell on the same private conversation.** The page and local Host
+  CLI can read authorized history. Sending stays off until the selected
+  provider, account and model run in a pinned execution chain that enforces
+  curator permissions and restores the same transcript. See
+  [Agent launch qualification](host-brain-packaging.md#brain-agent-execution-is-not-qualified).
+- **Live Mac handover.** The code and synthetic recovery tests are in place.
+  A signed macOS Apple silicon Host release must still pass
+  [qualification with the approved offline model](host-brain-packaging.md#qualify-a-candidate).
+  The synthetic archive test does not qualify a release for handover.
+- **More Host targets.** Other operating systems and architectures have no
+  qualified native Brain package. Do not infer support from a successful
+  standalone Host build.
+- **Remote CLI management.** Private Brain commands use the local owner socket.
+  They do not support a remote `--host` target, fan-out or
+  `brain enable` and `brain settings get/set` shorthands.
 
 ## Updates: knowing an update exists
 

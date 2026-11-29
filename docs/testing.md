@@ -91,9 +91,8 @@ private transcripts or paid inference. The SQLite store is real.
 ```bash
 node_modules/.bin/vitest run libs/memory-engine libs/brain-client libs/brain-runtime \
   apps/desktop/electron/brain apps/desktop/electron/ipc/brain-handlers.test.ts
-npm run build
-node_modules/.bin/playwright test --config apps/desktop/playwright.config.ts brain.spec.ts brain-agent.spec.ts
-node_modules/.bin/playwright test --config apps/web/playwright.config.ts browser.spec.ts -g Brain
+npm run test:e2e -- brain.spec.ts brain-agent.spec.ts
+npm run test:e2e:web -- browser.spec.ts -g Brain
 ```
 
 The Desktop fixture uses five lane sentences:
@@ -118,8 +117,29 @@ calls `relate` over the protocol 7 bridge. It cites the two memories for
 `PHOSPHOR_BRAIN_TEST_EMBEDDINGS` uses word-hash
 vectors and enables the stub's bridge traffic only in unpackaged Desktop builds.
 The Desktop case also sends a Tell and checks its message in the Brain lane.
-The browser case checks the Brain deep link is unavailable and every `brain:*`
-call fails.
+The browser case opens the Brain deep link without selecting a Host. It checks
+that the page offers a Host picker and that direct Desktop `brain:*` IPC calls
+still fail.
+
+### Host Brain acceptance
+
+```bash
+npm test -- apps/host/src/commands/run.brain-socket.test.ts \
+  apps/host/src/brain-handover apps/host/src/brain/agent
+npm run test:e2e:web -- brain.spec.ts
+```
+
+- [`run.brain-socket.test.ts`](../apps/host/src/commands/run.brain-socket.test.ts)
+  uses the real Host owner socket and a temporary SQLite database, with Desktop
+  closed. It reads a synthetic lane, recalls its relationship, restarts the
+  Host, recalls again, and undoes the saved read through the approval-gated CLI.
+- [`brain.spec.ts`](../apps/web/e2e/brain.spec.ts) runs in Chromium and WebKit
+  against synthetic Hosts. It checks that matching IDs do not share data,
+  disconnect and revocation do not fall back to another Host, and the lane menu
+  queues only on the selected Host. The web suite builds the app before it runs.
+- For the archive smoke test and the separate signed release gate, see
+  [Host Brain packaging](host-brain-packaging.md). A synthetic test does not
+  qualify live handover, the real embedding model, or production Send and Tell.
 
 ## Layout and helpers
 

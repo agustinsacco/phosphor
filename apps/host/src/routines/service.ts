@@ -54,9 +54,12 @@ export function createHostRoutines(ports: HostRoutineOptions) {
       now,
       () => {},
       {
-        // A pause stops ticks, so queued runs wait for it instead of being skipped.
+        // A pause, an owner release's fence or a drain stops ticks, so due runs wait instead of
+        // being claimed and failing at their pi start; a lifted fence's next tick claims them.
         get closing() {
-          return state.closing || options.paused?.() === true
+          return (
+            state.closing || options.paused?.() === true || options.runtime.life.takesReadsOnly()
+          )
         },
         assertCanStart() {
           if (state.closing) throw new Error('stopping')
