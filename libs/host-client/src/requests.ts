@@ -19,6 +19,8 @@ type Pending = {
   frame: Command
   at: number
   statusOnly: boolean
+  /** False for a trusted decision: a lost transport settles it unknown instead of resending. */
+  replay: boolean
   resolve: (result: CommandResult) => void
 }
 
@@ -102,7 +104,7 @@ export function createRequests(ports: RequestPorts) {
     calls.clear()
     // Brain commands deliberately have no replay or persisted private receipt.
     for (const [requestId, item] of pending) {
-      if (!privateCommand(item.frame)) continue
+      if (item.replay && !privateCommand(item.frame)) continue
       clearTimeout(expiries.get(requestId))
       expiries.delete(requestId)
       pending.delete(requestId)
@@ -125,9 +127,9 @@ export function createRequests(ports: RequestPorts) {
     flushReplay: replayFlusher(ports, pending, replay),
     replaying: () => replay.length > 0,
     full: () => pending.size >= HOST_LIMITS.pendingCommandsPerConnection,
-    track(frame: Command, resolve: (result: CommandResult) => void) {
+    track(frame: Command, resolve: (result: CommandResult) => void, replay = true) {
       const requestId = frame.requestId
-      pending.set(requestId, { frame, at: ports.now(), statusOnly: false, resolve })
+      pending.set(requestId, { frame, at: ports.now(), statusOnly: false, replay, resolve })
       expiries.set(
         requestId,
         setTimeout(() => {

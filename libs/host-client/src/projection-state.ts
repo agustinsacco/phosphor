@@ -7,6 +7,13 @@ import type {
 import type { PendingSizes } from './projection-pending'
 
 export type ProjectionOptions = { now: () => number; overflow: () => void }
+/** `restored`: read from a snapshot, so a timeout's start is unknown. `receivedAt`: when stored. */
+export interface ProjectedDialog {
+  request: ExtensionUIRequest
+  expires?: number
+  restored: boolean
+  receivedAt: number
+}
 export interface ProjectionState {
   session: RpcSessionState | null
   messages: AgentMessage[]
@@ -22,7 +29,7 @@ export interface ProjectionState {
   barrier?: PiEvent[]
   sinceMark?: AgentMessage[]
   read?: number
-  dialogs: Map<string, { request: ExtensionUIRequest; expires?: number }>
+  dialogs: Map<string, ProjectedDialog>
   statuses: Map<string, ExtensionUIRequest>
   widgets: Map<string, ExtensionUIRequest>
   title?: ExtensionUIRequest

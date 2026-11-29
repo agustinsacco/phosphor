@@ -119,7 +119,7 @@ function applyFrame(h: Handle, frame: LaneFrame) {
     h.projection.settle(frame.snapshot.messages, frame.snapshot.state)
     for (const event of frame.snapshot.pending) h.projection.apply({ kind: 'event', event })
     for (const request of [...frame.snapshot.ui, ...frame.snapshot.dialogs])
-      h.projection.apply({ kind: 'extension-ui', request })
+      h.projection.apply({ kind: 'extension-ui', request }, true)
     h.messageBytes = utf8Length(JSON.stringify(frame.snapshot.messages))
     h.resolve()
     resync(h)

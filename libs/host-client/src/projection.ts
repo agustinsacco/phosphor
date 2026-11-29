@@ -193,7 +193,12 @@ function applyExit(state: ProjectionState, push: Extract<LanePiPush, { kind: 'ex
   state.dialogs.clear()
 }
 
-function applyUi(state: ProjectionState, options: ProjectionOptions, request: ExtensionUIRequest) {
+function applyUi(
+  state: ProjectionState,
+  options: ProjectionOptions,
+  request: ExtensionUIRequest,
+  restored: boolean,
+) {
   if (request.method === 'setStatus') {
     if (request.statusText === undefined) state.statuses.delete(request.statusKey)
     else if (
@@ -219,19 +224,27 @@ function applyUi(state: ProjectionState, options: ProjectionOptions, request: Ex
     request.method === 'editor'
   ) {
     expireDialogs(state, options)
-    if (state.dialogs.has(request.id) || state.dialogs.size < HOST_LIMITS.pendingEvents)
+    if (state.dialogs.has(request.id) || state.dialogs.size < HOST_LIMITS.pendingEvents) {
+      const receivedAt = options.now()
       state.dialogs.set(request.id, {
         request,
         expires:
           'timeout' in request && request.timeout !== undefined
-            ? options.now() + request.timeout
+            ? receivedAt + request.timeout
             : undefined,
+        restored,
+        receivedAt,
       })
-    else options.overflow()
+    } else options.overflow()
   }
 }
 
-function apply(state: ProjectionState, options: ProjectionOptions, push: LanePiPush) {
+function apply(
+  state: ProjectionState,
+  options: ProjectionOptions,
+  push: LanePiPush,
+  restored = false,
+) {
   if (push.kind === 'event') {
     if (state.discarding && push.event.type === 'message_update') return
     // Pending byte counts assume retained events cannot be changed by the producer.
@@ -240,7 +253,7 @@ function apply(state: ProjectionState, options: ProjectionOptions, push: LanePiP
     if (state.barrier) state.barrier = appendEvent(state, 'barrier', state.barrier, event)
     checkBounds(state, options)
   } else if (push.kind === 'exit') applyExit(state, push)
-  else applyUi(state, options, push.request)
+  else applyUi(state, options, push.request, restored)
 }
 
 function settle(
@@ -338,7 +351,8 @@ export function createLaneProjection(options: ProjectionOptions) {
     bytes: { tail: 0, barrier: 0 },
   }
   return {
-    apply: (push: LanePiPush) => apply(state, options, push),
+    /** `restored`: the push comes from a snapshot, not a live event. */
+    apply: (push: LanePiPush, restored?: boolean) => apply(state, options, push, restored),
     markSettle() {
       state.sinceMark = []
       state.read = undefined
@@ -359,6 +373,12 @@ export function createLaneProjection(options: ProjectionOptions) {
       state.dialogs.delete(id)
     },
     view: () => view(state, options),
+    /** One open, unexpired dialog with its freshness, for a trusted reviewer. */
+    dialog(id: string) {
+      expireDialogs(state, options)
+      const entry = state.dialogs.get(id)
+      return entry && { ...entry }
+    },
     // Read only what per-push summaries use, without building a view.
     sessionState() {
       if (!state.session) return null
