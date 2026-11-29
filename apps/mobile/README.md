@@ -89,8 +89,25 @@ There is no app icon yet; builds use Expo's default.
 
 ## Packaged realm transport
 
-The default screen still uses the RN shell. The offline `RealmHost` view is
-available for the bundled DOM shell. Before prebuild, put the realm build in
+`expo.extra.phosphor.shell` picks the phone shell: `native` (the default, and every
+production build today) keeps the RN screens, while `web` hosts the shared compact shell
+in the packaged realm (`src/shell/`). Until the web shell's broker is wired in, `web`
+shows a "This build’s phone shell isn’t available yet" screen. Any other value makes
+the configuration invalid.
+
+`webview/` is the realm itself: `main.tsx` installs a forwarding `window.phosphor`
+(`webview/src/stub.ts`) before any UI loads, then renders `CompactApp` with the Expo
+platform. The page holds no credential, grant or verdict. It speaks bridge v1 only
+(`webview/src/wire.ts`), serves the image clipboard itself, and sends approvals
+(`confirm.approve`/`confirm.deny` and confirming dialog replies) as
+`approval.review` references for native review (`webview/src/approvals.ts`). Its
+Vite build refuses broker, remote-adapter, Host-transport and test-fake modules, and
+its CSP is the native loader's (`test/realm-policy.test.ts`). Build it with
+`npm run build:webview` (EAS runs it after install); it needs the repository's root
+install, never `apps/web`. `webview/playwright.config.ts` runs the real entry in
+Chromium and WebKit over an in-page fake broker and the shared fake Host.
+
+Before prebuild, put the realm build in
 `webview/dist` or set `PHOSPHOR_REALM_DIST` (absolute or relative to this app).
 Without the default directory the view reports `unavailable`; an explicit path
 must contain `index.html`. The config plugin copies only regular package files,
@@ -111,7 +128,8 @@ transport and Android's file input opens the system document picker. See the
 ## What the app does
 
 **Configuration.** `app.json` `expo.extra.phosphor` holds public values only: the
-Control origin, Supabase's URL and publishable key, and `nativePush` (`false`).
+Control origin, Supabase's URL and publishable key, `nativePush` (`false`) and the
+optional `shell` (`native` or `web`).
 `src/native/config.ts` refuses a secret key, a non-https origin or a malformed flag.
 
 **Sign-in.** GitHub through Supabase PKCE in the system browser
