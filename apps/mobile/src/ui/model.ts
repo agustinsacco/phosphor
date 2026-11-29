@@ -15,13 +15,49 @@ export interface TranscriptRow {
   detail?: string
   status?: string
 }
-export interface LaneFile { id: string; path: string; text?: string; revision?: string }
-export interface Artifact { id: string; title: string; versions: readonly { id: string; source: string }[] }
-export interface Review { id: string; title: string; detail: string; canDecide: boolean }
-export interface MobileNotice { id: string; title: string; detail: string; laneKey?: string; reviewId?: string; unread: boolean }
-export interface Attachment { id: string; name: string }
-export interface LibraryItem { id: string; title: string; detail: string; machineId?: string; artifact?: Artifact; laneKey?: string }
-export interface MobileSetting extends Selector { id: string; title: string; detail?: string; machineId?: string }
+export interface LaneFile {
+  id: string
+  path: string
+  text?: string
+  revision?: string
+}
+export interface Artifact {
+  id: string
+  title: string
+  versions: readonly { id: string; source: string }[]
+}
+export interface Review {
+  id: string
+  title: string
+  detail: string
+  canDecide: boolean
+}
+export interface MobileNotice {
+  id: string
+  title: string
+  detail: string
+  laneKey?: string
+  reviewId?: string
+  unread: boolean
+}
+export interface Attachment {
+  id: string
+  name: string
+}
+export interface LibraryItem {
+  id: string
+  title: string
+  detail: string
+  machineId?: string
+  artifact?: Artifact
+  laneKey?: string
+}
+export interface MobileSetting extends Selector {
+  id: string
+  title: string
+  detail?: string
+  machineId?: string
+}
 export type LaneCommand =
   | { type: 'steer' | 'followUp'; text: string }
   | { type: 'stop' | 'takeControl' | 'releaseControl' }

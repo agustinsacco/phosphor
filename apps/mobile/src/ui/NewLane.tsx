@@ -1,7 +1,8 @@
 import { ScrollView, Text, TextInput, View } from 'react-native'
 import { Back } from './LaneScreen'
 import { Choices, ink, Label, s, Tap } from './primitives'
-import type { Machine } from './model'
+import { PendingAttachments } from './LaneChat'
+import type { Machine, Attachment, MobileActions } from './model'
 import type { ComposerDraft } from './useDrafts'
 interface NewProps {
   machines: readonly Machine[]
@@ -11,7 +12,8 @@ interface NewProps {
   pickMachine: (id: string) => void
   pickFolder: (id: string) => void
   draft: ComposerDraft
-  create: (text: string) => Promise<void>
+  pickAttachment?: MobileActions['pickAttachment']
+  create: (text: string, attachments?: readonly Attachment[]) => Promise<void>
   back: () => void
 }
 export function NewLane({
@@ -23,6 +25,7 @@ export function NewLane({
   pickFolder,
   draft,
   create,
+  pickAttachment,
   back,
 }: NewProps) {
   return (
@@ -42,7 +45,7 @@ export function NewLane({
             <Label>Machine</Label>
             <Choices
               label="Machine"
-              options={machines.filter((m) => m.canCreate && m.folders.length)}
+              options={machines.filter((m) => m.online && m.canCreate && m.folders.length)}
               value={machine.id}
               pick={pickMachine}
             />
@@ -58,6 +61,10 @@ export function NewLane({
               onChangeText={draft.change}
               style={[s.entry, { minHeight: 90, maxHeight: 200 }]}
             />
+            <PendingAttachments
+              draft={draft}
+              pick={machine.canAttach ? pickAttachment : undefined}
+            />
             {draft.error && (
               <Text style={{ color: ink.danger }} accessibilityRole="alert">
                 {draft.error}
@@ -65,7 +72,11 @@ export function NewLane({
             )}
             <Tap
               onPress={() => void draft.submit(create)}
-              disabled={!draft.text.trim() || draft.busy}
+              disabled={
+                (!draft.text.trim() && !draft.attachments.length) ||
+                (!!draft.attachments.length && !(machine.canAttach && pickAttachment)) ||
+                draft.busy
+              }
               style={[s.action, { alignSelf: 'flex-end' }]}
             >
               <Text style={s.actionText}>{draft.busy ? 'Creating…' : 'Create lane'}</Text>

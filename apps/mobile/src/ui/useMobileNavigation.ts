@@ -1,69 +1,107 @@
 import { useEffect, useState } from 'react'
 import { BackHandler, Keyboard } from 'react-native'
 import type { Tab } from './icons'
-import type { Pane } from './LaneScreen'
-import { startingMachine, type Lane, type LibraryPage, type MobileData } from './model'
+import { startingMachine, type Lane, type LibraryPage, type MobileData, type Pane } from './model'
 
 type Route =
-  | { to: 'tabs' }
-  | { to: 'lane'; key: string; pane: Pane }
+  | { to: 'tabs' | 'search' | 'inbox' }
+  | { to: 'review'; key: string; reviewId: string }
+  | { to: 'lane'; key: string; pane: Pane; item?: string }
   | { to: 'new'; machine?: string; folder?: string }
-export function useMobileNavigation(data: MobileData) {
-  const [route, setRoute] = useState<Route>({ to: 'tabs' })
-  const [tab, setTab] = useState<Tab>('Home')
-  const [scope, setScope] = useState<string>()
+const tabsRoute: Route = { to: 'tabs' }
+function useRouteStack() {
+  const [routes, setRoutes] = useState<Route[]>([tabsRoute])
+  const route = routes[routes.length - 1]!
+  function push(r: Route) {
+    Keyboard.dismiss()
+    setRoutes((prev) => [...prev, r])
+  }
+  function replace(r: Route) {
+    Keyboard.dismiss()
+    setRoutes((prev) => [...prev.slice(0, -1), r])
+  }
+  const pop = () => setRoutes((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev))
+  const home = () => setRoutes([tabsRoute])
+  function created(key: string) {
+    setRoutes((prev) =>
+      prev[prev.length - 1] === route
+        ? [...prev.slice(0, -1), { to: 'lane', key, pane: 'Chat' }]
+        : prev,
+    )
+  }
+  return { route, previous: routes[routes.length - 2], push, replace, pop, home, created }
+}
+function useHardwareBack(enabled: boolean, back: () => void) {
+  useEffect(() => {
+    if (!enabled) return
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      back()
+      return true
+    })
+    return () => sub.remove()
+  }, [enabled, back])
+}
+function useLastLocation() {
   const [last, setLast] = useState<string>()
   const [folders, setFolders] = useState(new Map<string, string>())
+  function remember(machine: string, folder: string) {
+    setLast(machine)
+    setFolders((prev) => new Map(prev).set(machine, folder))
+  }
+  return { last, setLast, folders, remember }
+}
+export function useMobileNavigation(data: MobileData) {
+  const stack = useRouteStack(),
+    { route, push, replace } = stack
+  const [tab, setTab] = useState<Tab>('Home')
+  const [scope, setScope] = useState<string>()
+  const { last, setLast, folders, remember } = useLastLocation()
   const [library, setLibrary] = useState<LibraryPage>('Skills')
+  const [query, setQuery] = useState('')
   function filter(id?: string) {
     setScope(id)
     if (id) setLast(id)
     setTab('Home')
   }
   function pick(t: Tab) {
+    Keyboard.dismiss()
+    stack.home()
     if (t === 'Home' && tab === t) filter()
     setTab(t)
   }
-  function remember(machine: string, folder: string) {
-    setLast(machine)
-    setFolders((prev) => new Map(prev).set(machine, folder))
-  }
   function open(l: Lane) {
     remember(l.machineId, l.folderId)
-    setRoute({ to: 'lane', key: l.key, pane: 'Chat' })
+    push({ to: 'lane', key: l.key, pane: 'Chat' })
   }
   function start(id?: string) {
     const m = startingMachine(data.machines, id ?? (tab === 'Home' ? scope : undefined) ?? last)
-    setRoute({ to: 'new', machine: m?.id, folder: m && (folders.get(m.id) ?? m.folders[0]?.id) })
+    const next: Route = {
+      to: 'new',
+      machine: m?.id,
+      folder: m && (folders.get(m.id) ?? m.folders[0]?.id),
+    }
+    if (route.to === 'new') replace(next)
+    else push(next)
   }
   function created(key: string, machine: string, folder: string) {
-    // A slow creation must not pull someone back from another screen or folder.
-    setRoute((r) => (r === route ? { to: 'lane', key, pane: 'Chat' } : r))
+    stack.created(key)
     remember(machine, folder)
   }
-  function pane(p: Pane) {
-    if (route.to === 'lane') {
-      Keyboard.dismiss()
-      setRoute({ ...route, pane: p })
-    }
+  function pane(p: Pane, item?: string) {
+    if (route.to === 'lane') push({ ...route, pane: p, item })
   }
   function back() {
     Keyboard.dismiss()
-    if (route.to === 'lane' && route.pane !== 'Chat')
-      pane(route.pane === 'Changes' ? 'Details' : 'Chat')
-    else {
-      if (route.to === 'lane') filter(data.lanes.find((l) => l.key === route.key)?.machineId)
-      setRoute({ to: 'tabs' })
-    }
+    if (
+      route.to === 'lane' &&
+      route.pane === 'Chat' &&
+      stack.previous?.to === 'tabs' &&
+      tab === 'Home'
+    )
+      filter(data.lanes.find((l) => l.key === route.key)?.machineId)
+    stack.pop()
   }
-  useEffect(() => {
-    if (route.to === 'tabs') return
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      back()
-      return true
-    })
-    return () => subscription.remove()
-  })
+  useHardwareBack(route.to !== 'tabs', back)
   return {
     route,
     tab,
@@ -77,8 +115,16 @@ export function useMobileNavigation(data: MobileData) {
     created,
     pane,
     back,
+    query,
+    setQuery,
+    search: () => {
+      setQuery('')
+      push({ to: 'search' })
+    },
+    inbox: () => push({ to: 'inbox' }),
+    review: (key: string, reviewId: string) => push({ to: 'review', key, reviewId }),
     pickFolder: (folder: string) => {
-      if (route.to === 'new') setRoute({ ...route, folder })
+      if (route.to === 'new') replace({ ...route, folder })
     },
   }
 }

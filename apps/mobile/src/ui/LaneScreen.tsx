@@ -1,10 +1,19 @@
-import { useRef, type ComponentRef } from 'react'
-import { ScrollView, Text, TextInput, View } from 'react-native'
-import type { Lane, Machine } from './model'
+import { ScrollView, Text, View } from 'react-native'
+import { AlertText, Button, Buttons, RequestButton, useRequest } from './actions'
+import { Composer, Transcript, type LaneControls } from './LaneChat'
+import { LaneResources } from './LaneResources'
 import { Icon } from './icons'
-import { ink, Label, mono, s, Tap } from './primitives'
+import {
+  MobileActionError,
+  type Attachment,
+  type Lane,
+  type Machine,
+  type MobileActions,
+  type Pane,
+  type Selector,
+} from './model'
+import { ink, Label, s, Tap } from './primitives'
 import type { ComposerDraft } from './useDrafts'
-export type Pane = 'Chat' | 'Details' | 'Changes'
 
 export function Back({ go }: { go: () => void }) {
   return (
@@ -17,206 +26,205 @@ export function Back({ go }: { go: () => void }) {
     </Tap>
   )
 }
-function Composer({
-  lane,
-  draft,
-  send,
-}: {
-  lane: Lane
-  draft: ComposerDraft
-  send: (text: string) => Promise<void>
-}) {
-  if (!lane.canSend)
-    return <Text style={[s.secondary, { padding: 12 }]}>Read-only lane · {lane.access}</Text>
+export function LaneHeader({ title, back }: { title: string; back: () => void }) {
   return (
-    <View style={{ paddingHorizontal: 10, paddingVertical: 6 }}>
-      {draft.error && (
-        <Text accessibilityRole="alert" style={{ color: ink.danger }}>
-          {draft.error}
-        </Text>
-      )}
-      <View
-        style={[
-          s.row,
-          {
-            alignItems: 'flex-end',
-            backgroundColor: ink.surface,
-            borderWidth: 1,
-            borderColor: ink.rim,
-            borderRadius: 12,
-            padding: 4,
-          },
-        ]}
-      >
-        <TextInput
-          accessibilityLabel="Message"
-          placeholder="Message…"
-          placeholderTextColor={ink.secondary}
-          value={draft.text}
-          onChangeText={draft.change}
-          multiline
-          style={[s.body, { flex: 1, padding: 8, fontSize: 16, minHeight: 44, maxHeight: 140 }]}
-        />
-        <Tap
-          accessibilityLabel={draft.busy ? 'Sending' : 'Send message'}
-          disabled={!draft.text.trim() || draft.busy}
-          onPress={() => void draft.submit(send)}
-          style={[s.action, { width: 44 }]}
-        >
-          <Icon name="send" color={ink.dark} />
-        </Tap>
-      </View>
+    <View style={s.row}>
+      <Back go={back} />
+      <Text accessibilityRole="header" style={[s.flex, s.body, { fontWeight: '600' }]}>
+        {title}
+      </Text>
     </View>
   )
 }
-function Transcript({ lane }: { lane: Lane }) {
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
-  const atEnd = useRef(true)
-  return (
-    <ScrollView
-      ref={scroll}
-      style={s.flex}
-      keyboardShouldPersistTaps="handled"
-      onScroll={({ nativeEvent: e }) => {
-        atEnd.current = e.contentSize.height - e.contentOffset.y - e.layoutMeasurement.height < 48
-      }}
-      scrollEventThrottle={32}
-      onContentSizeChange={() => {
-        if (atEnd.current) scroll.current?.scrollToEnd({ animated: false })
-      }}
-      contentContainerStyle={{ padding: 12, gap: 14 }}
-    >
-      {!lane.messages.length && <Text style={s.secondary}>No messages yet.</Text>}
-      {lane.messages.map((m) => (
-        <View
-          key={m.id}
-          style={
-            m.role === 'user'
-              ? {
-                  alignSelf: 'flex-end',
-                  maxWidth: '94%',
-                  backgroundColor: ink.user,
-                  borderRadius: 8,
-                  padding: 10,
-                }
-              : undefined
-          }
-        >
-          <Text style={[s.secondary, { fontWeight: '600' }]}>
-            {m.role === 'user' ? 'You' : 'Assistant'}
-          </Text>
-          <Text selectable style={s.body}>
-            {m.text}
-          </Text>
-        </View>
-      ))}
-    </ScrollView>
-  )
+export function laneControls(lane: Lane, online: boolean, actions?: MobileActions): LaneControls {
+  const allowed: LaneControls['allowed'] = (type) =>
+    !!(online && actions?.lane && lane.commands?.includes(type))
+  return {
+    allowed,
+    run: async (command) => {
+      if (!allowed(command.type)) throw new MobileActionError('Action unavailable.')
+      await actions!.lane!(lane.key, command)
+    },
+  }
 }
-function Changes({ lane }: { lane: Lane }) {
+export function OptionPicker({
+  title,
+  selector,
+  choose,
+}: {
+  title: string
+  selector?: Selector
+  choose?: (id: string) => Promise<void>
+}) {
+  const req = useRequest()
   return (
-    <ScrollView contentContainerStyle={s.page}>
-      <Label>Changes · {lane.changes.length}</Label>
-      {!lane.changes.length && <Text style={s.secondary}>No file changes.</Text>}
-      {lane.changes.map((f) => (
-        <View key={f.path} style={{ gap: 6 }}>
-          <Text selectable style={[s.body, { fontWeight: '600' }]}>
-            {f.path}
-          </Text>
-          <ScrollView horizontal contentContainerStyle={{ backgroundColor: ink.code, padding: 8 }}>
-            <Text selectable style={{ fontFamily: mono, fontSize: 13, color: ink.secondary }}>
-              {f.patch.split('\n').map((line, i) => (
-                <Text
-                  key={i}
-                  style={{
-                    color: line.startsWith('+')
-                      ? ink.green
-                      : line.startsWith('-')
-                        ? ink.danger
-                        : ink.secondary,
-                  }}
-                >
-                  {i ? '\n' : ''}
-                  {line}
-                </Text>
-              ))}
-            </Text>
-          </ScrollView>
-        </View>
-      ))}
-    </ScrollView>
+    <View>
+      <Label>{title}</Label>
+      {selector && !!choose && selector.options.length > 0 ? (
+        <Buttons>
+          {selector.options.map((o) => (
+            <Button
+              key={o.id}
+              title={o.name}
+              selected={selector.value === o.id}
+              disabled={req.busy || selector.value === o.id}
+              onPress={() => void req.run(() => choose(o.id))}
+            />
+          ))}
+        </Buttons>
+      ) : (
+        <Text style={s.secondary}>
+          {selector?.options.find((o) => o.id === selector.value)?.name ??
+            selector?.value ??
+            'Unavailable'}
+        </Text>
+      )}
+      <AlertText text={req.error} />
+    </View>
   )
 }
 interface LaneProps {
   lane: Lane
   machine?: Machine
   pane: Pane
-  switchPane: (p: Pane) => void
+  item?: string
+  switchPane: (p: Pane, item?: string) => void
   back: () => void
   draft: ComposerDraft
-  send: (text: string) => Promise<void>
+  send: (text: string, attachments?: readonly Attachment[]) => Promise<void>
+  actions?: MobileActions
+  review: (key: string, id: string) => void
 }
-export function LaneScreen({ lane, machine, pane, switchPane, back, draft, send }: LaneProps) {
-  const folder = machine?.folders.find((f) => f.id === lane.folderId)?.name
+function SessionDetails({
+  lane,
+  machine,
+  switchPane,
+  controls,
+}: Pick<LaneProps, 'lane' | 'machine' | 'switchPane'> & { controls: LaneControls }) {
   return (
     <>
-      <View
-        style={[
-          s.row,
-          {
-            paddingRight: 12,
-            paddingVertical: 4,
-            borderBottomWidth: 1,
-            borderBottomColor: ink.border,
-          },
-        ]}
-      >
-        <Back go={back} />
-        {pane === 'Chat' ? (
-          <Tap
-            accessibilityLabel={`${lane.title}, lane details`}
-            style={[s.flex, s.row]}
-            onPress={() => switchPane('Details')}
-          >
-            <View style={s.flex}>
-              <Text numberOfLines={2} style={[s.body, { fontWeight: '600' }]}>
-                {lane.title}
-              </Text>
-              <Text style={s.secondary}>
-                {machine?.name} · {lane.access}
-              </Text>
-            </View>
-            <Icon name="next" size={16} color={ink.secondary} />
-          </Tap>
-        ) : (
-          <Text accessibilityRole="header" style={s.body}>
-            {pane === 'Details' ? 'Lane details' : 'Changes'}
-          </Text>
-        )}
-      </View>
-      {pane === 'Details' ? (
-        <ScrollView contentContainerStyle={s.page}>
-          <Text style={s.title}>{lane.title}</Text>
-          <Label>Location</Label>
-          <Text style={s.body}>
-            {machine?.name} · {folder}
-          </Text>
-          <Label>Session</Label>
-          <Text style={s.body}>
-            {lane.subtitle} · {lane.access}
-          </Text>
-          <Tap onPress={() => switchPane('Changes')} style={s.listRow}>
-            <Text style={[s.body, s.flex]}>Changes · {lane.changes.length}</Text>
-            <Icon name="next" color={ink.secondary} />
-          </Tap>
-        </ScrollView>
-      ) : pane === 'Changes' ? (
-        <Changes lane={lane} />
+      <Label>
+        {machine?.name} · {machine?.folders.find((f) => f.id === lane.folderId)?.name}
+      </Label>
+      <Text style={s.title}>{lane.title}</Text>
+      <Text style={s.secondary}>
+        {lane.subtitle} · {lane.access}
+      </Text>
+      <Label>Lane panes</Label>
+      <Buttons>
+        {(['Files', 'Changes', 'Artifacts', 'Subagents', 'Terminal'] as const).map((p) => (
+          <Button key={p} title={p} onPress={() => switchPane(p)} />
+        ))}
+      </Buttons>
+      <Label>Control</Label>
+      {controls.allowed('takeControl') ? (
+        <RequestButton
+          title="Take control"
+          confirm="Take control of this lane from its current controller?"
+          action={() => controls.run({ type: 'takeControl' })}
+        />
+      ) : controls.allowed('releaseControl') ? (
+        <RequestButton
+          title="Release control"
+          action={() => controls.run({ type: 'releaseControl' })}
+        />
       ) : (
+        <Text style={s.secondary}>Controller changes unavailable.</Text>
+      )}
+      {(['model', 'thinking'] as const).map((type) => (
+        <OptionPicker
+          key={type}
+          title={type === 'model' ? 'Model' : 'Thinking'}
+          selector={lane[type]}
+          choose={controls.allowed(type) ? (value) => controls.run({ type, value }) : undefined}
+        />
+      ))}
+    </>
+  )
+}
+function PaneHeader({ lane, machine, pane, switchPane, back }: LaneProps) {
+  return pane === 'Chat' ? (
+    <View
+      style={[s.row, { paddingRight: 12, borderBottomWidth: 1, borderBottomColor: ink.border }]}
+    >
+      <Back go={back} />
+      <Tap
+        accessibilityLabel={`${lane.title}, lane details`}
+        style={[s.flex, s.row, { minHeight: 44 }]}
+        onPress={() => switchPane('Details')}
+      >
+        <View style={s.flex}>
+          <Text numberOfLines={2} style={[s.body, { fontWeight: '600' }]}>
+            {lane.title}
+          </Text>
+          <Text style={s.secondary}>
+            {machine?.name} · {lane.access}
+          </Text>
+        </View>
+        <Icon name="next" color={ink.secondary} size={16} />
+      </Tap>
+    </View>
+  ) : (
+    <LaneHeader back={back} title={pane === 'Details' ? 'Lane details' : pane} />
+  )
+}
+export function LaneScreen(props: LaneProps) {
+  const { lane, machine, pane, item, switchPane, draft, send, actions, review } = props
+  const controls = laneControls(lane, !!machine?.online, actions)
+  return (
+    <>
+      <PaneHeader {...props} />
+      {!!lane.paneStatus?.[pane] && (
+        <Text accessibilityLiveRegion="polite" style={[s.secondary, { padding: 8 }]}>
+          {lane.paneStatus[pane]}
+        </Text>
+      )}
+      {pane === 'Chat' ? (
         <>
+          {(lane.reviews ?? []).slice(0, 1).map((r) => (
+            <Button
+              key={r.id}
+              title={`Review · ${r.title}`}
+              onPress={() => review(lane.key, r.id)}
+            />
+          ))}
           <Transcript lane={lane} />
-          <Composer lane={lane} draft={draft} send={send} />
+          <Composer
+            lane={lane}
+            online={!!machine?.online}
+            draft={draft}
+            controls={controls}
+            send={send}
+            pick={actions?.pickAttachment}
+          />
         </>
+      ) : (
+        <ScrollView
+          key={`${pane}:${item ?? ''}`}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={s.page}
+        >
+          {pane === 'Details' ? (
+            <>
+              <SessionDetails {...props} controls={controls} />
+              {lane.reviews?.map((r) => (
+                <Button
+                  key={r.id}
+                  title={`Review · ${r.title}`}
+                  onPress={() => review(lane.key, r.id)}
+                />
+              ))}
+            </>
+          ) : (
+            <LaneResources
+              lane={lane}
+              pane={pane}
+              item={item}
+              controls={controls}
+              open={switchPane}
+            />
+          )}
+        </ScrollView>
       )}
     </>
   )
