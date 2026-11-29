@@ -31,6 +31,10 @@ describe('app.json', () => {
     expect(phosphor.supabase.key).toMatch(/^sb_publishable_/)
     expect(phosphor.nativePush).toBe(false)
   })
+
+  it('production shell is native until the parity gate', () => {
+    expect(app.expo.extra.phosphor).not.toHaveProperty('shell')
+  })
 })
 
 describe('eas.json', () => {
