@@ -139,12 +139,15 @@ function account(config: NativeConfig, index: number) {
     else status = 404
     // React Native's global Response is the XHR polyfill, which has no readable body.
     const json = status === 204 ? undefined : JSON.stringify(value)
-    const body = json === undefined ? null : new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(new TextEncoder().encode(json))
-        controller.close()
-      },
-    })
+    const body =
+      json === undefined
+        ? null
+        : new ReadableStream<Uint8Array<ArrayBuffer>>({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode(json))
+              controller.close()
+            },
+          })
     return { status, url, redirected: false, headers: new Headers(), body }
   }
   return { fetch, socket, refresh, stop: host.stop }
