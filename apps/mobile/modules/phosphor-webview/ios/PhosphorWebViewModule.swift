@@ -48,7 +48,7 @@ final class PhosphorWebView: ExpoView, WKNavigationDelegate, WKScriptMessageHand
     // Content controllers retain handlers; the relay does not retain this view.
     config.userContentController.add(WeakRealmHandler(self), name: "PhosphorRealm")
     let view = WKWebView(frame: bounds, configuration: config)
-    if #available(iOS 16.4, *) { view.isInspectable = false }
+    view.isInspectable = false
     view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     view.navigationDelegate = self
     web = view
@@ -61,7 +61,11 @@ final class PhosphorWebView: ExpoView, WKNavigationDelegate, WKScriptMessageHand
     let origin = frame.securityOrigin
     guard message.webView === web, frame.isMainFrame,
           origin.`protocol` == RealmAssets.scheme, origin.host == RealmAssets.host, origin.port == 0,
-          let text = message.body as? String, text.utf8.count <= 64 * 1024 else { return }
+          let text = message.body as? String else { return }
+    guard text.utf8.count <= 64 * 1024 else {
+      onRealmMessage(["tooLarge": true])
+      return
+    }
     connected = true
     onRealmMessage(["text": text])
   }

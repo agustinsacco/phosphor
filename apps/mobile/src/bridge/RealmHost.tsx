@@ -21,7 +21,7 @@ type NativeViewHandle = { send(text: string): Promise<boolean> }
 
 type NativeProps = ViewProps & {
   ref?: Ref<NativeViewHandle>
-  onRealmMessage(event: { nativeEvent: { text: string } }): void
+  onRealmMessage(event: { nativeEvent: { text: string } | { tooLarge: true } }): void
   onRealmState(event: { nativeEvent: { state: Exclude<RealmState, 'stalled'> } }): void
 }
 
@@ -126,7 +126,10 @@ export function RealmHost({
     <NativeRealm
       {...props}
       ref={native}
-      onRealmMessage={(event) => receive(event.nativeEvent.text)}
+      onRealmMessage={({ nativeEvent }) => {
+        if ('tooLarge' in nativeEvent) onWireError('too-large')
+        else receive(nativeEvent.text)
+      }}
       onRealmState={(event) => {
         clearBack()
         onState(event.nativeEvent.state)

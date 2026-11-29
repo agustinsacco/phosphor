@@ -72,7 +72,10 @@ class PhosphorWebView(context: Context, appContext: AppContext) : ExpoView(conte
     WebViewCompat.addWebMessageListener(view, "PhosphorRealm", setOf(REALM_ORIGIN)) { _, message, origin, mainFrame, sender ->
       if (!mainFrame || origin.toString() != REALM_ORIGIN || message.type != WebMessageCompat.TYPE_STRING) return@addWebMessageListener
       val text = message.data ?: return@addWebMessageListener
-      if (!withinLimit(text)) return@addWebMessageListener
+      if (!withinLimit(text)) {
+        onRealmMessage(Bundle().apply { putBoolean("tooLarge", true) })
+        return@addWebMessageListener
+      }
       reply = sender
       onRealmMessage(Bundle().apply { putString("text", text) })
     }
