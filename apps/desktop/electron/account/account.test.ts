@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,7 +13,7 @@ import {
 } from './account'
 import { AuthRefused, AuthUnavailable, createGoTrue, type AuthSession, type GoTrue } from './gotrue'
 import { createVault, type Vault } from './vault'
-import { deferred, fakeBrowser, fakeCipher, session, USER } from './__fixtures__/fakes'
+import { deferred, fakeBrowser, fakeCipher, fakeSeal, session, USER } from './__fixtures__/fakes'
 
 let root: string
 let logs: string[]
@@ -212,9 +212,9 @@ describe('signing in', () => {
     })
   })
 
-  it('holds the session in memory only when the OS has no secure storage', async () => {
-    const cipher = fakeCipher({ ok: false, reason: 'no keyring' })
-    const vault = createVault(join(root, 'account'), cipher.cipher)
+  it('holds the session in memory only when saving is off', async () => {
+    const cipher = fakeCipher()
+    const vault = createVault(join(root, 'account'), cipher.cipher, { persist: false })
     const { account } = setup({ vault })
     expect(await account.signIn()).toEqual({ status: 'signed-in', user: USER, remembered: false })
     expect(readdirSync(root)).toEqual([])
@@ -245,7 +245,7 @@ describe('a remembered session', () => {
     expect(ports.refresh).toHaveBeenCalledTimes(1)
     expect(ports.refresh.mock.calls[0]![0]).toBe('refresh-0')
     expect(await vault.readToken(USER.id)).toBe('refresh-1')
-    expect(cipher.state.decrypts).toBe(2) // the read for the refresh, and the check above
+    expect(cipher.state.decrypts).toBe(0) // the token lives in a file, never the keychain
   })
 
   it('uses the access token until shortly before it expires', async () => {
@@ -289,8 +289,12 @@ describe('a remembered session', () => {
     expect(await vault.readToken(USER.id)).toBe('refresh-0')
   })
 
-  it('ends when the saved token cannot be read', async () => {
+  it('ends when an older build’s keychain token cannot be read', async () => {
     const { vault, cipher } = await remembered()
+    const dir = join(root, 'account')
+    rmSync(join(dir, 'session.txt'))
+    const older = { v: 1, userId: USER.id, refreshToken: 'refresh-0' }
+    writeFileSync(join(dir, 'session.bin'), fakeSeal(JSON.stringify(older)), { mode: 0o600 })
     cipher.state.storage = { ok: false, reason: 'no keyring' }
     const { account, ports } = setup({ vault })
     account.load()

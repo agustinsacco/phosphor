@@ -13,20 +13,16 @@ import {
 export { VaultUnreadable, type Cipher, type Storage } from './vault-token'
 
 /**
- * Where a remembered sign-in lives: the refresh token encrypted by the OS
- * (macOS Keychain, Linux Secret Service or KWallet), and a
- * user-only plain token on Linux without a keyring. A plain profile lets startup
- * say who is signed in without touching the keychain. Nothing here ever reaches
- * electron-store, a log or the renderer.
+ * Where a remembered sign-in lives: the refresh token in a file only the user
+ * can read, on every OS, beside a plain profile that lets startup say who is
+ * signed in. The OS keychain is only read, once, to move a token an older
+ * build sealed. Nothing here ever reaches electron-store, a log or the renderer.
  */
 
 export interface Vault {
-  /**
-   * What the last keychain check found, without starting another one: the
-   * view is built synchronously and must never wait on a Keychain prompt.
-   */
+  /** Whether a sign-in can be saved; synchronous, so the view never waits. */
   storage(): Storage
-  /** Never touches the keychain. On Linux, plain storage wins when both files exist. */
+  /** Never touches the keychain. 'keyring' is an older build's token, not moved yet. */
   savedMode(): 'keyring' | 'file' | null
   readProfile(): AccountUser | null
   /**
@@ -35,31 +31,27 @@ export interface Vault {
    * clear the vault straight after calling.
    */
   readToken(userId: string): Promise<string>
-  /**
-   * False when storage is disabled, or when `current()` is false once the
-   * keychain answers: nothing is written then.
-   */
+  /** False when saving is off or `current()` is false: nothing is written then. */
   save(user: AccountUser, refreshToken: string, current?: () => boolean): Promise<boolean>
   /** Throws, after trying every file, when any could not be deleted. */
   clear(): void
 }
 
-/** Electron's safeStorage, structurally, so this file never imports electron. */
+/** Electron's safeStorage, structurally, so this file never imports electron. Read-only. */
 export interface SafeStorageLike {
   isAsyncEncryptionAvailable(): Promise<boolean>
   getSelectedStorageBackend?(): string
-  encryptStringAsync(text: string): Promise<Buffer>
   decryptStringAsync(data: Buffer): Promise<{ result: string; shouldReEncrypt: boolean }>
 }
 
 /**
- * On Linux, safeStorage "encrypts" with a hard-coded key when no keyring is
- * running (backend basic_text), so availability alone is not enough there.
+ * Reads what an older build sealed; it has no way to seal anything. On Linux,
+ * safeStorage "encrypts" with a hard-coded key when no keyring is running
+ * (backend basic_text), so availability alone is not enough there.
  *
  * Only the async API: it never blocks the main process, even while macOS
  * shows a Keychain prompt, and it reads tokens the sync API wrote. Electron 46
- * removes the sync API. `shouldReEncrypt` is ignored: every refresh saves a
- * newly encrypted token anyway.
+ * removes the sync API. `shouldReEncrypt` is ignored: the secret moves to a file.
  */
 export function safeStorageCipher(api: SafeStorageLike, platform: NodeJS.Platform): Cipher {
   const available = (): Promise<boolean> => api.isAsyncEncryptionAvailable().catch(() => false)
@@ -77,30 +69,40 @@ export function safeStorageCipher(api: SafeStorageLike, platform: NodeJS.Platfor
       if (!(await available())) return { ok: false, reason: 'the system keyring is unavailable' }
       return { ok: true, kind: backend }
     },
-    encrypt: (text) => api.encryptStringAsync(text),
     decrypt: async (data) => (await api.decryptStringAsync(data)).result,
   }
 }
 
+export interface VaultOptions {
+  log?: (message: string) => void
+  uid?: () => number | undefined
+  /** False keeps every sign-in in memory: e2e, so a run never leaves a token behind. */
+  persist?: boolean
+  /** Keeps the vault folder out of backups (`fs/backup-exclusion.ts`). */
+  excludeFromBackup?: (dir: string) => void
+}
+
 /** Builds the vault's context and binds the file and token operations to it. */
-export function createVault(
-  dir: string,
-  cipher: Cipher,
-  platform: NodeJS.Platform = process.platform,
-  log: (message: string) => void = () => {},
-  uid: () => number | undefined = () => process.getuid?.(),
-): Vault {
-  // Shown only for a sign-in that could not be remembered; a save that failed
-  // before its storage check still reads the way it always did.
-  let known: Storage = { ok: false, reason: 'the sign-in could not be saved' }
-  const checked: Cipher = {
-    storage: async () => (known = await cipher.storage()),
-    encrypt: (text) => cipher.encrypt(text),
-    decrypt: (data) => cipher.decrypt(data),
+export function createVault(dir: string, keychain: Cipher, options: VaultOptions = {}): Vault {
+  const {
+    log = () => {},
+    uid = () => process.getuid?.(),
+    persist = true,
+    excludeFromBackup = () => {},
+  } = options
+  const storage: Storage = persist
+    ? { ok: true, kind: 'file' }
+    : { ok: false, reason: 'saving is off for this test run' }
+  const context: VaultContext = {
+    paths: vaultPaths(dir),
+    cipher: keychain,
+    log,
+    uid,
+    persist,
+    excludeFromBackup,
   }
-  const context: VaultContext = { paths: vaultPaths(dir), cipher: checked, platform, log, uid }
   return {
-    storage: () => known,
+    storage: () => storage,
     savedMode: () => savedTokenMode(context),
     readProfile: () => readVaultProfile(context),
     readToken: (userId) => readVaultToken(context, userId),

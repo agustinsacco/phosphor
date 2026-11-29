@@ -11,10 +11,11 @@ import { createGoTrue } from './gotrue'
 import { createVault, safeStorageCipher, type Cipher, type Vault } from './vault'
 import { accountView } from './view'
 import { createAvatarCache, fetchAvatar } from './avatar'
+import { backupExcluder } from '../fs/backup-exclusion'
 
 /**
- * Electron's half of the account: the real browser, keychain, userData and
- * window broadcast. Loads the plain profile at launch without network or keychain access.
+ * Electron's half of the account: the real browser, userData and window
+ * broadcast. Loads the plain profile at launch without network or keychain access.
  */
 
 let vault: Vault | null = null
@@ -24,7 +25,15 @@ let avatarIdentity: string | null = null
 let avatarGeneration = 0
 let avatarCache: ReturnType<typeof createAvatarCache> | null = null
 
-/** The OS keychain, unless an e2e run keeps it out (see keychainOff). */
+/** Keeps the account and service key folders out of Time Machine. */
+export const excludeFromBackup = backupExcluder(process.platform, (message) =>
+  log('account', message),
+)
+
+/**
+ * The OS keychain, read-only, for secrets an older build sealed there; unless
+ * an e2e run keeps it out (see keychainOff).
+ */
 export function cipher(): Cipher {
   if (!keychainOff(app.isPackaged, process.env)) {
     return safeStorageCipher(safeStorage, process.platform)
@@ -33,7 +42,6 @@ export function cipher(): Cipher {
     Promise.reject(new Error('the keychain is off for this test run'))
   return {
     storage: async () => ({ ok: false, reason: 'the keychain is off for this test run' }),
-    encrypt: refuse,
     decrypt: refuse,
   }
 }
@@ -53,12 +61,11 @@ function current(): Account {
   if (account) return account
   // The target first: a bad override throws before anything is half built.
   const auth = createGoTrue(supabaseTarget(app.isPackaged, process.env))
-  vault = createVault(
-    join(app.getPath('userData'), 'account'),
-    cipher(),
-    process.platform,
-    (message) => log('account', message),
-  )
+  vault = createVault(join(app.getPath('userData'), 'account'), cipher(), {
+    log: (message) => log('account', message),
+    persist: !keychainOff(app.isPackaged, process.env),
+    excludeFromBackup,
+  })
   avatarCache = createAvatarCache(join(app.getPath('userData'), 'account'))
   const built = createAccount({
     auth,

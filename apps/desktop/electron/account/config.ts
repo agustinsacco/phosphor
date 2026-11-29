@@ -12,9 +12,10 @@ export const HOSTED_SUPABASE: SupabaseTarget = {
 }
 
 /**
- * E2E keeps the keychain out of a sign-in, since a prompt would stall a hidden
- * window. Unpackaged only, like every env hook, and it can only make storage
- * stricter: the session then lives in memory, with no token saved to disk.
+ * E2E keeps a sign-in off the keychain and off disk: a prompt would stall a
+ * hidden window, and a run must not leave a token behind. Unpackaged only, like
+ * every env hook, and it can only make storage stricter: the session then
+ * lives in memory, and an older build's keychain token is never read.
  */
 export function keychainOff(packaged: boolean, env: NodeJS.ProcessEnv): boolean {
   return !packaged && env.PHOSPHOR_ACCOUNT_NO_KEYCHAIN === '1'

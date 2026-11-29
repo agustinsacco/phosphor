@@ -587,8 +587,8 @@ apps/desktop/electron/            main process — owns every side effect
                      which one bills a session (decided once, at spawn), and
                      live subscription usage
   account/           optional Phosphor sign-in: GitHub through Supabase Auth
-                     (PKCE, a one-shot loopback callback, the session in the
-                     OS keychain, or a user-only file on Linux without a keyring);
+                     (PKCE, a one-shot loopback callback, the session in a
+                     user-only file, moved once from an older build's keychain);
                      the renderer never sees a token
   control/           main-only control API client for machine listing,
                      enrollment approval and removal and readiness

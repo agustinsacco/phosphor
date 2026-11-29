@@ -179,10 +179,9 @@ function OwnerKeyRow({
   return (
     <>
       <p role="status">
-        Phosphor uses your system’s protected storage to open the key for its local service.
         {access === 'checking'
-          ? ' If your system asks for approval, respond in its own dialog, not in Phosphor.'
-          : ' Phosphor couldn’t open the key. Check that your Keychain or keyring is available, then retry.'}
+          ? 'Phosphor is opening the key for its local service. If your system asks for approval, respond in its own dialog, not in Phosphor.'
+          : 'Phosphor couldn’t open the key for its local service. An earlier version saved it in your Keychain or keyring. Check that it’s available, then retry.'}
       </p>
       {access === 'unavailable' && button('retry-owner-key', 'Retry key access')}
     </>

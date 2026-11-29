@@ -3,7 +3,6 @@ import type { AccountUser } from './gotrue'
 import { avatarUrl } from './avatar'
 import {
   clearVaultFiles,
-  removeCopiedPlain,
   removeUnsafePlain,
   vaultFileExists,
   writeVaultFile,
@@ -11,24 +10,27 @@ import {
 } from './vault-files'
 
 /**
- * Credential decisions for the account vault: which saved token is read, when
- * a plain file is trusted, and when a save may replace what is there. Never
- * logs a token, and never silently downgrades one that still decrypts.
+ * Credential decisions for the account vault. On every OS the refresh token
+ * lives in `session.txt`, a file only the user can read; it is trusted only
+ * after the checks in readOwnedDescriptor. Never logs a token.
  *
- * Every keychain operation is a promise. On macOS the first one after an
- * update can sit behind a Keychain prompt for as long as the person leaves it
- * open; a synchronous call there froze the whole main process, so Phosphor
- * could neither show its window nor quit. File reads and writes stay
- * synchronous and happen on one side of the await only, so a sign-out that
- * runs during a keychain wait cannot interleave with them.
+ * Older builds sealed it in `session.bin` with the OS keychain. That file is
+ * decrypted once, moved to `session.txt` and removed; nothing is ever written
+ * to the keychain. Ad-hoc signed macOS builds made the keychain ask again
+ * after every update (a per-build partition), which is why it is gone.
+ *
+ * The keychain read is a promise and can sit behind a prompt for as long as
+ * the person leaves it open. File reads and writes stay synchronous and happen
+ * on one side of the await only, so a sign-out during the wait cannot
+ * interleave with them.
  */
 
 export type Storage =
   { readonly ok: true; readonly kind: string } | { readonly ok: false; readonly reason: string }
 
+/** The OS keychain, read-only: it opens what an older build sealed, and never seals anything. */
 export interface Cipher {
   storage(): Promise<Storage>
-  encrypt(text: string): Promise<Buffer>
   decrypt(data: Buffer): Promise<string>
 }
 
@@ -40,6 +42,8 @@ export interface VaultContext extends VaultFileContext {
   readonly cipher: Cipher
   /** The process user, who must own a plain token; undefined refuses it. */
   readonly uid: () => number | undefined
+  /** False keeps every sign-in in memory (e2e): nothing is saved and nothing is moved. */
+  readonly persist: boolean
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -68,15 +72,10 @@ export function readVaultProfile(context: VaultContext): AccountUser | null {
   }
 }
 
-/** Never touches the keychain. On Linux, plain storage wins when both files exist. */
+/** Never touches the keychain. The file wins when both exist: it is the newer copy. */
 export function savedTokenMode(context: VaultContext): 'keyring' | 'file' | null {
-  const { paths, platform } = context
-  removeCopiedPlain(context)
-  return platform === 'linux' && vaultFileExists(paths.plain)
-    ? 'file'
-    : vaultFileExists(paths.token)
-      ? 'keyring'
-      : null
+  const { paths } = context
+  return vaultFileExists(paths.plain) ? 'file' : vaultFileExists(paths.token) ? 'keyring' : null
 }
 
 /** The encrypted file's bytes, or null when it cannot be read (reported as undecryptable). */
@@ -157,92 +156,74 @@ function readPlainToken(context: VaultContext, userId: string): string {
   }
 }
 
-type Settled = { readonly token: string } | { readonly error: unknown }
-
-function settle(read: () => string): Settled {
-  try {
-    return { token: read() }
-  } catch (error) {
-    return { error }
-  }
-}
+const tokenFits = (token: string): boolean => token.length > 0 && Buffer.byteLength(token) <= 4096
 
 /**
  * Rejects with VaultUnreadable when the token is missing, foreign or unreadable.
  *
  * The token is read from disk before the first await, so a caller may delete
  * the vault right after calling: sign-out does exactly that, then revokes with
- * what this resolves to. Up front means the encrypted file's bytes (not yet
- * decrypted), and a Linux plain token only when it is the sole copy. With both
- * files on Linux, the plain one is opened only if the encrypted one fails, as
- * before; that leftover pair is the one case a sign-out may not revoke.
+ * what this resolves to. Up front means the file's token, or an older build's
+ * encrypted bytes (not yet decrypted). With both, the file wins and the
+ * encrypted copy is removed without asking the keychain: a move that stopped
+ * between its two steps leaves exactly that.
  */
 export function readVaultToken(context: VaultContext, userId: string): Promise<string> {
-  const { paths, platform } = context
-  let sealed: Buffer | null | undefined
-  let sole: Settled | undefined
+  const { paths } = context
+  let sealed: Buffer | null
   try {
-    removeCopiedPlain(context)
-    if (!vaultFileExists(paths.token) && !vaultFileExists(paths.plain))
-      throw new VaultUnreadable('the saved sign-in is missing')
-    if (vaultFileExists(paths.token)) sealed = readSealed(context)
-    else if (platform === 'linux') sole = settle(() => readPlainToken(context, userId))
+    if (vaultFileExists(paths.plain)) {
+      const token = readPlainToken(context, userId)
+      rmSync(paths.token, { force: true })
+      return Promise.resolve(token)
+    }
+    if (!vaultFileExists(paths.token)) throw new VaultUnreadable('the saved sign-in is missing')
+    sealed = readSealed(context)
   } catch (error) {
     return Promise.reject(error)
   }
-  return finishRead(context, userId, sealed, sole)
+  return moveFromKeychain(context, userId, sealed)
 }
 
-async function finishRead(
+/** Opens an older build's token, the one keychain request, and moves it to the file. */
+async function moveFromKeychain(
   context: VaultContext,
   userId: string,
-  sealed: Buffer | null | undefined,
-  sole: Settled | undefined,
+  sealed: Buffer | null,
 ): Promise<string> {
-  const { cipher, paths, platform, log } = context
-  const storage = await cipher.storage()
+  const storage = await context.cipher.storage()
   if (!storage.ok) throw new VaultUnreadable(storage.reason)
-  if (platform !== 'linux') {
-    if (sealed === undefined) throw new VaultUnreadable('the saved sign-in is missing')
-    return decryptToken(context, userId, sealed)
-  }
-  if (sole) {
-    if ('error' in sole) throw sole.error
-    return sole.token
-  }
-  if (sealed !== undefined) {
-    let token: string | null = null
-    try {
-      token = await decryptToken(context, userId, sealed)
-    } catch (error) {
-      if (storage.kind !== 'file') throw error
-      rmSync(paths.token, { force: true })
-      log('removed an unreadable encrypted sign-in; no keyring is running')
-    }
-    if (token !== null) {
-      rmSync(paths.plain, { force: true })
-      return token
-    }
-  }
-  if (!vaultFileExists(paths.plain)) throw new VaultUnreadable('the saved sign-in is missing')
-  return readPlainToken(context, userId)
+  const token = await decryptToken(context, userId, sealed)
+  moveToFile(context, userId, sealed, token)
+  return token
 }
 
-/** Whether the encrypted file still decrypts for this user. */
-async function stillDecrypts(context: VaultContext, userId: string): Promise<boolean> {
+/**
+ * Only the file that was read is replaced: a sign-out during the prompt removed
+ * it, and a save during the prompt wrote a newer token. The encrypted copy goes
+ * only after the new file reads back. Any failure keeps it, so the next launch
+ * asks once more instead of losing the sign-in.
+ */
+function moveToFile(context: VaultContext, userId: string, sealed: Buffer | null, token: string) {
+  const { paths, log } = context
+  if (!context.persist || sealed === null || vaultFileExists(paths.plain)) return
+  if (!readSealed(context)?.equals(sealed)) return
   try {
-    await decryptToken(context, userId, readSealed(context))
-    return true
+    if (!tokenFits(token)) throw new VaultUnreadable('the saved sign-in is damaged')
+    writeVaultFile(context, paths.plain, token)
+    if (readPlainToken(context, userId) !== token) throw new VaultUnreadable('it did not read back')
+    rmSync(paths.token, { force: true })
+    log('moved the saved sign-in out of the keychain')
   } catch {
-    return false /* The old keyring is gone. */
+    log('could not move the saved sign-in out of the keychain')
   }
 }
 
 /**
- * False when storage is disabled or `current()` turned false while the keychain
- * was busy: nothing is written then. Every write happens after the last await,
- * and only while `current()` holds, so a sign-out during a Keychain prompt is
- * never undone by a save that lands after it.
+ * False when saving is off or `current()` turned false: nothing is written then,
+ * so a sign-out is never undone by a save that lands after it. The token is
+ * written before the profile, and an older build's encrypted copy removed
+ * between them.
  */
 export async function saveVaultToken(
   context: VaultContext,
@@ -250,33 +231,15 @@ export async function saveVaultToken(
   refreshToken: string,
   current: () => boolean = () => true,
 ): Promise<boolean> {
-  const { cipher, paths, platform } = context
-  removeCopiedPlain(context)
-  const storage = await cipher.storage()
-  if (!storage.ok || (storage.kind === 'file' && platform !== 'linux')) {
+  const { paths } = context
+  if (!context.persist) {
     if (current()) clearVaultFiles(context)
     return false
   }
-  if (storage.kind === 'file') {
-    if (!refreshToken || Buffer.byteLength(refreshToken) > 4096)
-      throw new VaultUnreadable('the sign-in token is too large or empty')
-    // Never silently downgrade a token that still decrypts; one that does not is removed.
-    const encrypted = vaultFileExists(paths.token)
-    const readable = encrypted && (await stillDecrypts(context, user.id))
-    if (!current()) return false
-    if (readable)
-      throw new VaultUnreadable('refused to replace a readable encrypted sign-in with a file')
-    if (encrypted) {
-      rmSync(paths.token, { force: true })
-      context.log('removed an unreadable encrypted sign-in; no keyring is running')
-    }
-    writeVaultFile(context, paths.plain, refreshToken)
-  } else {
-    const sealed = await cipher.encrypt(JSON.stringify({ v: 1, userId: user.id, refreshToken }))
-    if (!current()) return false
-    writeVaultFile(context, paths.token, sealed)
-    rmSync(paths.plain, { force: true })
-  }
+  if (!tokenFits(refreshToken)) throw new VaultUnreadable('the sign-in token is too large or empty')
+  if (!current()) return false
+  writeVaultFile(context, paths.plain, refreshToken)
+  rmSync(paths.token, { force: true })
   writeVaultFile(context, paths.profile, JSON.stringify({ v: 1, user }))
   return true
 }

@@ -53,7 +53,7 @@ function notifyRemote(view: AccountView) {
 }
 
 /**
- * Called by Machines, or once protected storage is already open. A remembered
+ * Called by Machines, or once the owner key is open (any Keychain prompt is past). A remembered
  * profile alone is not a request to unlock the account. Open windows hear it,
  * so their machine list loads without a page visit.
  */

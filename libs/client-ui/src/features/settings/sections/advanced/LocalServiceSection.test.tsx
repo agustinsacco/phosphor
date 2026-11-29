@@ -95,7 +95,7 @@ it('says in-app why the Phosphor service is not set up yet, and what happens nex
   )
 })
 
-it('explains protected storage and offers an explicit key access retry after failure', async () => {
+it('explains the key and offers an explicit key access retry after failure', async () => {
   current = { ...ready, service: 'down', ownerKeyAccess: 'checking' }
   await show()
   expect(el.textContent).toContain('respond in its own dialog')

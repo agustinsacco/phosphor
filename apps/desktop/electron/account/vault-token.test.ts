@@ -58,15 +58,16 @@ const file = (name: string) => join(dir, name)
 const listed = () => readdirSync(dir).sort()
 const PROFILE = JSON.stringify({ v: 1, user: USER })
 
-function vault(storage: Storage = { ok: true, kind: 'file' }, platform: NodeJS.Platform = 'linux') {
+function vault(storage: Storage = { ok: true, kind: 'keychain' }, persist = true) {
   const fake = fakeCipher(storage)
   const log = vi.fn()
   const context: VaultContext = {
     paths: vaultPaths(dir),
     cipher: fake.cipher,
-    platform,
     log,
     uid: () => owner,
+    persist,
+    excludeFromBackup: () => {},
   }
   return { context, log, ...fake }
 }
@@ -96,15 +97,17 @@ describe('readVaultProfile', () => {
 })
 
 describe('savedTokenMode', () => {
-  it('reads presence only, preferring plain on Linux and ignoring it elsewhere', async () => {
+  it('reads presence only, the file winning, and never asks the keychain', async () => {
+    const { context, cipher, state } = vault()
+    const storage = vi.spyOn(cipher, 'storage')
+    expect(savedTokenMode(context)).toBeNull()
+    seed({ 'session.bin': 'x' })
+    expect(savedTokenMode(context)).toBe('keyring')
     seed({ 'session.bin': 'x', 'session.txt': 'x' })
-    const linux = vault({ ok: true, kind: 'gnome_libsecret' })
-    const storage = vi.spyOn(linux.cipher, 'storage')
-    expect(savedTokenMode(linux.context)).toBe('file')
-    expect(savedTokenMode(vault(undefined, 'darwin').context)).toBe('keyring')
-    expect(listed()).toEqual(['session.bin'])
+    expect(savedTokenMode(context)).toBe('file')
+    expect(listed()).toEqual(['session.bin', 'session.txt'])
     expect(storage).not.toHaveBeenCalled()
-    expect(linux.state.decrypts).toBe(0)
+    expect(state.decrypts).toBe(0)
   })
 })
 
@@ -114,7 +117,6 @@ describe('readVaultToken', () => {
     const secret = token()
     seed({ 'session.bin': sealed(USER.id, secret) })
     const keyring = vault({ ok: true, kind: 'kwallet5' })
-    expect(await readVaultToken(keyring.context, USER.id)).toBe(secret)
     await expect(readVaultToken(keyring.context, 'someone-else')).rejects.toThrow(
       new VaultUnreadable('the saved sign-in belongs to someone else'),
     )
@@ -162,33 +164,22 @@ describe('readVaultToken', () => {
     }
   })
 
-  it('falls back from a dead encrypted token to the plain one only without a keyring', async () => {
-    const plain = token()
-    seed({ 'profile.json': PROFILE, 'session.bin': 'junk', 'session.txt': plain })
-    await expect(
-      readVaultToken(vault({ ok: true, kind: 'kwallet' }).context, USER.id),
-    ).rejects.toThrow(new VaultUnreadable('the saved sign-in could not be decrypted'))
-    expect(listed()).toEqual(['profile.json', 'session.bin', 'session.txt'])
-    const { context, log } = vault()
-    expect(await readVaultToken(context, USER.id)).toBe(plain)
-    expect(listed()).toEqual(['profile.json', 'session.txt'])
-    expect(log.mock.calls).toEqual([
-      ['removed an unreadable encrypted sign-in; no keyring is running'],
-    ])
+  it('refuses an encrypted token that is junk, foreign or empty, keeping it', async () => {
+    const cases = [
+      [Buffer.from('junk'), 'the saved sign-in could not be decrypted'],
+      [sealed('someone-else', token()), 'the saved sign-in belongs to someone else'],
+      [sealed(USER.id, ''), 'the saved sign-in is damaged'],
+    ] as const
+    for (const [bytes, message] of cases) {
+      seed({ 'profile.json': PROFILE, 'session.bin': bytes })
+      await expect(readVaultToken(vault().context, USER.id)).rejects.toThrow(
+        new VaultUnreadable(message),
+      )
+      expect(listed()).toEqual(['profile.json', 'session.bin'])
+    }
   })
 
-  it('off Linux reads only the encrypted token, removing a plain copy first', async () => {
-    seed({ 'profile.json': PROFILE, 'session.txt': token() })
-    const { context, log } = vault({ ok: true, kind: 'file' }, 'darwin')
-    await expect(readVaultToken(context, USER.id)).rejects.toThrow(
-      new VaultUnreadable('the saved sign-in is missing'),
-    )
-    expect(openSync).not.toHaveBeenCalled()
-    expect(listed()).toEqual(['profile.json'])
-    expect(log.mock.calls).toEqual([['removed a plain sign-in file copied from Linux']])
-  })
-
-  it('reports why storage is unavailable once a token is present', async () => {
+  it('reports why the keychain is unavailable only when an encrypted token is present', async () => {
     const { context } = vault({ ok: false, reason: 'no secure storage is available' })
     await expect(readVaultToken(context, USER.id)).rejects.toThrow(
       new VaultUnreadable('the saved sign-in is missing'),
@@ -197,59 +188,51 @@ describe('readVaultToken', () => {
     await expect(readVaultToken(context, USER.id)).rejects.toThrow(
       new VaultUnreadable('no secure storage is available'),
     )
+    const secret = token()
+    seed({ 'profile.json': PROFILE, 'session.txt': secret })
+    expect(await readVaultToken(context, USER.id)).toBe(secret)
   })
 
-  it('with only a plain token and no usable storage, reports why and keeps a safe file', async () => {
-    seed({ 'profile.json': PROFILE, 'session.txt': token() })
-    const off = vault({ ok: false, reason: 'the system keyring is unavailable' })
-    await expect(readVaultToken(off.context, USER.id)).rejects.toThrow(
-      new VaultUnreadable('the system keyring is unavailable'),
-    )
+  it('moves an encrypted token to the file only when saving is on', async () => {
+    const secret = token()
+    seed({ 'profile.json': PROFILE, 'session.bin': sealed(USER.id, secret) })
+    const memory = vault(undefined, false)
+    expect(await readVaultToken(memory.context, USER.id)).toBe(secret)
+    expect(listed()).toEqual(['profile.json', 'session.bin'])
+    const { context, log } = vault()
+    expect(await readVaultToken(context, USER.id)).toBe(secret)
     expect(listed()).toEqual(['profile.json', 'session.txt'])
-    // The file is read before the storage check (sign-out may delete it next),
-    // so an unsafe one is removed here as on any other read.
-    chmodSync(file('session.txt'), 0o644)
-    await expect(readVaultToken(off.context, USER.id)).rejects.toThrow(
-      new VaultUnreadable('the system keyring is unavailable'),
-    )
-    expect(listed()).toEqual(['profile.json'])
-    expect(off.log.mock.calls).toEqual([['removed an unsafe or unreadable sign-in file']])
+    expect(log.mock.calls).toEqual([['moved the saved sign-in out of the keychain']])
+  })
+
+  it('keeps the encrypted token when the new file does not read back, and still answers', async () => {
+    const secret = token()
+    seed({ 'profile.json': PROFILE, 'session.bin': sealed(USER.id, secret) })
+    vi.mocked(openSync).mockImplementationOnce(() => {
+      throw Object.assign(new Error('fake EACCES'), { code: 'EACCES' })
+    })
+    const { context, log } = vault()
+    expect(await readVaultToken(context, USER.id)).toBe(secret)
+    expect(listed()).toEqual(['profile.json', 'session.bin'])
+    expect(log.mock.calls.at(-1)).toEqual(['could not move the saved sign-in out of the keychain'])
   })
 })
 
 describe('saveVaultToken', () => {
-  it('refuses to downgrade a readable encrypted token to a plain file', async () => {
-    const before = sealed(USER.id, token())
-    seed({ 'profile.json': PROFILE, 'session.bin': before })
-    const { context, log } = vault()
-    await expect(saveVaultToken(context, { ...USER, name: 'New' }, token())).rejects.toThrow(
-      new VaultUnreadable('refused to replace a readable encrypted sign-in with a file'),
-    )
-    expect(listed()).toEqual(['profile.json', 'session.bin'])
-    expect(readFileSync(file('session.bin'))).toEqual(before)
-    expect(readVaultProfile(context)).toEqual(USER)
-    expect(log).not.toHaveBeenCalled()
-  })
-
-  it('upgrades a plain token to the keyring, removing the plain file', async () => {
+  it('writes the file and drops an encrypted token without reading it', async () => {
     const secret = token()
-    seed({ 'profile.json': PROFILE, 'session.txt': token() })
-    const { context, state } = vault({ ok: true, kind: 'gnome_libsecret' })
-    expect(await saveVaultToken(context, USER, secret)).toBe(true)
-    expect(listed()).toEqual(['profile.json', 'session.bin'])
-    expect(await readVaultToken(context, USER.id)).toBe(secret)
-    expect(state.decrypts).toBe(1)
+    seed({ 'profile.json': PROFILE, 'session.bin': sealed(USER.id, token()) })
+    const { context, state } = vault()
+    expect(await saveVaultToken(context, { ...USER, name: 'New' }, secret)).toBe(true)
+    expect(listed()).toEqual(['profile.json', 'session.txt'])
+    expect(readFileSync(file('session.txt'), 'utf8')).toBe(secret)
+    expect(readVaultProfile(context)).toEqual({ ...USER, name: 'New' })
+    expect(state.decrypts).toBe(0)
   })
 
-  it('saves nothing and clears everything when storage is off or a file cipher is off Linux', async () => {
-    const off: [Storage, NodeJS.Platform][] = [
-      [{ ok: false, reason: 'no keyring' }, 'linux'],
-      [{ ok: true, kind: 'file' }, 'darwin'],
-    ]
-    for (const [storage, platform] of off) {
-      seed({ 'profile.json': PROFILE, 'session.bin': 'x', 'session.txt': 'x', 'avatar.json': 'x' })
-      expect(await saveVaultToken(vault(storage, platform).context, USER, token())).toBe(false)
-      expect(listed()).toEqual([])
-    }
+  it('saves nothing and clears everything when saving is off', async () => {
+    seed({ 'profile.json': PROFILE, 'session.bin': 'x', 'session.txt': 'x', 'avatar.json': 'x' })
+    expect(await saveVaultToken(vault(undefined, false).context, USER, token())).toBe(false)
+    expect(listed()).toEqual([])
   })
 })

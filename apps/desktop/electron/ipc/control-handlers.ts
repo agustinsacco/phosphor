@@ -8,9 +8,10 @@ export { controlClient, onMachinesChanged } from '../control/runtime'
 export function registerControlHandlers(): void {
   initControlRuntime()
   const client = controlClient()
-  // The account token and the service key share one protected store. Once this
-  // run has opened it, discovery costs no prompt, so a signed-in launch shows its
-  // machines without waiting for a Machines visit.
+  // An older build may have sealed both the account token and the service key in
+  // the keychain. Once this run has opened the key, any prompt is behind us and
+  // discovery costs none, so a signed-in launch shows its machines without
+  // waiting for a Machines visit.
   const startWhenOpened = () => {
     if (ownerKeyAccess.opened()) activateRemoteAccess()
   }

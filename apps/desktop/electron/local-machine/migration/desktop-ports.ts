@@ -86,7 +86,7 @@ const realpath = (path: string): string | null => {
   }
 }
 
-/** Desktop's own access to its installed service: M1's roots and its sealed owner key. */
+/** Desktop's own access to its installed service: M1's roots and its owner key. */
 function serviceAccess(): LocalDaemonAccess | null {
   if (!app.isPackaged) return null
   const roots = daemonRoots({

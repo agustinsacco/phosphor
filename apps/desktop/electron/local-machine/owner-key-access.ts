@@ -1,10 +1,11 @@
 import { join } from 'node:path'
 import { app } from 'electron'
-import { cipher } from '../account'
+import { cipher, excludeFromBackup } from '../account'
 import { loadOwnerKey, type OwnerKeyResult } from '../daemon/owner-key'
 
-/** One protected-storage request for setup, migration and socket reconnects. A refusal is sticky
- * until the user retries. An unanswered OS prompt is shared, never replaced by a second one. */
+/** One owner-key load for setup, migration and socket reconnects. A refusal is sticky until the
+ * user retries. Only a record an older build sealed asks the OS; that prompt is shared, never
+ * replaced by a second one. */
 export function createOwnerKeyAccess(load: () => Promise<OwnerKeyResult>) {
   let request: Promise<OwnerKeyResult> | undefined
   let status: 'checking' | 'unavailable' | undefined
@@ -34,7 +35,8 @@ export function createOwnerKeyAccess(load: () => Promise<OwnerKeyResult>) {
   return {
     get,
     status: () => status,
-    /** Protected storage answered this run, so reading another secret from it asks nothing more. */
+    /** The key opened this run. Any keychain prompt is behind us, so reading the account token
+     * (an older build may have sealed it too) asks nothing more. */
     opened: () => opened,
     onChange: (listener: () => void) => listeners.add(listener),
     retry() {
@@ -45,5 +47,9 @@ export function createOwnerKeyAccess(load: () => Promise<OwnerKeyResult>) {
 }
 
 export const ownerKeyAccess = createOwnerKeyAccess(() =>
-  loadOwnerKey({ dir: join(app.getPath('userData'), 'daemon'), cipher: cipher() }),
+  loadOwnerKey({
+    dir: join(app.getPath('userData'), 'daemon'),
+    cipher: cipher(),
+    excludeFromBackup,
+  }),
 )
