@@ -1,5 +1,6 @@
 import type { IpcInvokeMap } from '@phosphor/shared/ipc'
 import { MOBILE_BRIDGE_LIMITS } from '@phosphor/shared/mobile-bridge'
+import type { ApprovalReview } from './approvals'
 import type { NativeMessage, RealmWire } from './wire'
 
 export const NOT_SENT = 'Not sent: the phone was offline or in the background.'
@@ -8,6 +9,8 @@ export const UNKNOWN = 'Not confirmed. Check the lane before retrying.'
 export interface Call {
   channel: string
   args: unknown[]
+  /** Sent as `approval.review` of its reference instead of an invoke. */
+  review?: ApprovalReview
   resolve(value: unknown): void
   reject(error: Error): void
 }
@@ -40,10 +43,10 @@ export function createCalls(wire: RealmWire, adopt: (call: Call, value: unknown)
     while (state === 'open' && queued.length && inFlight.size < MOBILE_BRIDGE_LIMITS.calls) {
       const call = queued.shift()!
       try {
-        inFlight.set(
-          wire.send({ type: 'invoke', channel: call.channel, args: call.args as never }),
-          call,
-        )
+        const seq = call.review
+          ? wire.send({ type: 'approval.review', ref: call.review.ref })
+          : wire.send({ type: 'invoke', channel: call.channel, args: call.args as never })
+        inFlight.set(seq, call)
       } catch (error) {
         fail(call, (error as Error).message)
       }

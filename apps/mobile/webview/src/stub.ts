@@ -6,6 +6,7 @@ import type {
   PhosphorPlatform,
 } from '@phosphor/shared/ipc'
 import { MOBILE_BRIDGE_UPDATE } from '@phosphor/shared/mobile-bridge'
+import { createApprovals, NOT_ANSWERED } from './approvals'
 import { createCalls, type Call } from './calls'
 import { createPreviews } from './previews'
 import { createTopics, realmSurface, type RealmTopics } from './surface'
@@ -55,14 +56,17 @@ function route(topics: RealmTopics, message: Extract<NativeMessage, { type: 'rou
 /**
  * The forwarding `window.phosphor`: every invoke but the image clipboard crosses the bridge
  * after the broker answers `ready`. Authority stays native: this page holds no credential,
- * grant or approval verdict, and an approval is an ordinary invoke the broker reviews.
+ * grant or approval verdict; an approval crosses as a reference the broker reviews.
  */
 export function createRealmStub(wire: RealmWire, options: RealmStubOptions) {
   const topics = createTopics()
   const previews = createPreviews(URL)
-  const calls = createCalls(wire, (call: Call, value) =>
-    call.channel === 'hosts:filePreviewUrl' ? previews.adopt(call.args[0], value) : value,
-  )
+  const approvals = createApprovals()
+  const calls = createCalls(wire, (call: Call, value) => {
+    if (call.review) return call.review.answer(value)
+    approvals.adopt(call.channel, value)
+    return call.channel === 'hosts:filePreviewUrl' ? previews.adopt(call.args[0], value) : value
+  })
   let started = false
   let markReady: () => void = () => {}
   let failReady: (error: Error) => void = () => {}
@@ -109,8 +113,10 @@ export function createRealmStub(wire: RealmWire, options: RealmStubOptions) {
   const invoke = ((channel: IpcInvokeChannel, ...args: unknown[]) => {
     const local = REALM_CHANNELS[channel]
     if (local) return local(args)
+    const review = approvals.intercept(channel, args)
+    if (review === 'refused') return Promise.reject(new Error(NOT_ANSWERED))
     return new Promise((resolve, reject) =>
-      calls.add({ channel, args: wireArgs(args), resolve, reject }),
+      calls.add({ channel, args: wireArgs(args), ...(review && { review }), resolve, reject }),
     )
   }) as PhosphorApi['invoke']
   const api = realmSurface(invoke, topics, options.platform)
