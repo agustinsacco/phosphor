@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { ArtifactSource } from './LaneResources'
 import { Button } from './actions'
@@ -41,14 +41,18 @@ function LibrarySwitcher({ value, pick }: { value: LibraryPage; pick: (p: Librar
   )
 }
 interface LibraryProps {
+  watch?: (id: string) => void | (() => void)
   data: MobileData
   nav: Navigation
   value: LibraryPage
   select: (v: LibraryPage) => void
 }
-export function Library({ data, value, select, nav }: LibraryProps) {
+export function Library({ data, value, select, nav, watch }: LibraryProps) {
   const [expanded, setExpanded] = useState<string>()
   const [scope, setScope] = useState<string>()
+  useEffect(() => {
+    if (expanded) return watch?.(expanded)
+  }, [watch, expanded])
   const all = data.library[value],
     items = scope ? all.filter((item) => item.machineId === scope) : all
   return (

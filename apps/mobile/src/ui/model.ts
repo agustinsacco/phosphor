@@ -38,6 +38,7 @@ export interface MobileNotice {
   detail: string
   laneKey?: string
   reviewId?: string
+  machineReview?: Review
   unread: boolean
 }
 export interface Attachment {
@@ -75,6 +76,8 @@ export interface MobileActions {
   watchLane?(key: string, pane: Pane, itemId?: string): void | (() => void)
   /** Returns an opaque, owner-bound picker handle, not bytes or a file URI. null = cancelled. */
   pickAttachment?(): Promise<Attachment | null>
+  watchLibrary?(id: string): void | (() => void)
+  machineDecision?(id: string, approve: boolean): Promise<void>
   markRead?(noticeId: string): Promise<void>
   refresh?(machineId?: string): Promise<void>
   setting?(id: string, value: string, machineId?: string): Promise<void>
@@ -136,6 +139,7 @@ export interface StartLane {
  * its new lane key); reject to keep the draft. Remount the shell on owner changes. */
 export interface MobileShellProps {
   data: MobileData
+  navigationHint?: { home?: true; key?: string } | null
   contextLabel: string
   contextDescription: string
   actions?: MobileActions

@@ -18,9 +18,10 @@ export function MobileShell({
   actions,
   onCreate,
   onSend,
+  navigationHint,
 }: MobileShellProps) {
   const insets = useSafeAreaInsets()
-  const nav = useMobileNavigation(data)
+  const nav = useMobileNavigation(data, navigationHint)
   const { route } = nav
   const draft = useDrafts()
   const key = route.to === 'lane' || route.to === 'review' ? route.key : undefined

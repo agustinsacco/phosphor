@@ -45,7 +45,13 @@ export function TabPages({ data, nav, context, description, bottom, actions }: T
           {nav.tab === 'Home' && <HomeBoard data={data} scope={nav.scope} open={nav.open} />}
           {nav.tab === 'Machines' && <MachinesPage data={data} nav={nav} actions={actions} />}
           {nav.tab === 'Library' && (
-            <Library nav={nav} data={data} value={nav.library} select={nav.setLibrary} />
+            <Library
+              watch={actions?.watchLibrary}
+              nav={nav}
+              data={data}
+              value={nav.library}
+              select={nav.setLibrary}
+            />
           )}
           {nav.tab === 'Settings' && (
             <SettingsPage

@@ -92,13 +92,23 @@ export function InboxPage({ data, actions, nav }: Props) {
                 {n.detail}
               </Text>
               <Buttons>
+                {n.machineReview?.canDecide &&
+                  actions?.machineDecision &&
+                  (['Approve', 'Deny'] as const).map((title) => (
+                    <RequestButton
+                      key={title}
+                      title={title}
+                      confirm={`Confirm this decision on the originating machine?`}
+                      action={() => actions.machineDecision!(n.id, title === 'Approve')}
+                    />
+                  ))}
                 {!lane && n.laneKey && <Text style={s.secondary}>Lane unavailable.</Text>}
                 {n.reviewId && lane ? (
                   <Button title="Review" onPress={() => nav.review(lane.key, n.reviewId!)} />
                 ) : (
                   lane && <Button title="Open lane" onPress={() => nav.open(lane)} />
                 )}
-                {actions?.markRead && n.unread && (
+                {actions?.markRead && n.unread && !n.machineReview && (
                   <RequestButton title="Mark read" action={() => actions.markRead!(n.id)} />
                 )}
               </Buttons>

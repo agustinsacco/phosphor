@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { BackHandler, Keyboard } from 'react-native'
 import type { Tab } from './icons'
 import { startingMachine, type Lane, type LibraryPage, type MobileData, type Pane } from './model'
@@ -50,7 +50,7 @@ function useLastLocation() {
   }
   return { last, setLast, folders, remember }
 }
-export function useMobileNavigation(data: MobileData) {
+export function useMobileNavigation(data: MobileData, hint?: { home?: true; key?: string } | null) {
   const stack = useRouteStack(),
     { route, push, replace } = stack
   const [tab, setTab] = useState<Tab>('Home')
@@ -101,6 +101,19 @@ export function useMobileNavigation(data: MobileData) {
       filter(data.lanes.find((l) => l.key === route.key)?.machineId)
     stack.pop()
   }
+  const handled = useRef<typeof hint>(undefined)
+  useEffect(() => {
+    if (!hint || handled.current === hint) return
+    if (hint.home) pick('Home')
+    else {
+      const lane = data.lanes.find(
+        (l) => l.key === hint.key && data.machines.some((m) => m.online && m.id === l.machineId),
+      )
+      if (!lane) return
+      open(lane)
+    }
+    handled.current = hint
+  }, [data, hint, open, pick])
   useHardwareBack(route.to !== 'tabs', back)
   return {
     route,
