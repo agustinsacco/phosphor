@@ -165,6 +165,7 @@ describe('machine.owner release beside Brain Agent’s reserved lane', { timeout
     const sync = holdSync(state)
 
     const release = daemon.release()
+    expect(held.gate).toBeUndefined()
     // Brain Defrag's read before its prompt still answers; the prompt never reaches pi.
     expect((await reserved.command(agent.sessionId, { type: 'get_state' })).success).toBe(true)
     await expect(
@@ -190,6 +191,7 @@ describe('machine.owner release beside Brain Agent’s reserved lane', { timeout
     const sync = holdSync(state)
 
     const release = daemon.release()
+    expect(held.gate).toBeUndefined()
     await expect(
       reserved.command(agent.sessionId, { type: 'prompt', message: 'Defrag' }),
     ).rejects.toThrow('New work cannot start')

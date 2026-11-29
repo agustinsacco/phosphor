@@ -108,15 +108,21 @@ export interface LocalDaemonPorts {
   liveLanes?(): number
   /** Brain Agent's reserved lanes mid-turn; a release waits for none. An idle one stops in the restart. */
   busyReservedLanes?(): number
+  /**
+   * Stops new work the moment a release is accepted, before its standby write yields: no lane
+   * starts and a running pi takes reads and interrupts only. Returns the fence's lift.
+   */
+  fenceRelease?(): () => void
 }
 
 /** A release's view of run's runtime, as `run` wires it. */
 export function runtimeReleasePorts(
   parts: Pick<RunParts, 'runtime'>,
-): Pick<LocalDaemonPorts, 'liveLanes' | 'busyReservedLanes'> {
+): Pick<LocalDaemonPorts, 'liveLanes' | 'busyReservedLanes' | 'fenceRelease'> {
   return {
     liveLanes: () => parts.runtime?.liveLanes() ?? 0,
     busyReservedLanes: () => parts.runtime?.busyReservedLanes() ?? 0,
+    fenceRelease: () => parts.runtime?.life.fenceRelease() ?? (() => {}),
   }
 }
 
@@ -175,6 +181,25 @@ async function writeStandby(state: string, uid: number | undefined) {
   await syncFolder(state)
 }
 
+/**
+ * A failed standby write leaves this daemon owning its lanes only once no marker remains: then
+ * work may start again. A marker it cannot remove keeps the fence until the restart's drain.
+ */
+async function liftAfterFailedRelease(
+  state: string,
+  lift: (() => void) | undefined,
+  owning: Pick<Owning, 'standby' | 'log'>,
+) {
+  const removed = await removeStandby(state).then(
+    () => true,
+    () => false,
+  )
+  if (removed && !owning.standby()) {
+    lift?.()
+    owning.log('owner.release_failed', { fenced: false })
+  } else owning.log('owner.release_failed', { fenced: true })
+}
+
 async function syncFolder(state: string) {
   const folder = await open(state, 'r')
   try {
@@ -231,6 +256,33 @@ async function acquireWhenOwning(
   }
 }
 
+/** `machine.owner release`: refuses while lanes work, else fences new work and writes the marker. */
+async function releaseOwner(
+  context: RunContext,
+  state: string,
+  owning: Owning,
+  ports: LocalDaemonPorts,
+): Promise<boolean> {
+  if (owning.standby()) return false
+  const live = ports.liveLanes?.() ?? 0
+  if (live > 0)
+    throw new ReleaseRefused(
+      `Stop this machine's ${live} running ${live === 1 ? 'lane' : 'lanes'} first.`,
+    )
+  if ((ports.busyReservedLanes?.() ?? 0) > 0)
+    throw new ReleaseRefused('Brain Agent is working. Try again when its turn ends.')
+  // Synchronously after the checks: nothing may start between them and the restart's drain.
+  const lift = ports.fenceRelease?.()
+  try {
+    await writeStandby(state, context.uid)
+  } catch (error) {
+    await liftAfterFailedRelease(state, lift, owning)
+    throw error
+  }
+  owning.log('owner.standby_entered')
+  return true
+}
+
 export function createLocalDaemon(
   context: RunContext,
   mode: LocalModeFile,
@@ -258,19 +310,7 @@ export function createLocalDaemon(
       owning.log('owner.standby_left')
       leave()
     },
-    async release() {
-      if (owning.standby()) return false
-      const live = ports.liveLanes?.() ?? 0
-      if (live > 0)
-        throw new ReleaseRefused(
-          `Stop this machine's ${live} running ${live === 1 ? 'lane' : 'lanes'} first.`,
-        )
-      if ((ports.busyReservedLanes?.() ?? 0) > 0)
-        throw new ReleaseRefused('Brain Agent is working. Try again when its turn ends.')
-      await writeStandby(state, context.uid)
-      owning.log('owner.standby_entered')
-      return true
-    },
+    release: () => releaseOwner(context, state, owning, ports),
     restartInStandby: () => restart(),
     link: () => link,
     async beginEnrollment() {
