@@ -31,6 +31,7 @@ export interface HostConfigV1 {
   autoNameLanes?: boolean
   /** New lanes start at a lower CPU priority. Absent is off. Read at each lane start. */
   lowPriorityLanes?: boolean
+  quotaCheckpointSessions?: string[]
   contextBudget?: string
   contextFiles?: ContextFilePrefs
   /** The generated blocks lanes get at start; an absent key is on. Read at each lane start. */
@@ -73,6 +74,7 @@ const KEYS = {
     'contextFiles',
     'autoNameLanes',
     'lowPriorityLanes',
+    'quotaCheckpointSessions',
     'agentDirectives',
     'agentDirectivesByProject',
     'allowRepositoryChanges',
@@ -201,6 +203,21 @@ export function validateHostConfig(value: unknown): ConfigValidation {
     else path(repository, pointer('repositories', index))
   })
 
+  if (value.quotaCheckpointSessions !== undefined) {
+    const files = list(
+      value.quotaCheckpointSessions,
+      64,
+      '/quotaCheckpointSessions',
+      'session paths',
+    )
+    files?.forEach((file, index) => {
+      if (!isPinnedPath(file) || !file.endsWith('.jsonl'))
+        fail(
+          pointer('quotaCheckpointSessions', index),
+          'must be an absolute, normalized .jsonl path',
+        )
+    })
+  }
   errors.push(...policyErrors(value))
   if (
     value.allowRepositoryChanges !== undefined &&

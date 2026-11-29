@@ -73,6 +73,37 @@ it('ten live lanes share one nonblocking read across 100 batches; no compact or 
   }
 })
 
+it('an opted-in saved lane steers once at 95%, never at agent_end, and reports a refused steer', async () => {
+  const h = sessionFixture()
+  const enabled = vi.fn((file: string) => file === '/lanes/a.jsonl')
+  const spawn = createSessionStartup({
+    ...h.runtime,
+    checkpointEnabled: enabled,
+    usageReaders: {
+      codex: async () => ({ ok: true, snapshot: { fetchedAt: Date.now(), windows: [five(95)] } }),
+      claude: vi.fn(),
+    },
+  })
+  try {
+    await spawn({ workspacePath: '/work' }, h.sink)
+    const c = h.clients[0]!
+    c.sessionFile = '/lanes/a.jsonl'
+    const turn = batch('openai-codex', 'gpt-6.2-sol')
+    c.emit('event', turn)
+    await flush()
+    const before = c.request.mock.calls.length
+    for (let i = 0; i < 8; i++) c.emit('event', turn)
+    await flush()
+    expect(c.request.mock.calls.slice(before).map(([v]) => v.type)).toEqual(['steer'])
+    expect(enabled.mock.calls).toEqual([['/lanes/a.jsonl']])
+    expect(JSON.stringify(h.emit.mock.calls)).toContain('Checkpoint was not queued')
+    c.emit('event', { type: 'agent_end', messages: [] })
+    expect(JSON.stringify(h.emit.mock.calls)).not.toContain('Lane settled.')
+  } finally {
+    await h.registry.disposeAll()
+  }
+})
+
 it('checks only completed batches for the billed provider and never falls back to a Claude login', async () => {
   const h = fixture()
   h.sample(batch())

@@ -38,6 +38,7 @@ export function wireRuntimeStartup(
   const { machine, options, roots, machineContext, registry, budget, agentDir, accounts } = state
   return createSessionStartup({
     registry,
+    checkpointEnabled: options.checkpointEnabled,
     usageReaders: {
       codex: hostCodexUsage(machine.pi, machine.env),
       claude: async (id) => {

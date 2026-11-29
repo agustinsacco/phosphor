@@ -23,6 +23,7 @@ import {
 } from './spawn-contributions'
 
 export interface SessionStartupRuntime {
+  checkpointEnabled?: (file: string) => boolean
   usageReaders?: UsageReaders
   registry: Pick<SessionRegistry, 'create' | 'dispose'>
   /** The real folder; an owner with reserved lanes admits their folders only to their own spawns. */
@@ -155,7 +156,7 @@ async function spawnSession(
     const emit = sink(session.sessionId)
     bindStartupEvents(runtime, session, emit, accountId)
     if (sample && !launch.stub && !execution.unattended)
-      bindLaneUsage(session, accountId, sample, emit)
+      bindLaneUsage(session, accountId, sample, emit, runtime.checkpointEnabled)
     attachSpawnContributions(contributions, session, { execution, options, log: runtime.log })
     const readyAt = launch.stub ? spawned : await prepareRpc(runtime, session, accountId)
     const stagedAt = performance.now()

@@ -1,3 +1,4 @@
+import { quotaCheckpoint } from './quota-checkpoint'
 import type { LiveSession } from './session-registry'
 import type { PlanUsageWindow, SessionPush } from '@shared/models'
 import { PLAN_USAGE_STATUS_KEY } from '@shared/plan-usage'
@@ -20,9 +21,17 @@ const NORMAL = 5 * MINUTE
 /** Named Codex meters do not declare which models they govern. Keep them in
  * the detail view, but never turn one into an account-wide warning. */
 function limitingWindow(snapshot: Snapshot | undefined, model: string, now: number) {
-  if (!snapshot || snapshot.stale || now - snapshot.fetchedAt >= NORMAL) return
+  if (
+    !snapshot ||
+    snapshot.stale ||
+    !Number.isFinite(snapshot.fetchedAt) ||
+    snapshot.fetchedAt > now ||
+    now - snapshot.fetchedAt >= NORMAL
+  )
+    return
   let highest: PlanUsageWindow | undefined
   for (const w of snapshot.windows) {
+    if (!Number.isFinite(w.percentUsed) || w.percentUsed < 0 || w.percentUsed > 100) continue
     if (w.limit || (w.resetsAt !== null && w.resetsAt <= now)) continue
     const shared = w.kind === 'five_hour' || w.kind === 'weekly'
     const fable = w.label === 'Current week (Fable)' && /^claude-fable(?:-|$)/.test(model)
@@ -91,7 +100,10 @@ export function bindLaneUsage(
   accountId: string | undefined,
   sample: ReturnType<typeof createLaneUsage>,
   emit: (push: SessionPush) => void,
+  checkpointEnabled?: (file: string) => boolean,
 ): void {
+  const checkpoint = checkpointEnabled && quotaCheckpoint(session, checkpointEnabled, emit)
+  let critical = false
   let last = ''
   session.client.on('event', (event) => {
     if (
@@ -101,6 +113,15 @@ export function bindLaneUsage(
     )
       return
     const window = sample(event, accountId)
+    const high = window !== undefined && window.percentUsed >= 95
+    if (
+      high &&
+      !critical &&
+      event.message.stopReason !== 'error' &&
+      event.message.stopReason !== 'aborted'
+    )
+      checkpoint?.()
+    critical = high
     const text =
       window && window.percentUsed >= 80
         ? `Last check · ${event.message.provider} · ${window.label}: ${window.percentUsed}% used`

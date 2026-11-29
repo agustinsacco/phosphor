@@ -82,6 +82,7 @@ export interface RuntimeOptions {
   contextFiles?: () => ContextFilePrefs | undefined
   /** Whether the next lane starts at a lower CPU priority; off when absent. */
   lowPriorityLanes?: () => boolean
+  checkpointEnabled?: (file: string) => boolean
   /** Agent control for the lanes (op channel and `phosphor` tool); absent spawns as before. */
   ops?: HostOpsLanePorts
 }

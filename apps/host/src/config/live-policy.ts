@@ -68,5 +68,8 @@ export function hostLivePolicy(configPath: string, started: HostConfigV1) {
     contextFiles: () => read().contextFiles,
     contextBudget: hostContextBudget(configPath, started),
     lowPriorityLanes: () => read().lowPriorityLanes === true,
+    // Unlike a display preference, sending model input must fail closed on an invalid config.
+    checkpointEnabled: (file: string) =>
+      currentConfig(configPath)?.quotaCheckpointSessions?.includes(file) === true,
   }
 }
