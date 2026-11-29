@@ -184,6 +184,11 @@ the Host lane's pi only while this browser holds a running lane
 The [Slack thread links](lanes.md#slack-thread-links) follow the PR button in
 both headers once the lane's transcript mentions a thread.
 A confirmed action closes the sheet; a refusal stays to say why.
+At both widths the lane's chat stays mounted, hidden and inert, under the other panes, as
+Desktop's chat stays under a global page: Chat → Changes → Chat returns to the row the
+reader left, or to the tail while it was following, through a reconnect too. A lane opens
+on its latest turn, and another lane does not inherit the place
+(`apps/web/e2e/scroll-memory.spec.ts`).
 There are no tabs, machine filter or pane tab strip inside a lane. A
 reader sees the locked composer at both widths, as on Desktop ([chat](chat.md#remote-lanes)).
 Wider browsers keep the pane tabs, which end with the Session options button, and the control row

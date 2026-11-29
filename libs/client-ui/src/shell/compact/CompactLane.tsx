@@ -1,3 +1,4 @@
+import clsx from 'clsx'
 import { useLayoutStore } from '@/stores/layout'
 import { TooltipButton } from '@/components/Tooltip'
 import { lazy, Suspense, useLayoutEffect, useMemo } from 'react'
@@ -21,7 +22,7 @@ import { COMPACT_LANE_PANES } from './CompactLaneHeader'
 import { useRemoteLaneSession } from '@/features/sessions/useRemoteLaneActions'
 import { OpeningLane } from '@/features/sessions/OpeningLane'
 import { remoteLaneTitle } from '@/features/sessions/remoteLaneView'
-import type { Location } from '@/navigation/location'
+import type { LanePane, Location } from '@/navigation/location'
 const TerminalPane = lazy(() =>
   import('@/features/terminal/TerminalPane').then((m) => ({ default: m.TerminalPane })),
 )
@@ -137,11 +138,6 @@ function LanePanes({
   // A phone switches panes from the lane menu in its header (CompactLaneHeader), which
   // also carries the lane's controls; wider browsers keep tabs and Desktop's control row.
   const tabs = usePlatform().formFactor !== 'compact'
-  const terminalRefusal = useTerminalRefusal(session.phosphorId)
-  const terminalTarget = useMemo(
-    () => laneTarget(session.phosphorId, session.workspacePath),
-    [session.phosphorId, session.workspacePath],
-  )
   return (
     <div className="flex h-full min-h-0 flex-col">
       {tabs && (
@@ -165,42 +161,67 @@ function LanePanes({
           />
         </nav>
       )}
-      <div className="min-h-0 flex-1">
-        <Suspense
-          fallback={
-            <p role="status" className="p-4">
-              Loading…
-            </p>
-          }
-        >
-          {pane === 'chat' ? (
-            <ChatView
-              key={session.phosphorId}
-              sessionId={session.phosphorId}
-              workspacePath={session.workspacePath}
-              laneControls={tabs ? 'row' : 'header'}
-            />
-          ) : pane === 'files' ? (
-            <LaneFilesPane
-              key={session.phosphorId}
-              sessionId={session.phosphorId}
-              workspacePath={session.workspacePath}
-            />
-          ) : pane === 'changes' ? (
-            <LaneChangesPane key={session.phosphorId} sessionId={session.phosphorId} />
-          ) : pane === 'artifacts' ? (
-            <ArtifactsPane sessionId={session.phosphorId} workspacePath={session.workspacePath} />
-          ) : pane === 'subagents' ? (
-            <SubagentPanel sessionId={session.phosphorId} />
-          ) : pane === 'terminal' && !terminalRefusal ? (
-            <TerminalPane target={terminalTarget} />
-          ) : pane === 'terminal' ? (
-            <p className="p-4">{terminalRefusal}</p>
-          ) : (
-            <p className="p-4">This pane is unavailable.</p>
-          )}
-        </Suspense>
+      {/* Chat stays mounted under the other panes, as Desktop's chat does under a
+          global page: coming back finds the transcript where the reader left it. */}
+      <div className="relative min-h-0 flex-1">
+        <div className={clsx('h-full', pane !== 'chat' && 'invisible')} inert={pane !== 'chat'}>
+          <ChatView
+            key={session.phosphorId}
+            sessionId={session.phosphorId}
+            workspacePath={session.workspacePath}
+            laneControls={tabs ? 'row' : 'header'}
+          />
+        </div>
+        {pane !== 'chat' && (
+          <div className="bg-bg absolute inset-0">
+            <OtherPane pane={pane} session={session} />
+          </div>
+        )}
       </div>
     </div>
+  )
+}
+
+/** A lane pane other than Chat, over the Chat it leaves mounted. */
+function OtherPane({
+  pane,
+  session,
+}: {
+  pane: LanePane
+  session: { phosphorId: string; workspacePath: string }
+}): React.JSX.Element {
+  const terminalRefusal = useTerminalRefusal(session.phosphorId)
+  const terminalTarget = useMemo(
+    () => laneTarget(session.phosphorId, session.workspacePath),
+    [session.phosphorId, session.workspacePath],
+  )
+  return (
+    <Suspense
+      fallback={
+        <p role="status" className="p-4">
+          Loading…
+        </p>
+      }
+    >
+      {pane === 'files' ? (
+        <LaneFilesPane
+          key={session.phosphorId}
+          sessionId={session.phosphorId}
+          workspacePath={session.workspacePath}
+        />
+      ) : pane === 'changes' ? (
+        <LaneChangesPane key={session.phosphorId} sessionId={session.phosphorId} />
+      ) : pane === 'artifacts' ? (
+        <ArtifactsPane sessionId={session.phosphorId} workspacePath={session.workspacePath} />
+      ) : pane === 'subagents' ? (
+        <SubagentPanel sessionId={session.phosphorId} />
+      ) : pane === 'terminal' && !terminalRefusal ? (
+        <TerminalPane target={terminalTarget} />
+      ) : pane === 'terminal' ? (
+        <p className="p-4">{terminalRefusal}</p>
+      ) : (
+        <p className="p-4">This pane is unavailable.</p>
+      )}
+    </Suspense>
   )
 }
