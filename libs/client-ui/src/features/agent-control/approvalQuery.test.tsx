@@ -2,6 +2,8 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
+import { mockRemoteHosts, MOCK_HOST_ID } from '@/dev/mockRemoteLanes'
+import { useRemoteLanesStore } from '@/stores/remoteLanes'
 import { refreshPendingApprovals, useHeldApprovals, type HeldApprovals } from './approvalQuery'
 
 /* A list is held per connection: a new connection (a reconnect, another account) never
@@ -19,6 +21,11 @@ const ask = {
   items: [{ hostId: null, op: 'archive.purge', ids: ['abc'], labels: ['old lane'] }],
 }
 const ok = (data: unknown) => ({ status: 'ok', applies: 'now', text: 'Done', data })
+/** Reads go out only on the machine's current connection. */
+const connect = (machine: string, connectionToken: string): void =>
+  useRemoteLanesStore.setState({
+    hosts: { [machine]: { ...mockRemoteHosts[MOCK_HOST_ID]!, ops: true, connectionToken } },
+  })
 afterEach(() => vi.unstubAllGlobals())
 
 it('keeps a list on its own connection only', async () => {
@@ -37,12 +44,14 @@ it('keeps a list on its own connection only', async () => {
   }
   const root = createRoot(document.createElement('div'))
   try {
+    connect('m', 'one')
     await act(async () => root.render(<Probe sources={one} />))
     await act(async () => refreshPendingApprovals(one[0]!))
     expect(seen.at(-1)?.[0]?.asks?.map((a) => a.title)).toEqual(['Purge archives'])
     await act(async () => refreshPendingApprovals(one[0]!))
     expect(seen.at(-1)?.[0]).toMatchObject({ asks: [{ title: 'Purge archives' }] })
     expect(seen.at(-1)?.[0]?.error).toBeInstanceOf(Error)
+    connect('m', 'two')
     await act(async () => root.render(<Probe sources={two} />))
     expect(seen.at(-1)?.[0]).toEqual({ asks: null, error: null })
     await act(async () => refreshPendingApprovals(two[0]!))
@@ -61,11 +70,7 @@ it("forgets every list, and a read still in flight, when the client's owner chan
     .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
   vi.stubGlobal('phosphor', { invoke })
   const { clearCompactUi } = await import('@/shell/compact/compactLifecycle')
-  const { useRemoteLanesStore } = await import('@/stores/remoteLanes')
-  const { mockRemoteHosts, MOCK_HOST_ID } = await import('@/dev/mockRemoteLanes')
-  useRemoteLanesStore.setState({
-    hosts: { owned: { ...mockRemoteHosts[MOCK_HOST_ID]!, ops: true, connectionToken: 'first' } },
-  })
+  connect('owned', 'first')
   const sources = [{ machine: 'owned', connection: 'first' }]
   const seen: HeldApprovals[][] = []
   const Probe = () => {

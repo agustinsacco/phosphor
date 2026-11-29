@@ -2,6 +2,7 @@ import type { OpsRunRequest, OpsDenyCode } from '@phosphor/shared/host-protocol-
 import { parseConfirmInfo as parseSharedConfirmInfo } from '@phosphor/shared/host-protocol-ops'
 import { parseAgentPolicy, type ConfirmInfo, type AgentOpRow } from '@phosphor/shared/ops'
 import { useRemoteLanesStore } from '@/stores/remoteLanes'
+import type { HostConnectionView } from '@phosphor/shared/ipc'
 
 export class OpDenied extends Error {
   constructor(
@@ -76,9 +77,10 @@ export async function readChanges(machine: string, lane?: string, page?: string)
   if (!Array.isArray(data) || !data.every(auditRow)) throw unreadable()
   return { rows: data, next }
 }
+/** The connection a Host's agent-control ops run on now, or null while it has none. */
+export function opsConnection(host: HostConnectionView | undefined): string | null {
+  return host?.ops && host.state === 'ready' ? (host.connectionToken ?? 'ready') : null
+}
 export function useOpsConnection(machine: string) {
-  return useRemoteLanesStore((s) => {
-    const host = s.hosts[machine]
-    return host?.ops && host.state === 'ready' ? (host.connectionToken ?? 'ready') : null
-  })
+  return useRemoteLanesStore((s) => opsConnection(s.hosts[machine]))
 }

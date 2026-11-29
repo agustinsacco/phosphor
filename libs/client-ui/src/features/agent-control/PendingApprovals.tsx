@@ -1,20 +1,29 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/form'
-import type { ConfirmInfo } from '@phosphor/shared/ops'
-import { runAgentOp, useOpsConnection } from './agentOps'
+import { runAgentOp } from './agentOps'
 import { Review } from './AgentConfirmSheet'
 import { LoadError } from './useOpRead'
-import { refreshPendingApprovals, usePendingApprovals, type ApprovalSource } from './approvalQuery'
+import {
+  approvalSourceCurrent,
+  refreshPendingApprovals,
+  useApprovalConnection,
+  usePendingApprovals,
+  type ApprovalSource,
+  type MachineAsk,
+} from './approvalQuery'
 
 /** Settings → Agent: this machine's pending approvals, from the shared query. */
 export function PendingApprovals({ machine }: { machine: string }) {
-  const connection = useOpsConnection(machine) ?? machine
-  const sources = useMemo(() => [{ machine, connection }], [machine, connection])
+  const connection = useApprovalConnection(machine) ?? ''
+  const sources = useMemo(
+    () => (connection ? [{ machine, connection }] : []),
+    [machine, connection],
+  )
   const [held] = usePendingApprovals(sources, true)
   const asks = held?.asks ?? null
   const error = held?.error ?? null
   // The ask itself, not its id: a refresh that drops it must not close an open Review.
-  const [selected, setSelected] = useState<ConfirmInfo | null>(null)
+  const [selected, setSelected] = useState<MachineAsk | null>(null)
   return (
     <section>
       <h3 className="font-semibold">Pending approvals</h3>
@@ -29,13 +38,11 @@ export function PendingApprovals({ machine }: { machine: string }) {
             <span>
               {i.title} · {i.origin.label}
             </span>
-            <Button onClick={() => setSelected(i)}>Review</Button>
+            <Button onClick={() => setSelected({ source: sources[0]!, info: i })}>Review</Button>
           </li>
         ))}
       </ul>
-      {selected && (
-        <AskReview source={sources[0]!} info={selected} onClose={() => setSelected(null)} />
-      )}
+      {selected && <AskReview ask={selected} onClose={() => setSelected(null)} />}
     </section>
   )
 }
@@ -50,21 +57,23 @@ export function StaleApprovals({ source }: { source?: ApprovalSource }) {
   )
 }
 
-/** Review a machine's ask; answering it reads that machine's list again. */
-export function AskReview({
-  source,
-  info,
-  onClose,
-}: {
-  source: ApprovalSource
-  info: ConfirmInfo
-  onClose: () => void
-}) {
+/**
+ * Review a machine's ask on the connection it was read on. When that connection goes, the
+ * Review closes; a decision rechecks it before each send. Answering reads the list again.
+ */
+export function AskReview({ ask, onClose }: { ask: MachineAsk; onClose: () => void }) {
+  const { source, info } = ask
+  const current = useApprovalConnection(source.machine) === source.connection
+  useEffect(() => {
+    if (!current) onClose()
+  }, [current, onClose])
+  if (!current) return null
   return (
     <Review
       key={info.digest}
       info={info}
       onClose={onClose}
+      current={() => approvalSourceCurrent(source)}
       answer={async (approved) => {
         await runAgentOp(source.machine, approved ? 'confirm.approve' : 'confirm.deny', {
           confirmId: info.confirmId,

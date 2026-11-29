@@ -5,7 +5,7 @@ import { useMachinesStore } from '@/stores/machines'
 import { useRemoteLanesStore } from '@/stores/remoteLanes'
 import { homeSections, type BoardLane } from './boardSections'
 import { useBoardLanes } from './useBoardLanes'
-import type { MachineAskList } from '@/features/agent-control/approvalQuery'
+import type { MachineAsk, MachineAskList } from '@/features/agent-control/approvalQuery'
 import { MachineAskRows } from '@/features/agent-control/MachineAskRows'
 
 function BoardRow({ entry }: { entry: BoardLane }): React.JSX.Element {
@@ -25,11 +25,13 @@ function Section({
   title,
   lanes,
   asks,
+  onReview,
 }: {
   title: string
   lanes: BoardLane[]
   /** Machines' own asks, listed first (Needs you only). */
   asks?: MachineAskList
+  onReview?: (ask: MachineAsk) => void
 }) {
   const count = lanes.length + (asks?.asks.length ?? 0)
   if (!count && !asks?.stale) return null
@@ -38,7 +40,9 @@ function Section({
       <SectionLabel>
         {title} · {count}
       </SectionLabel>
-      {asks && <MachineAskRows asks={asks.asks} stale={asks.stale} />}
+      {asks && onReview && (
+        <MachineAskRows asks={asks.asks} stale={asks.stale} onReview={onReview} />
+      )}
       {lanes.map((entry) => (
         <BoardRow key={entry.key} entry={entry} />
       ))}
@@ -54,15 +58,18 @@ function Section({
  */
 export function HomeBoard({
   machineAsks,
+  onReviewAsk,
 }: {
   /** Machines' own asks for Needs you, where the shell reads them (`usePendingApprovals`). */
   machineAsks?: MachineAskList
+  /** Opens an ask's Review, which the shell holds (`AskReview`). */
+  onReviewAsk?: (ask: MachineAsk) => void
 } = {}): React.JSX.Element {
   const lanes = useBoardLanes()
   const firstLoad = useRemoteLanesStore((s) => s.snapshotStatus === 'loading')
   const loadingMachines = useMachinesStore((s) => s.loading && s.machines.length === 0)
   const { needsYou, working, recent } = homeSections(lanes)
-  if (!lanes.length && !machineAsks?.asks.length)
+  if (!lanes.length && !machineAsks?.asks.length && !machineAsks?.stale)
     return firstLoad || loadingMachines ? (
       <WorkspaceGroupSkeletons />
     ) : (
@@ -72,7 +79,7 @@ export function HomeBoard({
     )
   return (
     <div data-testid="home-board" className="home-board">
-      <Section title="Needs you" lanes={needsYou} asks={machineAsks} />
+      <Section title="Needs you" lanes={needsYou} asks={machineAsks} onReview={onReviewAsk} />
       <Section title="Working" lanes={working} />
       <Section title="Recent" lanes={recent} />
     </div>

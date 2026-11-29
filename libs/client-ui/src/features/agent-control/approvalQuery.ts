@@ -1,8 +1,8 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { create } from 'zustand'
 import type { ConfirmInfo } from '@phosphor/shared/ops'
 import { useRemoteLanesStore } from '@/stores/remoteLanes'
-import { machineEventKey, pendingConfirms } from './agentOps'
+import { machineEventKey, opsConnection, pendingConfirms } from './agentOps'
 
 /** A machine to read pending approvals from, on one connection to it. */
 export interface ApprovalSource {
@@ -27,26 +27,49 @@ const NONE: HeldApprovals = Object.freeze({ asks: null, error: null })
 const usePendingApprovalsStore = create<{ byMachine: Record<string, HeldOnConnection> }>(() => ({
   byMachine: {},
 }))
-const reads: Record<string, number> = {}
+let reads: Record<string, number> = {}
+/** Bumped when the client's owner changes: no read begun before then may land after. */
+let generation = 0
 
 function hold(machine: string, next: HeldOnConnection): void {
   usePendingApprovalsStore.setState((s) => ({ byMachine: { ...s.byMachine, [machine]: next } }))
 }
 
+/** The connection approvals are read and answered on now: This Mac's own, or a Host's ops. */
+export function approvalConnection(machine: string): string | null {
+  return machine === 'local'
+    ? 'local'
+    : opsConnection(useRemoteLanesStore.getState().hosts[machine])
+}
+export function useApprovalConnection(machine: string): string | null {
+  return useRemoteLanesStore((s) =>
+    machine === 'local' ? 'local' : opsConnection(s.hosts[machine]),
+  )
+}
+
+/** Whether `source` is still the connection its machine's approvals are on. */
+export function approvalSourceCurrent(source: ApprovalSource): boolean {
+  return approvalConnection(source.machine) === source.connection
+}
+
 /**
- * Read one machine's pending asks again. A failed read keeps the last good list on the
- * same connection; out-of-order replies are dropped. An ask past its expiry is not listed.
+ * Read one machine's pending asks again, on `source`'s connection only: nothing is read for
+ * a connection that is gone, and a reply that lands after its connection, its owner or a
+ * newer read is dropped. A failed read keeps the last good list on the same connection.
  */
-export function refreshPendingApprovals({ machine, connection }: ApprovalSource): void {
+export function refreshPendingApprovals(source: ApprovalSource): void {
+  const { machine, connection } = source
+  if (!approvalSourceCurrent(source)) return
   const id = (reads[machine] = (reads[machine] ?? 0) + 1)
+  const owner = generation
+  const landed = (): boolean =>
+    owner === generation && reads[machine] === id && approvalSourceCurrent(source)
   pendingConfirms(machine).then(
     (asks) => {
-      if (reads[machine] !== id) return
-      const now = Date.now()
-      hold(machine, { connection, asks: asks.filter((a) => a.expiresAt > now), error: null })
+      if (landed()) hold(machine, { connection, asks: unexpired(asks, Date.now()), error: null })
     },
     (error: unknown) => {
-      if (reads[machine] !== id) return
+      if (!landed()) return
       const held = usePendingApprovalsStore.getState().byMachine[machine]
       const asks = held?.connection === connection ? held.asks : null
       hold(machine, { connection, asks, error })
@@ -54,16 +77,60 @@ export function refreshPendingApprovals({ machine, connection }: ApprovalSource)
   )
 }
 
-/** The pending approvals each source holds, read on its own connection only. */
+/** On a change of the client's owner: forget every list and every read in flight. */
+export function clearPendingApprovals(): void {
+  generation++
+  reads = {}
+  usePendingApprovalsStore.setState({ byMachine: {} })
+}
+
+function unexpired(asks: ConfirmInfo[], now: number): ConfirmInfo[] {
+  return asks.every((a) => a.expiresAt > now) ? asks : asks.filter((a) => a.expiresAt > now)
+}
+
+/**
+ * Now, moved on when the soonest of `expiries` passes and when the window is shown again,
+ * so an ask leaves a list at its expiry whether or not a read succeeds.
+ */
+function useExpiryClock(expiries: readonly number[]): number {
+  const [now, setNow] = useState(Date.now)
+  const next = Math.min(...expiries.filter((at) => at > now))
+  useEffect(() => {
+    if (!Number.isFinite(next)) return
+    const timer = window.setTimeout(() => setNow(Date.now()), next - Date.now())
+    return () => window.clearTimeout(timer)
+  }, [next])
+  useEffect(() => {
+    const resume = (): void => setNow(Date.now())
+    window.addEventListener('focus', resume)
+    document.addEventListener('visibilitychange', resume)
+    return () => {
+      window.removeEventListener('focus', resume)
+      document.removeEventListener('visibilitychange', resume)
+    }
+  }, [])
+  return now
+}
+
+/** The unexpired pending approvals each source holds, read on its own connection only. */
 export function useHeldApprovals(sources: readonly ApprovalSource[]): HeldApprovals[] {
   const byMachine = usePendingApprovalsStore((s) => s.byMachine)
-  return useMemo(
+  const held = useMemo(
     () =>
       sources.map(({ machine, connection }) => {
-        const held = byMachine[machine]
-        return held?.connection === connection ? held : NONE
+        const entry = byMachine[machine]
+        return entry?.connection === connection ? entry : NONE
       }),
     [byMachine, sources],
+  )
+  const now = useExpiryClock(held.flatMap((h) => h.asks?.map((a) => a.expiresAt) ?? []))
+  return useMemo(
+    () =>
+      held.map((h) => {
+        const asks = h.asks && unexpired(h.asks, now)
+        return asks === h.asks ? h : { ...h, asks }
+      }),
+    [held, now],
   )
 }
 
@@ -108,8 +175,10 @@ export function usePendingApprovals(
 export function useApprovalHosts(): ApprovalSource[] {
   const key = useRemoteLanesStore((s) =>
     Object.entries(s.hosts)
-      .filter(([, host]) => host.ops && host.state === 'ready')
-      .map(([machine, host]) => `${machine}\n${host.connectionToken ?? 'ready'}`)
+      .flatMap(([machine, host]) => {
+        const connection = opsConnection(host)
+        return connection ? [`${machine}\n${connection}`] : []
+      })
       .join('\0'),
   )
   return useMemo(

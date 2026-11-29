@@ -78,31 +78,18 @@ export function Review({
   info,
   answer,
   onClose,
+  current,
 }: {
   info: ConfirmInfo
   answer: (v: boolean) => Promise<void>
   onClose?: () => void
+  /** Whether the connection the request was read on is still the one to answer on. */
+  current?: () => boolean
 }) {
   const { targets, error, retry } = useReviewedTargets(info)
   const expired = useExpired(info.expiresAt) || info.state === 'expired'
   const approvable = !expired && info.state === 'pending' && !targets?.some((t) => t.error)
-  const action = useOpAction()
-  const alive = useRef(false)
-  useEffect(() => {
-    alive.current = true
-    return () => {
-      alive.current = false
-    }
-  }, [])
-  const decide = (yes: boolean) =>
-    action.run(async () => {
-      if (yes) {
-        if (!targets || info.state !== 'pending' || Date.now() >= info.expiresAt)
-          throw Error('This request is not pending.')
-        await approveTargets(targets)
-      }
-      if (alive.current) await answer(yes)
-    })
+  const { action, decide } = useDecision(info, targets, answer, current)
   const close = () => {
     if (action.busy) return
     if (onClose) onClose()
@@ -153,6 +140,42 @@ export function Review({
       </ModalPanel>
     </ModalOverlay>
   )
+}
+
+/**
+ * Approve (relaying to every target first) or deny, once per click. Nothing is sent once
+ * the Review has closed or its connection is no longer `current`, checked before each send.
+ */
+function useDecision(
+  info: ConfirmInfo,
+  targets: Awaited<ReturnType<typeof reviewTargets>> | null,
+  answer: (v: boolean) => Promise<void>,
+  current: () => boolean = () => true,
+) {
+  const action = useOpAction()
+  const alive = useRef(false)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+  const authority = (): void => {
+    if (!current()) throw Error('This machine reconnected. Open the request again.')
+  }
+  const decide = (yes: boolean) =>
+    action.run(async () => {
+      authority()
+      if (yes) {
+        if (!targets || info.state !== 'pending' || Date.now() >= info.expiresAt)
+          throw Error('This request is not pending.')
+        await approveTargets(targets)
+      }
+      if (!alive.current) return
+      authority()
+      await answer(yes)
+    })
+  return { action, decide }
 }
 
 /** Whether `expiresAt` has passed, turning true when it does. */

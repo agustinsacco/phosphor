@@ -13,6 +13,7 @@ import { clearLaneCreates } from '@/stores/laneCreates'
 import { useMachinesStore } from '@/stores/machines'
 import { useLaneMoveStore } from '@/stores/laneMove'
 import { clearBrowserMemory } from './browserMemory'
+import { clearPendingApprovals } from '@/features/agent-control/approvalQuery'
 
 let cleanup: Promise<void> = Promise.resolve()
 export const waitForCompactCleanup = (): Promise<void> => cleanup
@@ -27,6 +28,7 @@ export function clearCompactUi(): void {
   clearBrowserMemory()
   clearDraftMemory()
   clearRoutineMemory()
+  clearPendingApprovals()
   useMachineCataloguesStore.setState({ catalogues: {} })
   useSkillsStore.setState({ byWorkspace: {}, loading: {}, error: {}, selectedDir: null })
   clearLaneCreates()
