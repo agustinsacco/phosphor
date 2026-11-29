@@ -15,51 +15,8 @@ import { bindCommands } from '../src/app-client/commands'
 export async function liveSession() {
   const t = enrolled(['sessions.read', 'sessions.control', 'workspaces.read', 'workspaces.write']),
     wire = link(t),
-    device = lifecycle(),
-    serverTime = new Date().toISOString()
-  const machine = {
-    ...t.machine,
-    label: 'Isolated Host',
-    hostname: 'fixture',
-    platform: 'linux',
-    arch: 'x64',
-    enrolledAt: serverTime,
-    hostVersion: null,
-    lastSeenAt: null,
-    state: null,
-    readiness: null,
-    lanes: null,
-  }
-  const { impl, calls } = fakeFetch({
-    [`POST ${TARGET.url}/auth/v1/token?grant_type=pkce`]: () => ({
-      status: 200,
-      body: sessionBody({ userId: t.session.ownerId, sessionId: t.session.sessionId }),
-    }),
-    [`POST ${CONTROL}/api/v1/clients`]: () => ({
-      status: 200,
-      body: { client: { id: t.session.clientId, label: 'Phone' } },
-    }),
-    [`GET ${CONTROL}/api/v1/clients`]: () => ({
-      status: 200,
-      body: {
-        clients: [
-          {
-            id: t.session.clientId,
-            label: 'Phone',
-            kind: 'desktop',
-            createdAt: serverTime,
-            lastSeenAt: null,
-            revokedAt: null,
-          },
-        ],
-      },
-    }),
-    [`GET ${CONTROL}/api/v1/machines`]: () => ({
-      status: 200,
-      body: { serverTime, machines: [machine] },
-    }),
-    [`POST ${CONTROL}/api/v1/grants`]: () => ({ status: 200, body: t.grant() }),
-  })
+    device = lifecycle()
+  const { impl, calls } = directoryFetch(t)
   const authenticate = vi.fn(async () => ({ success: true }))
   const runtime = composeNativeRuntime({
     config: { supabase: TARGET, controlUrl: CONTROL, nativePush: false },
@@ -132,4 +89,51 @@ export async function liveSession() {
     calls,
     unrelated: randomUUID(),
   }
+}
+
+function directoryFetch(t: ReturnType<typeof enrolled>) {
+  const serverTime = new Date().toISOString()
+  const machine = {
+    ...t.machine,
+    label: 'Isolated Host',
+    hostname: 'fixture',
+    platform: 'linux',
+    arch: 'x64',
+    enrolledAt: serverTime,
+    hostVersion: null,
+    lastSeenAt: null,
+    state: null,
+    readiness: null,
+    lanes: null,
+  }
+  return fakeFetch({
+    [`POST ${TARGET.url}/auth/v1/token?grant_type=pkce`]: () => ({
+      status: 200,
+      body: sessionBody({ userId: t.session.ownerId, sessionId: t.session.sessionId }),
+    }),
+    [`POST ${CONTROL}/api/v1/clients`]: () => ({
+      status: 200,
+      body: { client: { id: t.session.clientId, label: 'Phone' } },
+    }),
+    [`GET ${CONTROL}/api/v1/clients`]: () => ({
+      status: 200,
+      body: {
+        clients: [
+          {
+            id: t.session.clientId,
+            label: 'Phone',
+            kind: 'desktop',
+            createdAt: serverTime,
+            lastSeenAt: null,
+            revokedAt: null,
+          },
+        ],
+      },
+    }),
+    [`GET ${CONTROL}/api/v1/machines`]: () => ({
+      status: 200,
+      body: { serverTime, machines: [machine] },
+    }),
+    [`POST ${CONTROL}/api/v1/grants`]: () => ({ status: 200, body: t.grant() }),
+  })
 }

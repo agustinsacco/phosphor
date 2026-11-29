@@ -3,7 +3,7 @@ import { inspectRun, mergeAgents } from './subagents'
 import { parseRemoteLaneKey } from '@phosphor/shared/remote-host'
 import { MobileShell } from '../ui/MobileShell'
 import { MobileActionError, type MobileActions } from '../ui/model'
-import type { MobileClient } from '../data/mobile-client'
+import type { MobileClient, MobileSnapshot } from '../data/mobile-client'
 import type { NativeRuntime } from '../native/runtime'
 import type { Session } from './session'
 import { type navigationHint, verifiedHint } from './links'
@@ -31,37 +31,8 @@ export function LiveShell({ runtime, session, client, clientId, revision, messag
     all = useRead(prefix, () => catalogs(client, snap))?.value
   const data = project(snap, clientId, all, pickerAvailable),
     route = surface.route,
-    ids = route && parseRemoteLaneKey(route.key),
     row = data.lanes.find((l) => l.key === route?.key)
-  const paneKey =
-    row && ids && route ? JSON.stringify([prefix, row.key, route.pane, route.item]) : null
-  const pane = useRead(paneKey, () =>
-    laneRead(client, ids!.hostId, ids!.laneId, route!.pane, route!.item),
-  )
-  const run =
-    route?.pane === 'Subagents' ? row?.subagents?.find((a) => a.id === route.item) : undefined
-  const inspection = useRead(run && paneKey ? paneKey + ':inspect' : null, (signal) =>
-    inspectRun(client, ids!.hostId, ids!.laneId, run!.id, runtime.identity.randomUUID(), signal),
-  )
-  if (row && route) {
-    if (route.pane === 'Subagents')
-      mergeAgents(
-        row,
-        pane?.value?.subagents,
-        run?.id,
-        inspection?.failed ? 'Inspection unavailable.' : inspection?.value,
-      )
-    else Object.assign(row, pane?.value)
-    if (!pane || pane.failed)
-      row.paneStatus = {
-        ...row.paneStatus,
-        [route.pane]: pane?.failed ? 'Host read unavailable.' : 'Reading…',
-      }
-    row.terminals = surface.terminalRows(
-      row,
-      snap.hosts.find((h) => h.id === row.machineId)?.view?.connectionToken,
-    )
-  }
+  usePaneData(runtime, client, snap, prefix, surface, row)
   const watchLibrary = useLibrarySource(client, prefix, data, route, row)
   const active = () =>
     session.active() &&
@@ -207,4 +178,45 @@ function useLibrarySource(
   if (skill && skillText?.value && !skillText.value.binary)
     skill.detail += '\n\n' + skillText.value.content
   return watchLibrary
+}
+
+function usePaneData(
+  runtime: NativeRuntime,
+  client: MobileClient,
+  snap: MobileSnapshot,
+  prefix: string,
+  surface: ReturnType<typeof useLaneSurface>,
+  row: Lane | undefined,
+) {
+  const route = surface.route,
+    ids = route && parseRemoteLaneKey(route.key)
+  const paneKey =
+    row && ids && route ? JSON.stringify([prefix, row.key, route.pane, route.item]) : null
+  const pane = useRead(paneKey, () =>
+    laneRead(client, ids!.hostId, ids!.laneId, route!.pane, route!.item),
+  )
+  const run =
+    route?.pane === 'Subagents' ? row?.subagents?.find((a) => a.id === route.item) : undefined
+  const inspection = useRead(run && paneKey ? paneKey + ':inspect' : null, (signal) =>
+    inspectRun(client, ids!.hostId, ids!.laneId, run!.id, runtime.identity.randomUUID(), signal),
+  )
+  if (row && route) {
+    if (route.pane === 'Subagents')
+      mergeAgents(
+        row,
+        pane?.value?.subagents,
+        run?.id,
+        inspection?.failed ? 'Inspection unavailable.' : inspection?.value,
+      )
+    else Object.assign(row, pane?.value)
+    if (!pane || pane.failed)
+      row.paneStatus = {
+        ...row.paneStatus,
+        [route.pane]: pane?.failed ? 'Host read unavailable.' : 'Reading…',
+      }
+    row.terminals = surface.terminalRows(
+      row,
+      snap.hosts.find((h) => h.id === row.machineId)?.view?.connectionToken,
+    )
+  }
 }

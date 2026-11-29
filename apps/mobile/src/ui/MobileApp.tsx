@@ -124,7 +124,7 @@ function Directory({
     )
   return (
     <LiveShell
-      key={state.clientId}
+      key={JSON.stringify([state.clientId, state.enrollmentRevision])}
       runtime={runtime}
       session={session}
       hint={hint}

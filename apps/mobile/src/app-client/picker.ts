@@ -1,4 +1,5 @@
-import { File } from 'expo-file-system'
+import { bytesToBase64 } from '@phosphor/shared/base64'
+import { File, FileMode } from 'expo-file-system'
 import { Platform } from 'react-native'
 import {
   ATTACHMENT_LIMITS as limit,
@@ -38,16 +39,26 @@ export function attachmentPicker(uuid: () => string, active: () => boolean) {
       const selected = handles.map((h) => {
         const file = files.get(h)
         if (!file) throw new MobileActionError('Pick this attachment again.')
-        total += meta(file)
-        return file
+        const size = meta(file)
+        total += size
+        return { file, size }
       })
       if (total > limit.hourlyBytes)
         throw new MobileActionError('Attachments exceed the upload limit.')
       const result = []
-      for (const file of selected) {
+      for (const { file, size } of selected) {
         check()
-        meta(file)
-        result.push({ name: file.name, mime: file.type, data: await file.base64() })
+        const handle = file.open(FileMode.ReadOnly)
+        try {
+          if (handle.size !== size) throw new MobileActionError('File changed. Pick it again.')
+          const bytes = size ? await handle.readBytes(size) : new Uint8Array()
+          check()
+          if (bytes.length !== size || handle.size !== size)
+            throw new MobileActionError('File changed. Pick it again.')
+          result.push({ name: file.name, mime: file.type, data: bytesToBase64(bytes) })
+        } finally {
+          handle.close()
+        }
         check()
       }
       return result
