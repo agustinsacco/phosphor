@@ -17,7 +17,7 @@ rm -rf "$stage"
 mkdir -p "$stage"
 # The WebView realm also needs the shared UI, the libraries it imports and the Vite policy.
 git -C "$root" archive HEAD apps/mobile libs/shared libs/host-client libs/remote-api \
-  libs/client-ui libs/pi-extensions tools/vite | tar -x -C "$stage"
+  libs/client-ui libs/pi-extensions tools/vite tsconfig.base.json | tar -x -C "$stage"
 # The realm builds from these committed sources with the checkout's root install (Vite, React,
 # Tailwind): never from apps/web, and never with a second root install.
 ln -s "$root/node_modules" "$stage/node_modules"
