@@ -20,9 +20,14 @@ jobs:
   # run; the e2e, web, Supabase and site jobs run only when Nx says the PR
   # affects their app (tools/scripts/ci-scope.mjs). A main push, a workflow edit
   # and every doubt run them all.
+  # A workflow job checks out and runs the pull request's code. The
+  # self-hosted Linux runners are the owner's personal machine, so a fork PR
+  # must never reach them: only pushes, same-repository PRs and the owner's
+  # PRs count as trusted. An untrusted PR runs this scoping job alone on a
+  # GitHub-hosted runner, and every self-hosted job stays skipped.
   changes:
     name: What this change affects
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository || github.actor == 'agustinsacco') && '["self-hosted", "Linux", "X64"]' || '"ubuntu-latest"') }}
     timeout-minutes: 10
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
@@ -31,7 +36,21 @@ jobs:
       web: ${{ steps.scope.outputs.web }}
       control: ${{ steps.scope.outputs.control }}
       site: ${{ steps.scope.outputs.site }}
+      trusted: ${{ steps.trust.outputs.trusted }}
     steps:
+      - name: Trust gate
+        id: trust
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.repository }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          if [ "$EVENT" != 'pull_request' ] || [ "$HEAD_REPO" = "$BASE_REPO" ] || [ "$ACTOR" = 'agustinsacco' ]; then
+            echo 'trusted=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'trusted=false' >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
         with:
           # The PR merge commit and its base, its first parent.
@@ -57,7 +76,7 @@ jobs:
   e2e:
     name: E2E smoke (${{ matrix.os }} ${{ matrix.shard }})
     needs: changes
-    if: needs.changes.outputs.e2e == 'true'
+    if: needs.changes.outputs.e2e == 'true' && needs.changes.outputs.trusted == 'true'
     runs-on: ${{ matrix.os == 'macos' && 'macos-15' || fromJSON('["self-hosted","Linux","X64"]') }}
     timeout-minutes: 45
     strategy:
@@ -138,6 +157,8 @@ jobs:
 
   checks:
     name: Typecheck · lint · format · size ratchet
+    needs: changes
+    if: needs.changes.outputs.trusted == 'true'
     runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 15
     env:
@@ -176,6 +197,8 @@ jobs:
   # image (foundation-wiring.test.ts pins each).
   unit:
     name: Unit tests
+    needs: changes
+    if: needs.changes.outputs.trusted == 'true'
     runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 30
     steps:
@@ -210,7 +233,7 @@ jobs:
   web-e2e:
     name: Web · ${{ matrix.browser }}
     needs: changes
-    if: needs.changes.outputs.web == 'true'
+    if: needs.changes.outputs.web == 'true' && needs.changes.outputs.trusted == 'true'
     runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 15
     strategy:
@@ -249,7 +272,7 @@ jobs:
   control-schema:
     name: Control schema · local Supabase · RLS
     needs: changes
-    if: needs.changes.outputs.control == 'true'
+    if: needs.changes.outputs.control == 'true' && needs.changes.outputs.trusted == 'true'
     runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 30
     env:
@@ -299,7 +322,7 @@ jobs:
     # only runs after a merge — this catches a broken page on the PR instead.
     name: Site · astro check · build · browser checks
     needs: changes
-    if: needs.changes.outputs.site == 'true'
+    if: needs.changes.outputs.site == 'true' && needs.changes.outputs.trusted == 'true'
     runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 15
     steps:
@@ -343,5 +366,8 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "$RESULTS"
+          if [ "${{ needs.changes.outputs.trusted }}" != 'true' ]; then
+            echo "::warning::Untrusted fork PR: the self-hosted jobs were skipped. Push the change to a branch in this repository for full CI."
+          fi
           [ "$SCOPE" = success ] || { echo "::error::the changes job ended $SCOPE"; exit 1; }
           for r in $RESULTS; do case "$r" in success|skipped) ;; *) echo "::error::a required job ended $r"; exit 1;; esac; done
