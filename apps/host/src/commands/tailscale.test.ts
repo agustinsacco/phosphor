@@ -1,3 +1,14 @@
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  rmdirSync,
+  symlinkSync,
+  utimesSync,
+} from 'node:fs'
+import { tmpdir, userInfo } from 'node:os'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeMachine, type FakeMachine } from '../__fixtures__/machine'
 import type { ProbeResult } from '../machine/probe'
@@ -29,9 +40,19 @@ function fake(
   code = 0,
   statusText = status,
   extra: Partial<ProbeResult> = {},
+  operator = userInfo().username,
 ) {
   let changed = false
   const probe = vi.fn(async (_file: string, args: readonly string[]): Promise<ProbeResult> => {
+    if (args[0] === 'debug')
+      return {
+        stdout: JSON.stringify({ OperatorUser: operator }),
+        stderr: '',
+        code: 0,
+        signal: null,
+        timedOut: false,
+        truncated: false,
+      }
     const mutation = args[1] !== 'status' && args[0] !== 'status'
     const stdout =
       args[0] === 'status' ? statusText : mutation ? 'private output' : changed ? after : initial
@@ -58,7 +79,8 @@ const mutationArgs = (action: 'enable' | 'disable') =>
   action === 'enable'
     ? ['serve', '--bg', `--https=${port}`, `http://127.0.0.1:${port}`]
     : ['serve', `--https=${port}`, 'off']
-const calls = (ports: ReturnType<typeof fake>) => ports.probe.mock.calls.map((call) => call[1])
+const calls = (ports: ReturnType<typeof fake>) =>
+  ports.probe.mock.calls.map((call) => call[1]).filter((args) => args[0] !== 'debug')
 
 describe('phosphor tailscale', () => {
   it.each(['enable', 'disable'] as const)(
@@ -266,5 +288,55 @@ describe('the Host-wide Tailscale lock', () => {
       `--https=${bound}`,
       `http://127.0.0.1:${bound}`,
     ])
+  })
+})
+
+describe('the write path', () => {
+  it('shares one lock between a config and a symlink to it in another folder', async () => {
+    const other = realpathSync(mkdtempSync(join(tmpdir(), 'phosphor-link-')))
+    const link = join(other, 'config.json')
+    symlinkSync(machine.configPath, link)
+    const release = await acquireTailscaleLock(machine.configPath, process.getuid?.())
+    try {
+      const ports = fake('{}', ours)
+      const found = await runTailscale({ ...context(), configPath: link }, 'enable', ports)
+      expect(found.message).toContain('Another Tailscale change is running')
+      expect(ports.probe).not.toHaveBeenCalled()
+    } finally {
+      await release()
+      rmSync(other, { recursive: true, force: true })
+    }
+  })
+
+  it('names the exact file a crashed change left behind', async () => {
+    const gate = join(dirname(machine.configPath), 'identity', '.tailscale-lock-recovery')
+    const release = await acquireTailscaleLock(machine.configPath, process.getuid?.())
+    mkdirSync(gate)
+    const old = new Date(Date.now() - 3_600_000)
+    utimesSync(gate, old, old)
+    try {
+      const found = await runTailscale(context(), 'enable', fake('{}', ours))
+      expect(found).toMatchObject({ exitCode: 75 })
+      expect(found.message).toContain(gate)
+    } finally {
+      rmdirSync(gate)
+      await release()
+    }
+  })
+
+  it('refuses before the write once the caller has closed', async () => {
+    const ports = fake('{}', ours)
+    const found = await runTailscale(context(), 'enable', ports, { open: () => false })
+    expect(found.message).toContain('shutting down')
+    expect(calls(ports).some((args) => args.includes('--bg'))).toBe(false)
+  })
+
+  it('on Linux checks the operator under the lock, right before every write', async () => {
+    const ports = fake('{}', ours, 0, status, {}, 'root')
+    const found = await runTailscale(context(), 'enable', ports, { user: 'ada' })
+    expect(found).toMatchObject({ exitCode: 75, message: 'Run: sudo tailscale set --operator=ada' })
+    expect(calls(ports).some((args) => args.includes('--bg'))).toBe(false)
+    const already = fake(ours, ours, 0, status, {}, 'root')
+    expect((await runTailscale(context(), 'enable', already, { user: 'ada' })).exitCode).toBe(0)
   })
 })

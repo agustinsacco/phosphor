@@ -50,3 +50,18 @@ it('is unsupported on a Host that does not manage its own route', async () => {
   )
   expect(refused).toMatchObject({ code: 'unsupported' })
 })
+
+it('asks to retry with busy while the listener is not bound yet', async () => {
+  const handlers = domainHandlers({
+    ...base,
+    reach: async () => ({
+      exitCode: 69,
+      message: 'Not listening yet.',
+      state: 'unknown' as const,
+      endpoint: null,
+      retry: true,
+    }),
+  })
+  const refused = await handlers['machine.reach']!({}, ctx).catch((error: unknown) => error)
+  expect(refused).toMatchObject({ code: 'busy' })
+})

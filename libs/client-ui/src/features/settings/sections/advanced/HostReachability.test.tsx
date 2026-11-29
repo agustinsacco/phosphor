@@ -111,23 +111,20 @@ it('shows the Host’s refusal and keeps the action', async () => {
   expect(button()).toBeDefined()
 })
 
-it('offers the action again when the published address goes away while Settings is open', async () => {
+it('keeps the action while the address is absent; the published note lasts three minutes', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   await render()
   const button = () =>
     [...container.querySelectorAll('button')].find(
       (b) => b.textContent === 'Make reachable from other devices',
     )
   await act(async () => button()!.click())
-  expect(button()).toBeUndefined()
-  const setEndpoint = (endpoint: string | null) =>
-    act(() =>
-      useMachinesStore.setState((s) => ({
-        machines: s.machines.map((m) => ({ ...m, endpoint })),
-      })),
-    )
-  await setEndpoint('https://studio.tail123.ts.net:47615')
-  expect(container.textContent).toContain('Reachable')
-  await setEndpoint(null)
+  expect(container.textContent).toContain('Published.')
   expect(button()).toBeDefined()
+  await act(async () => vi.advanceTimersByTime(179_000))
+  expect(container.textContent).toContain('Published.')
+  await act(async () => vi.advanceTimersByTime(1_000))
   expect(container.textContent).not.toContain('Published.')
+  expect(button()).toBeDefined()
+  vi.useRealTimers()
 })

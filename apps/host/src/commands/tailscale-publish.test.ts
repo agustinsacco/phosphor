@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeMachine, type FakeMachine } from '../__fixtures__/machine'
 import type { ProbeResult } from '../machine/probe'
-import { createEnrollPublish, publishRoute } from './tailscale-publish'
+import { guardPublishes, publishRoute } from './tailscale-publish'
 
 const name = 'bee.tail123.ts.net'
 /** The running listener's port, which differs from `api.port` on disk (47615). */
@@ -108,19 +108,65 @@ describe('publishRoute', () => {
   })
 })
 
-describe('createEnrollPublish', () => {
-  it('publishes once, on the listener a fresh enrollment opened, at its port', () => {
-    const publish = vi.fn()
-    const steps = createEnrollPublish(publish)
-    steps.listening(bound)
-    expect(publish).not.toHaveBeenCalled()
-    steps.enrolled({ exitCode: 1 })
-    steps.listening(bound)
-    expect(publish).not.toHaveBeenCalled()
-    steps.enrolled({ exitCode: 0 })
-    expect(publish).not.toHaveBeenCalled()
-    steps.listening(bound)
-    steps.listening(bound)
-    expect(publish).toHaveBeenCalledExactlyOnceWith(bound)
+describe('guardPublishes', () => {
+  const outcome = { exitCode: 0, message: 'ok', state: 'ours' as const, endpoint: null }
+  function listener(port: number | null = bound) {
+    const order: string[] = []
+    return {
+      order,
+      api: {
+        boundPort: () => port,
+        stop: async () => {
+          order.push('api.stop')
+        },
+      },
+    }
+  }
+
+  it('drains a publish already writing before it closes the listener', async () => {
+    const { api, order } = listener()
+    const guarded = guardPublishes(api)
+    let finish: () => void = () => {}
+    const writing = guarded.publish(async (port, open) => {
+      expect(port).toBe(bound)
+      expect(open()).toBe(true)
+      await new Promise<void>((resolve) => (finish = resolve))
+      order.push('write')
+      return outcome
+    })
+    const stopping = guarded.stop()
+    await Promise.resolve()
+    expect(order).toEqual([])
+    finish()
+    await stopping
+    expect(order).toEqual(['write', 'api.stop'])
+    expect(await writing).toBe(outcome)
+  })
+
+  it('a publish not yet at its write sees the listener closing; a later one never starts', async () => {
+    const { api } = listener()
+    const guarded = guardPublishes(api)
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const opened: boolean[] = []
+    const racing = guarded.publish(async (_port, open) => {
+      await gate
+      opened.push(open())
+      return outcome
+    })
+    const stopping = guarded.stop()
+    release()
+    await stopping
+    await racing
+    expect(opened).toEqual([false])
+    const work = vi.fn()
+    expect(await guarded.publish(work)).toMatchObject({ exitCode: 75, endpoint: null })
+    expect(work).not.toHaveBeenCalled()
+  })
+
+  it('asks the caller to retry while the listener is not bound', async () => {
+    const work = vi.fn()
+    expect(await guardPublishes(listener(null).api).publish(work)).toMatchObject({ retry: true })
+    expect(work).not.toHaveBeenCalled()
   })
 })
