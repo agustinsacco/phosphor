@@ -28,6 +28,7 @@ vi.mock('@/stores/remoteLanes', async (original) => ({
 }))
 
 afterEach(() => {
+  transcript.covered = []
   document.body.innerHTML = ''
   useRemoteLanesStore.setState({ hosts: {}, snapshotStatus: 'idle', filter: 'local' })
   useSessionsStore.setState({ live: {} })
@@ -35,7 +36,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('unmounts the composer and covers the transcript while another pane shows', async () => {
+function arrange(): void {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const hosts = structuredClone(mockRemoteHosts)
   hosts[MOCK_HOST_ID]!.lanes[0]!.control.controller = { self: true, label: 'Me', connected: true }
@@ -46,6 +47,9 @@ it('unmounts the composer and covers the transcript while another pane shows', a
     },
   })
   useChatStore.getState().ensure(mockRemoteInfo.sessionId)
+}
+
+function mount() {
   const el = document.createElement('div')
   document.body.append(el)
   const root = createRoot(el)
@@ -58,6 +62,12 @@ it('unmounts the composer and covers the transcript while another pane shows', a
         </PlatformProvider>,
       ),
     )
+  return { el, root, show }
+}
+
+it('unmounts the composer and covers the transcript while another pane shows', async () => {
+  arrange()
+  const { el, root, show } = mount()
   try {
     await show('chat')
     expect(el.textContent).toContain('PHX composer')
@@ -70,6 +80,25 @@ it('unmounts the composer and covers the transcript while another pane shows', a
     await show('chat')
     expect(el.textContent).toContain('PHX composer')
     expect(transcript.covered.at(-1)).toBe(false)
+  } finally {
+    act(() => root.unmount())
+  }
+})
+
+it('mounts no transcript on a pane opened directly, then keeps Chat once it was shown', async () => {
+  arrange()
+  const { el, root, show } = mount()
+  try {
+    await show('changes')
+    await vi.waitFor(() => expect(el.textContent).toContain('PHX changes'))
+    expect(el.textContent).not.toContain('PHX transcript')
+    expect(transcript.covered).toEqual([])
+    await show('chat')
+    expect(el.textContent).toContain('PHX transcript')
+    await show('changes')
+    await vi.waitFor(() => expect(el.textContent).toContain('PHX changes'))
+    expect(el.textContent).toContain('PHX transcript')
+    expect(transcript.covered.at(-1)).toBe(true)
   } finally {
     act(() => root.unmount())
   }
