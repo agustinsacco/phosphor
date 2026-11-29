@@ -4,6 +4,7 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
     "types": ["node", "vite/client"],
+    "allowImportingTsExtensions": true,
     // The React Native app's own node_modules sit nearer than the repository install the
     // page bundles (vite.config.mts pins the same packages). Base paths are repeated.
     "paths": {
