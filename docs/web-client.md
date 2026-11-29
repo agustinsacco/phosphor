@@ -199,7 +199,9 @@ At both widths the lane's chat stays mounted, hidden and inert, under the other 
 Desktop's chat stays under a global page: Chat → Changes → Chat returns to the row the
 reader left, or to the tail while it was following, through a reconnect too. A lane opens
 on its latest turn, and another lane does not inherit the place
-(`apps/web/e2e/scroll-memory.spec.ts`).
+(`apps/web/e2e/scroll-memory.spec.ts`). While covered, its transcript holds the rows it
+showed and catches up when Chat returns (`useShownChat`), and its composer, status strip and
+fork picker are unmounted, so no menu they portal outlives the switch; the draft is kept.
 There are no tabs, machine filter or pane tab strip inside a lane. A
 reader sees the locked composer at both widths, as on Desktop ([chat](chat.md#remote-lanes)).
 Wider browsers keep the pane tabs, whose Subagents tab carries Desktop's badge and which end with the Session options button, and the control row
