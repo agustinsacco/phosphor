@@ -23,14 +23,14 @@ export function MobileShell({
   const nav = useMobileNavigation(data)
   const { route } = nav
   const draft = useDrafts()
-  const lane = route.to === 'lane' ? data.lanes.find((l) => l.key === route.key) : undefined
-  const watch = actions?.watchLane,
-    key = route.to === 'lane' || route.to === 'review' ? route.key : undefined
-  const pane = route.to === 'lane' ? route.pane : 'Chat',
-    item = route.to === 'lane' ? route.item : undefined
+  const key = route.to === 'lane' || route.to === 'review' ? route.key : undefined
+  const lane = key === undefined ? undefined : data.lanes.find(l=>l.key===key)
+  const machine = lane && data.machines.find(m=>m.id===lane.machineId)
+  const watch = actions?.watchLane, online = !!machine?.online
+  const pane = route.to === 'lane' ? route.pane : 'Chat', item = route.to === 'lane' ? route.item : undefined
   useEffect(() => {
-    if (key) return watch?.(key, pane, item)
-  }, [key, pane, item, watch])
+    if (online && key !== undefined) return watch?.(key, pane, item)
+  }, [online,key,pane,item,watch])
   return (
     <ScreenFrame bottom={route.to === 'tabs' ? 0 : insets.bottom}>
       {route.to === 'tabs' ? (
@@ -68,7 +68,7 @@ export function MobileShell({
         <LaneScreen
           key={lane.key}
           lane={lane}
-          machine={data.machines.find((m) => m.id === lane.machineId)}
+          machine={machine}
           actions={actions}
           item={item}
           review={nav.review}
