@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import type * as fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -11,6 +12,38 @@ import { createHostLog } from '../machine/log'
 import { createHostRuntime, type HostRuntime } from '../session/runtime'
 import { createLocalDaemon, ReleaseRefused, runtimeReleasePorts } from './run-local'
 import { localRunMachine } from './__fixtures__/run-local'
+
+/** The standby write's folder sync, held at `open` of `held.folder` until the test lets it go. */
+const held = vi.hoisted(() => ({
+  folder: undefined as string | undefined,
+  gate: undefined as Promise<void> | undefined,
+}))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof fsPromises>()
+  return {
+    ...actual,
+    open: async (...args: Parameters<typeof actual.open>) => {
+      const gate = held.gate
+      if (gate && args[0] === held.folder) {
+        held.gate = undefined
+        await gate
+      }
+      return actual.open(...args)
+    },
+  }
+})
+
+/** Holds the next sync of `folder`; `go` lets it finish, `fail` makes it throw. */
+function holdSync(folder: string) {
+  let go!: () => void
+  let fail!: (error: Error) => void
+  held.folder = folder
+  held.gate = new Promise<void>((resolve, reject) => {
+    go = resolve
+    fail = reject
+  })
+  return { go, fail }
+}
 
 const FAKE_PI = join(import.meta.dirname, '../__fixtures__/fake-pi.cjs')
 const MODE = { version: 1, enabledAt: new Date(0).toISOString(), shellEnvironment: false } as const
@@ -32,6 +65,7 @@ beforeEach(() => {
   vi.stubEnv('PATH', process.env.PATH)
 })
 afterEach(async () => {
+  held.gate = undefined
   const draining = runtime?.drain('test over')
   void runtime?.drain('test over, hurried')
   await draining
@@ -71,7 +105,7 @@ async function daemonOver(host: HostRuntime) {
     MODE,
     runtimeReleasePorts({ runtime: host }),
   )
-  return { daemon, marker: join(machine.state, HOST_SIDECARS.standby) }
+  return { daemon, state: machine.state, marker: join(machine.state, HOST_SIDECARS.standby) }
 }
 
 async function settled(client: { activity: { busy: boolean } } | undefined) {
@@ -120,5 +154,54 @@ describe('machine.owner release beside Brain Agent’s reserved lane', { timeout
 
     await expect(daemon.release()).rejects.toThrow("Stop this machine's 1 running lane first.")
     expect(existsSync(marker)).toBe(false)
+  })
+
+  it('fences new work from the moment it accepts, before the standby write finishes, and drains before unlocking', async () => {
+    const { runtime, reserved } = boot()
+    const agent = await reserved.open({ name: 'Brain Agent' }, () => {})
+    await reserved.command(agent.sessionId, { type: 'prompt', message: 'Defrag' })
+    await settled(reserved.client(agent.sessionId))
+    const { daemon, state, marker } = await daemonOver(runtime)
+    const sync = holdSync(state)
+
+    const release = daemon.release()
+    expect(held.gate).toBeUndefined()
+    // Brain Defrag's read before its prompt still answers; the prompt never reaches pi.
+    expect((await reserved.command(agent.sessionId, { type: 'get_state' })).success).toBe(true)
+    await expect(
+      reserved.command(agent.sessionId, { type: 'prompt', message: 'Defrag again' }),
+    ).rejects.toThrow('New work cannot start')
+    expect(reserved.client(agent.sessionId)?.activity.busy).toBe(false)
+    await expect(runtime.start({ repository: repo })).rejects.toThrow('takes no new work')
+    expect((await reserved.command(agent.sessionId, { type: 'abort' })).success).toBe(true)
+
+    sync.go()
+    expect(await release).toBe(true)
+    expect(existsSync(marker)).toBe(true)
+    await runtime.drain('restart in standby')
+    expect(reserved.client(agent.sessionId)).toBeUndefined()
+  })
+
+  it('lifts the fence when the standby write fails and its marker is removed again', async () => {
+    const { runtime, reserved } = boot()
+    const agent = await reserved.open({ name: 'Brain Agent' }, () => {})
+    await reserved.command(agent.sessionId, { type: 'get_state' })
+    await settled(reserved.client(agent.sessionId))
+    const { daemon, state, marker } = await daemonOver(runtime)
+    const sync = holdSync(state)
+
+    const release = daemon.release()
+    expect(held.gate).toBeUndefined()
+    await expect(
+      reserved.command(agent.sessionId, { type: 'prompt', message: 'Defrag' }),
+    ).rejects.toThrow('New work cannot start')
+    sync.fail(Object.assign(new Error('disk gone'), { code: 'EIO' }))
+    await expect(release).rejects.toThrow('disk gone')
+
+    expect(existsSync(marker)).toBe(false)
+    expect(
+      (await reserved.command(agent.sessionId, { type: 'prompt', message: 'Defrag' })).success,
+    ).toBe(true)
+    await settled(reserved.client(agent.sessionId))
   })
 })

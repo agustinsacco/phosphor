@@ -128,7 +128,7 @@ export function createRuntimeState(machine: HostMachine, options: RuntimeOptions
     createClient: (spawn) =>
       new PiRpcClient(
         { ...spawn, inheritEnv: false },
-        { log: log.write, isClosing: life.isDraining },
+        { log: log.write, isClosing: life.takesReadsOnly },
       ),
     assertCanStart: () => {
       life.assertReady()

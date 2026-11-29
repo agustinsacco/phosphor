@@ -24,10 +24,19 @@ export interface Lifecycle {
   assertReady: () => void
   /** From draining on, a running pi takes reads and interrupts only. */
   isDraining: () => boolean
+  /**
+   * An accepted owner release, from before its standby write until the restart's drain: no new
+   * work starts and a running pi takes reads and interrupts only. Returns the fence's lift.
+   */
+  fenceRelease: () => () => void
+  /** Draining or fenced by a release: what a running pi checks at each write. */
+  takesReadsOnly: () => boolean
 }
 
 export function createLifecycle(log: RuntimeLog): Lifecycle {
   let state: HostState = 'booting'
+  let releases = 0
+  const isDraining = () => !['booting', 'validating', 'ready'].includes(state)
   return {
     state: () => state,
     to(next) {
@@ -38,8 +47,22 @@ export function createLifecycle(log: RuntimeLog): Lifecycle {
     },
     assertReady() {
       if (state !== 'ready') throw new Error(`the Host is ${state}: it takes no new work`)
+      if (releases > 0)
+        throw new Error('the Host is releasing its owner lock: it takes no new work')
     },
-    isDraining: () => !['booting', 'validating', 'ready'].includes(state),
+    isDraining,
+    fenceRelease() {
+      releases++
+      log('host', 'release_fence', { fenced: true })
+      let lifted = false
+      return () => {
+        if (lifted) return
+        lifted = true
+        releases--
+        log('host', 'release_fence', { fenced: releases > 0 })
+      }
+    },
+    takesReadsOnly: () => releases > 0 || isDraining(),
   }
 }
 
