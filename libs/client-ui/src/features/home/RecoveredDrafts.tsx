@@ -31,18 +31,25 @@ async function restoreRecovered(
 
 const NOT_SAVED = 'The restored draft could not be saved with all its images. Restore it again.'
 
-function RecoveredDraftList() {
-  const [list, setList] = useState<RecoveredList | null>(null)
-  const [message, setMessage] = useState<string | null>(null)
-  /** Restored rows: 'saving' until the copy's save lands, then 'saved' (Remove from list). */
-  const [restored, setRestored] = useState<ReadonlyMap<string, 'saving' | 'saved'>>(new Map())
-  const mark = (id: string, state: 'saving' | 'saved' | null) =>
-    setRestored((rows) => {
-      const next = new Map(rows)
+type RestoredRow = 'saving' | 'saved'
+
+/** Restored rows: 'saving' until the copy's save lands, then 'saved' (Remove from list). */
+function useRestoredRows() {
+  const [rows, setRows] = useState<ReadonlyMap<string, RestoredRow>>(new Map())
+  const mark = (id: string, state: RestoredRow | null) =>
+    setRows((current) => {
+      const next = new Map(current)
       if (state) next.set(id, state)
       else next.delete(id)
       return next
     })
+  return [rows, mark] as const
+}
+
+function RecoveredDraftList() {
+  const [list, setList] = useState<RecoveredList | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
+  const [restored, mark] = useRestoredRows()
   const load = useCallback(async () => {
     try {
       // A shell or fake that does not answer the channel resolves no list: no section.
@@ -124,7 +131,7 @@ function RecoveredDraftList() {
 function RecoveredDraftRow(props: {
   draft: RecoveredDraftView
   canRestore: boolean
-  restored: 'saving' | 'saved' | null
+  restored: RestoredRow | null
   onRestore: () => void
   onDiscard: () => void
   onRemove: () => void
