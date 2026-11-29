@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { RecoveredDrafts as RecoveredList, RecoveredDraftView } from '@shared/models'
 import { ipcErrorText } from '@shared/errors'
+import { Button } from '@/components/form'
 import { usePlatform } from '@/platform/Platform'
 import { adoptSavedDraft, isEmptyDraft, useDraftsStore } from '@/stores/drafts'
 import { promptChoice } from '@/stores/prompt'
@@ -15,7 +16,10 @@ function RecoveredDraftList() {
   const [message, setMessage] = useState<string | null>(null)
   const load = useCallback(async () => {
     try {
-      setList(await window.phosphor.invoke('app:recoveredDrafts'))
+      // A shell or fake that does not answer the channel resolves no list: no section.
+      const next = (await window.phosphor.invoke('app:recoveredDrafts')) as
+        Partial<RecoveredList> | undefined
+      setList(next && Array.isArray(next.drafts) ? (next as RecoveredList) : null)
     } catch (error) {
       setMessage(`Could not read recovered drafts: ${ipcErrorText(error)}`)
     }
@@ -92,21 +96,12 @@ function RecoveredDraftRow(props: {
     <li className="flex items-center gap-3">
       <span className="text-text-secondary shrink-0">{props.draft.folder}</span>
       <span className="min-w-0 flex-1 truncate">{props.draft.firstLine || 'Untitled draft'}</span>
-      <button
-        type="button"
-        disabled={!props.canRestore}
-        className="hover:bg-bg-tertiary rounded-md px-2 py-0.5"
-        onClick={props.onRestore}
-      >
+      <Button size="xs" disabled={!props.canRestore} onClick={props.onRestore}>
         Restore
-      </button>
-      <button
-        type="button"
-        className="hover:bg-bg-tertiary rounded-md px-2 py-0.5"
-        onClick={props.onDiscard}
-      >
+      </Button>
+      <Button size="xs" onClick={props.onDiscard}>
         Discard
-      </button>
+      </Button>
     </li>
   )
 }

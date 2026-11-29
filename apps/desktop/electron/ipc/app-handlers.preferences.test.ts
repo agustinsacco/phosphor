@@ -26,6 +26,8 @@ const m = vi.hoisted(() => ({
       'setDraft',
       'clearDraft',
       'setDrafts',
+      'getRecoveredDrafts',
+      'setRecoveredDrafts',
       'realPathOrNull',
     ].map((key) => [key, vi.fn()]),
   ),
