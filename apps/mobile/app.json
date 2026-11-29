@@ -16,6 +16,7 @@
     },
     "plugins": [
       "expo-router",
+      "./plugins/with-webview-assets.cjs",
       "expo-status-bar",
       "expo-web-browser",
       [

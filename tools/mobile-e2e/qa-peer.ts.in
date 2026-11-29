@@ -7,6 +7,7 @@ import { createFakeHost } from '@phosphor/shared/qa-model/fake-host'
 import { createLoopbackPair } from '@phosphor/shared/qa-model/loopback'
 import { platformRandom } from './expo-account-ports'
 import type { NativeConfig } from './config'
+import type { NativeFetch } from './http'
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const label = 'QA Android'
@@ -73,9 +74,8 @@ function account(config: NativeConfig, index: number) {
       ),
     }
   }
-  const fetch: typeof globalThis.fetch = async (input, init = {}) => {
-    const url = String(input),
-      key = `${init.method ?? 'GET'} ${url}`
+  const fetch: NativeFetch = async (url, init) => {
+    const key = `${init.method ?? 'GET'} ${url}`
     const params = JSON.parse(String(init.body ?? '{}'))
     const control = `${iss}/api/v1`,
       auth = `${config.supabase.url}/auth/v1`
@@ -137,13 +137,18 @@ function account(config: NativeConfig, index: number) {
     )
       status = 204
     else status = 404
-    return {
-      status,
-      url,
-      redirected: false,
-      headers: new Headers(),
-      text: async () => JSON.stringify(value) ?? '',
-    } as Response
+    // React Native's global Response is the XHR polyfill, which has no readable body.
+    const json = status === 204 ? undefined : JSON.stringify(value)
+    const body =
+      json === undefined
+        ? null
+        : new ReadableStream<Uint8Array<ArrayBuffer>>({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode(json))
+              controller.close()
+            },
+          })
+    return { status, url, redirected: false, headers: new Headers(), body }
   }
   return { fetch, socket, refresh, stop: host.stop }
 }
@@ -154,8 +159,7 @@ export function createQaPeer(config: NativeConfig) {
     second = account(config, 1)
   let active = first,
     next = first
-  const fetch: typeof globalThis.fetch = (input, init) => {
-    const url = String(input)
+  const fetch: NativeFetch = (url, init) => {
     if (url === `${config.supabase.url}/auth/v1/token?grant_type=pkce`) active = next
     if (url === `${config.supabase.url}/auth/v1/token?grant_type=refresh_token`) {
       const token = JSON.parse(String(init?.body ?? '{}')).refresh_token
@@ -163,7 +167,7 @@ export function createQaPeer(config: NativeConfig) {
       if (token === second.refresh) active = second
     }
     next = active === first ? second : first
-    return active.fetch(input, init)
+    return active.fetch(url, init)
   }
   return {
     fetch,

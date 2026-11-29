@@ -61,7 +61,7 @@ export function fakeFetch(
       url: answer.url ?? url,
       redirected: false,
       headers: new Headers({ 'x-request-id': '0'.repeat(32) }),
-      text: async () => text,
+      body: new Response(text).body,
     } as unknown as Response
   }) as typeof fetch
   return { impl, calls }

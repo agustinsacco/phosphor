@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./mobile-bridge": {
+      "types": "./src/mobile-bridge.ts",
+      "default": "./src/mobile-bridge.ts"
+    },
     "./host-brain": {
       "types": "./src/host-brain.ts",
       "default": "./src/host-brain.ts"
