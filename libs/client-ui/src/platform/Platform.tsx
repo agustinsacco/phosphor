@@ -41,6 +41,8 @@ export interface Platform {
   localBrain: boolean
   /** Machines → Debug log: main keeps this client's control and Host traffic (`hosts:traffic`). */
   hostTrafficLog: boolean
+  /** This device keeps prefs of its own, so drafts This Mac's move recovered can be restored. */
+  recoveredDrafts: boolean
 }
 export const DESKTOP_PLATFORM: Platform = Object.freeze({
   formFactor: 'expanded',
@@ -63,6 +65,7 @@ export const DESKTOP_PLATFORM: Platform = Object.freeze({
   localVoice: true,
   localBrain: false,
   hostTrafficLog: true,
+  recoveredDrafts: true,
   notificationPermission: false,
 })
 /** Keep the UI available for this launch so turning Brain off doesn't remove its controls. */
@@ -93,6 +96,7 @@ export const COMPACT_PLATFORM: Platform = Object.freeze({
   localVoice: false,
   localBrain: false,
   hostTrafficLog: false,
+  recoveredDrafts: false,
   notificationPermission: true,
 })
 /** A wide browser changes presentation, never its authority or native capabilities. */

@@ -209,6 +209,8 @@ const baselineScope = {
   'app:readDraftBlob': 'app',
   'app:deleteDraftBlob': 'app',
   'app:sweepDrafts': 'app',
+  'app:recoveredDrafts': 'app',
+  'app:recoveredDraftAction': 'app',
   'app:userInfo': 'machine',
   'app:about': 'app',
   'app:saveDialog': 'machine',

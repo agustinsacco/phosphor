@@ -13,6 +13,8 @@ export interface DraftServiceDeps {
   writeBlob: (id: string, base64: string) => Promise<void>
   wouldExceedBlobCap: (bytes: number) => Promise<boolean>
   pathExists: (path: string) => Promise<boolean>
+  /** Blob ids recovered drafts hold (`recovered-drafts.ts`); never deleted here. */
+  heldBlobIds: () => Set<string>
 }
 
 export async function saveComposerDraft(
@@ -32,7 +34,8 @@ export async function deleteComposerDraftBlob(
   deps: DraftServiceDeps,
   blobId: string,
 ): Promise<void> {
-  const referenced = orphanBlobIds(deps.getDrafts(), [blobId]).length === 0
+  const referenced =
+    orphanBlobIds(deps.getDrafts(), [blobId]).length === 0 || deps.heldBlobIds().has(blobId)
   if (!referenced) await deps.deleteBlobs([blobId])
 }
 
@@ -67,6 +70,7 @@ export async function sweepComposerDrafts(deps: DraftServiceDeps): Promise<Draft
   const swept = sweepDrafts(drafts, (path) => path.startsWith('host:') || alive.has(path))
   deps.setDrafts(swept.drafts)
   const orphans = orphanBlobIds(swept.drafts, await deps.listBlobs())
-  await deps.deleteBlobs([...swept.dropped, ...orphans])
+  const held = deps.heldBlobIds()
+  await deps.deleteBlobs([...swept.dropped, ...orphans].filter((id) => !held.has(id)))
   return swept.drafts
 }

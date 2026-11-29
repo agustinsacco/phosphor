@@ -134,6 +134,12 @@ export interface AppPrefs {
    */
   drafts: Record<string, ComposerDraftRecord>
   /**
+   * Drafts This Mac's move to the Phosphor service had no lane or folder for,
+   * kept whole until restored into This Mac's home composer or discarded.
+   * Their image blobs count as referenced.
+   */
+  recoveredDrafts?: ComposerDraftRecord[]
+  /**
    * What This Mac's agents may do through the `phosphor` tool before its lanes
    * move to the Phosphor service. Written only by a surface (`policy.set`).
    */

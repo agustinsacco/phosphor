@@ -112,7 +112,13 @@ export type {
   MaintenanceReport,
 } from './models/maintenance'
 export { MAX_DRAFTS, MAX_DRAFT_BLOB_BYTES } from './models/drafts'
-export type { DraftAttachment, ComposerDraftRecord } from './models/drafts'
+export type {
+  DraftAttachment,
+  ComposerDraftRecord,
+  RecoveredDraftResult,
+  RecoveredDraftView,
+  RecoveredDrafts,
+} from './models/drafts'
 export {
   AGENT_DIRECTIVE_KEYS,
   DEFAULT_AGENT_DIRECTIVES,

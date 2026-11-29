@@ -1081,6 +1081,13 @@ export function installMockPhosphor(): void {
           return Promise.resolve(null)
         case 'app:sweepDrafts':
           return Promise.resolve({})
+        case 'app:recoveredDrafts':
+          return Promise.resolve({ homeKey: null, drafts: [] })
+        case 'app:recoveredDraftAction':
+          return Promise.resolve({
+            ok: false,
+            message: 'Nothing to recover in the browser harness.',
+          })
         case 'app:setWorktreePrefs':
           return Promise.resolve(undefined)
         case 'app:setAgentDirectives':

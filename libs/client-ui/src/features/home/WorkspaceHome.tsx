@@ -5,6 +5,7 @@ import { HostHome } from './HostHome'
 import { HomeBoard } from './HomeBoard'
 import { LocalHomeDashboard } from './LocalHomeDashboard'
 import { LocalMachineNotice } from './LocalMachineNotice'
+import { RecoveredDrafts } from './RecoveredDrafts'
 import { HomeComposerSlot } from './HomeComposerSlot'
 import { RemoteWorkspacePage } from './RemoteWorkspacePage'
 import { useComposerMachine } from './useComposerMachine'
@@ -26,10 +27,11 @@ export function WorkspaceHome(props: {
   workspacePath: string
   localSetup?: ReactNode
 }): React.JSX.Element {
-  // This Mac's move notice heads every home, whichever machine it shows.
+  // This Mac's move notice and recovered drafts head every home, whichever machine it shows.
   return (
     <div className="flex h-full min-h-0 flex-col">
       <LocalMachineNotice />
+      <RecoveredDrafts />
       <div className="min-h-0 flex-1">
         <HomeContent {...props} />
       </div>

@@ -173,6 +173,10 @@ export const IPC_WEB = {
   'app:readDraftBlob': browser,
   'app:deleteDraftBlob': browser,
   'app:sweepDrafts': browser,
+  'app:recoveredDrafts': unsupported('Recovered drafts are kept in Desktop’s own preferences.'),
+  'app:recoveredDraftAction': unsupported(
+    'Recovered drafts are kept in Desktop’s own preferences.',
+  ),
   'app:userInfo': unsupported(
     'Native settings, local paths and persistent session data are unavailable in the browser.',
   ),

@@ -355,6 +355,17 @@ async function toDraft(record: ComposerDraftRecord, generation: number): Promise
   }
 }
 
+/** Put a draft main already saved under `key` (a restored recovered draft) into the live store. */
+export async function adoptSavedDraft(key: DraftKey, record: ComposerDraftRecord): Promise<void> {
+  const generation = memoryGeneration
+  const draft = await toDraft(record, generation)
+  if (generation !== memoryGeneration) return
+  useDraftsStore.setState((s) => ({
+    drafts: { ...s.drafts, [key]: draft },
+    revisions: { ...s.revisions, [key]: (s.revisions[key] ?? 0) + 1 },
+  }))
+}
+
 /** Browser sign-out clears memory and pending writes without touching native saved drafts. */
 export function clearDraftMemory(): void {
   memoryGeneration++
