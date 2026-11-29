@@ -556,7 +556,8 @@ can be needed to see the new artwork. Headless checks verify the served pixels
 and manifest, not a physical launcher's appearance or refresh timing.
 
 **Install Phosphor** is available on sign-in, in navigation and in **Settings → App
-installation**.
+installation**, each where `installableApp` allows it; a client that cannot be installed
+shows neither the offer nor the iPhone sign-in note.
 When the browser supplies a deferred install prompt, the action opens it once and
 shares the pending state across entrypoints. Accepting the prompt is not reported
 as completed installation; the browser's `appinstalled` event or a standalone
