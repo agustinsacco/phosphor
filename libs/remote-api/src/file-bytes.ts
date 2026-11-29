@@ -5,7 +5,7 @@ import {
   readWholeFile,
 } from '@phosphor/host-client/file-bytes'
 import type { RemoteLanes } from '@phosphor/host-client/remote-lanes'
-import { downloadBytes } from '@phosphor/shared/download'
+import type { DeviceEffects } from './ports'
 import { isTextPreview, mimeTypeForPath, previewKindForPath } from '@phosphor/shared/file-kinds'
 import {
   BROWSER_FILE_BYTES,
@@ -41,6 +41,7 @@ const failureText = (error: unknown): string =>
 export function createBrowserFileBytes(ports: {
   lanes: Pick<RemoteLanes, 'onLane'>
   progress: (progress: FileDownloadProgress) => void
+  effects: Pick<DeviceEffects, 'save' | 'preview'>
 }) {
   const downloads = new Map<string, AbortController>()
   const read: WholeFileRead = (sessionId, path, options) =>
@@ -48,7 +49,7 @@ export function createBrowserFileBytes(ports: {
     ports.lanes.onLane(1, sessionId, (c, laneId) =>
       readWholeFile(laneFileReader(c, laneId, path), options),
     )
-  const previews = createPreviews(read)
+  const previews = createPreviews(read, ports.effects.preview)
   return {
     async download(value: unknown): Promise<{ savedTo: string }> {
       const request = parseDownloadRequest(value)
@@ -72,7 +73,8 @@ export function createBrowserFileBytes(ports: {
         })
         if (abort.signal.aborted) throw new Error(ERRORS.cancelled)
         const name = request.path.split('/').pop()!
-        downloadBytes(name, bytes)
+        const saved = ports.effects.save(name, bytes)
+        if (saved) await saved
         return { savedTo: name }
       } catch (error) {
         failure = failureText(error)
@@ -96,17 +98,22 @@ export function createBrowserFileBytes(ports: {
 }
 
 /** One Blob URL per lane at a time: a newer preview cancels and revokes the one before. */
-function createPreviews(read: WholeFileRead) {
+function createPreviews(read: WholeFileRead, preview: DeviceEffects['preview']) {
   const previews = new Map<string, { abort: AbortController; url?: string }>()
   return {
     async previewUrl(value: unknown): Promise<string> {
       const file = parseLaneFile(value)
       const kind = file && previewKindForPath(file.path)
-      if (!file || isTextPreview(file.path) || !['image', 'video', 'audio'].includes(kind ?? ''))
+      if (
+        !preview ||
+        !file ||
+        isTextPreview(file.path) ||
+        !['image', 'video', 'audio'].includes(kind ?? '')
+      )
         throw new Error(PREVIEW_REFUSED)
       const previous = previews.get(file.sessionId)
       previous?.abort.abort()
-      if (previous?.url) URL.revokeObjectURL(previous.url)
+      if (previous?.url) preview?.revoke(previous.url)
       const entry: { abort: AbortController; url?: string } = { abort: new AbortController() }
       previews.set(file.sessionId, entry)
       try {
@@ -116,7 +123,7 @@ function createPreviews(read: WholeFileRead) {
           signal: entry.abort.signal,
         })
         if (entry.abort.signal.aborted) throw new Error(ERRORS.cancelled)
-        entry.url = URL.createObjectURL(new Blob([bytes], { type: mimeTypeForPath(file.path) }))
+        entry.url = preview.create(bytes, mimeTypeForPath(file.path))
         return entry.url
       } catch {
         if (previews.get(file.sessionId) === entry) previews.delete(file.sessionId)
@@ -126,7 +133,7 @@ function createPreviews(read: WholeFileRead) {
     clear(): void {
       for (const { abort, url } of previews.values()) {
         abort.abort()
-        if (url) URL.revokeObjectURL(url)
+        if (url) preview?.revoke(url)
       }
       previews.clear()
     },

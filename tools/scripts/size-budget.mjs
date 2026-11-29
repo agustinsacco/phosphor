@@ -9,6 +9,7 @@ export const PACKAGES = Object.freeze({
   web: 'apps/web',
   'client-ui': 'libs/client-ui',
   'host-client': 'libs/host-client',
+  'remote-api': 'libs/remote-api',
   host: 'apps/host',
   control: 'apps/control',
   site: 'apps/site',

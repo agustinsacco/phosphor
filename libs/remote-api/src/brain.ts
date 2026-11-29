@@ -10,6 +10,7 @@ type AccessPorts = Parameters<typeof enableBrainAccess>[0]
 interface BrowserBrainPorts extends AccessPorts {
   owner(): number | undefined
   client: ReturnType<typeof hostBrain>
+  answer?: BrainBridge['answer']
 }
 
 /** Brain never goes through browser preferences, the worker, or the legacy IPC dispatch. */
@@ -71,7 +72,11 @@ export function createBrowserBrain(ports: BrowserBrainPorts): BrainBridge {
     approvals: (target: BrainTarget) =>
       scoped(target, () => ports.client.listApprovals(target.hostId)),
     answer: (target: BrainTarget, id: string, approved: boolean) =>
-      scoped(target, () => ports.client.answerApproval(target.hostId, id, approved)),
+      scoped(target, () =>
+        ports.answer
+          ? ports.answer(target, id, approved)
+          : ports.client.answerApproval(target.hostId, id, approved),
+      ),
   }
 }
 

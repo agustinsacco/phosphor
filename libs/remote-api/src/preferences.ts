@@ -9,7 +9,7 @@ import {
   type ModelPicks,
   type WorktreePrefs,
 } from '@phosphor/shared/models'
-import { sha256Hex } from '@phosphor/host-client/crypto'
+import { sha256Hex, type HexDigest } from '@phosphor/host-client/crypto'
 
 export interface PreferenceStorage {
   getItem(key: string): string | null
@@ -134,10 +134,10 @@ function sidebarPreferences(
 
 /** Where the owner tag lives: a domain-separated SHA-256 of the Control user id, never the id. */
 const OWNER_KEY = 'phosphor.web.owner.v1'
-async function ownerTag(owner: string | null): Promise<string | null> {
+async function ownerTag(owner: string | null, digest: HexDigest): Promise<string | null> {
   if (!owner) return null
   try {
-    return await sha256Hex(new TextEncoder().encode(`phosphor.web.owner.v1\0${owner}`))
+    return await digest(new TextEncoder().encode(`phosphor.web.owner.v1\0${owner}`))
   } catch {
     return null // No platform crypto: the owner is unknown, so the records clear.
   }
@@ -149,7 +149,11 @@ async function ownerTag(owner: string | null): Promise<string | null> {
  * The page's stores hold the first signed-in owner's records in memory, so when a different
  * owner signs in on the open page its owner-scoped writes are dropped and the page reloads once.
  */
-function ownerRecords(storage: PreferenceStorage | undefined, reload: () => void) {
+function ownerRecords(
+  storage: PreferenceStorage | undefined,
+  reload: () => void,
+  digest: HexDigest,
+) {
   const records: OwnedRecords[] = []
   let checked = Promise.resolve()
   let latest = 0
@@ -159,7 +163,7 @@ function ownerRecords(storage: PreferenceStorage | undefined, reload: () => void
     own: (record: OwnedRecords) => void records.push(record),
     adopt(owner: string | null) {
       const run = ++latest
-      checked = ownerTag(owner).then((tag) => {
+      checked = ownerTag(owner, digest).then((tag) => {
         if (run !== latest) return
         const reloading = !switching && !!tag && !!pageOwner && tag !== pageOwner
         switching ||= reloading
@@ -225,13 +229,14 @@ function lanePreferences(prefs: AppPrefs, storage: PreferenceStorage | undefined
 export function createBrowserPreferences(
   storage?: PreferenceStorage,
   reload: () => void = () => {},
+  digest: HexDigest = sha256Hex,
 ) {
   const prefs: AppPrefs = structuredClone(DEFAULT_APP_PREFS)
   // Learning prompts and native background services are never enabled by browser defaults.
   prefs.writing = { spellcheck: true, autocomplete: false }
   const theme = String(storedRecord(storage, KEY, APPEARANCE_MAX_CHARS)?.theme)
   if (['light', 'dark', 'system'].includes(theme)) prefs.theme = theme as ThemePreference
-  const owner = ownerRecords(storage, reload)
+  const owner = ownerRecords(storage, reload, digest)
   const sidebar = sidebarPreferences(prefs, storage, owner)
   return {
     ...lanePreferences(prefs, storage),

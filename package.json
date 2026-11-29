@@ -8,6 +8,7 @@
     "libs/shared",
     "libs/session-runtime",
     "libs/host-client",
+    "libs/remote-api",
     "libs/pi-extensions",
     "libs/client-ui",
     "libs/memory-engine",

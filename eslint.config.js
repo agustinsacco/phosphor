@@ -237,6 +237,32 @@ export default tseslint.config(
     },
   },
   {
+    files: ['libs/remote-api/src/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^(?!\\./(?!\\./)|@phosphor/(?:shared|host-client)/).+',
+              message: 'Remote API may import only its own modules, shared and host-client.',
+            },
+          ],
+          paths: [
+            '@phosphor/shared/browser-image-clipboard',
+            '@phosphor/shared/download',
+            '@phosphor/shared/host-protocol-testing',
+          ],
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        { globals: ['document', 'window', 'localStorage'], checkGlobalObject: true },
+      ],
+    },
+  },
+  {
     // Maintainer scripts run under plain Node (no tsconfig project).
     files: [
       'tools/scripts/**/*.mjs',

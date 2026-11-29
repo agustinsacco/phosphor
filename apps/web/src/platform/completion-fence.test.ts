@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { captureCompletionFence } from './completion-fence'
+import { captureCompletionFence } from '@phosphor/remote-api/completion-fence'
 import type { HostsSnapshot, IpcInvokeChannel } from '@phosphor/shared/ipc'
 
 function fixture() {

@@ -6,7 +6,12 @@ import {
   type HostConnectionSnapshot,
 } from '@phosphor/host-client/connection'
 import { openHostSocket } from '@phosphor/host-client/socket'
-import { browserCrypto, type IdentityCrypto } from '@phosphor/host-client/crypto'
+import {
+  browserCrypto,
+  browserHash,
+  type HashPort,
+  type IdentityCrypto,
+} from '@phosphor/host-client/crypto'
 import {
   machineStatus,
   formatKeyFingerprint,
@@ -15,7 +20,7 @@ import {
 } from '@phosphor/shared/control-api'
 import { HOST_LIMITS, type FrameSocket, type AttentionEvent } from '@phosphor/shared/host-protocol'
 import type { HostsSnapshot } from '@phosphor/shared/ipc'
-import type { BrowserControl } from './control'
+import type { RemoteControl } from './control-port'
 
 type Connection = ReturnType<typeof createHostConnection>
 /** The adapter re-reads the machine directory this often while the page runs. */
@@ -40,9 +45,12 @@ function project(view: HostConnectionSnapshot, clientId: string | undefined) {
   }
 }
 export interface HostPorts {
-  control: BrowserControl
+  control: RemoteControl
   socket?: (url: string) => Promise<FrameSocket>
   identity?: IdentityCrypto
+  hash?: HashPort
+  /** Runtime-specific grant binding. Resolve only if admitted; reject otherwise. */
+  checkGrant?: (value: GrantIssueResponse, machine: MachineView) => Promise<void>
   changed: () => void
   resourceChanged?: (event: HostResourceChangedEvent) => void
   routinesChanged: (hostId: string) => void
@@ -58,13 +66,13 @@ function saveBrainRights(
   else choices.delete(id)
 }
 
-async function grantFingerprint(value: GrantIssueResponse) {
+async function grantFingerprint(value: GrantIssueResponse, hash: HashPort) {
   // Bind grant metadata to the exact directory entry, including enrolled key fingerprint.
   const raw = Uint8Array.from(
     atob(value.host.publicKey.replace(/-/g, '+').replace(/_/g, '/')),
     (c) => c.charCodeAt(0),
   )
-  return formatKeyFingerprint(new Uint8Array(await crypto.subtle.digest('SHA-256', raw)))
+  return formatKeyFingerprint(new Uint8Array(await hash(raw)))
 }
 
 function checkGrantTarget(
@@ -102,6 +110,7 @@ function refusedDirectory() {
 /** Directory, grants and connections belong to exactly one in-memory cookie generation. */
 export function createBrowserHosts(ports: HostPorts) {
   const identity = ports.identity ?? browserCrypto,
+    hash = ports.hash ?? browserHash,
     now = ports.now ?? Date.now
   const entries = new Map<
     string,
@@ -155,7 +164,9 @@ export function createBrowserHosts(ports: HostPorts) {
       const value = await (rights
         ? ports.control.grant(machine.id, rights)
         : ports.control.grant(machine.id))
-      const fingerprint = await grantFingerprint(value)
+      const fingerprint = ports.checkGrant
+        ? (await ports.checkGrant(value, machine), undefined)
+        : await grantFingerprint(value, hash)
       if (
         stopped ||
         epoch !== generation ||
@@ -164,7 +175,7 @@ export function createBrowserHosts(ports: HostPorts) {
         flights.get(machine.id)?.token !== token
       )
         throw new Error('signed-out')
-      checkGrantTarget(value, machine, fingerprint, now())
+      if (fingerprint !== undefined) checkGrantTarget(value, machine, fingerprint, now())
       grants.set(machine.id, value)
       return value
     })()

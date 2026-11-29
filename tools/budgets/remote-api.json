@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "package": "remote-api",
+  "offenders": {
+    "src/drafts.ts::createBrowserDrafts[1]": 130,
+    "src/handlers.ts::createBrowserHandlers[1]": 101,
+    "src/hosts.ts::createBrowserHosts[1]": 224,
+    "src/index.ts::createRemoteApi[1]": 215,
+    "src/resources.ts::createBrowserResources[1]": 103
+  },
+  "exemptions": [],
+  "renames": {}
+}

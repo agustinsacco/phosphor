@@ -1,3 +1,4 @@
+import type { ControlEvents } from '@phosphor/remote-api/control-port'
 import type { BrainAccess } from '@phosphor/shared/brain-access'
 import type { AccountStatusView, AccountView } from '@phosphor/shared/account'
 import {
@@ -24,15 +25,9 @@ import {
   type WebSessionResponse,
 } from '@phosphor/shared/web-auth'
 
-export interface ControlPorts {
+export interface ControlPorts extends ControlEvents {
   fetch: typeof fetch
   navigate: (path: string) => void
-  changed: (view: AccountView) => void
-  /**
-   * Drops all owner-scoped memory before publishing the next account: `owner` is the next
-   * signed-in Control user's id, or null when the account is signed out or unknown.
-   */
-  invalidate: (owner: string | null) => void
   /** A failed sign-in's message, shown while signed out until the next sign-in or session. */
   signInError?: string
 }

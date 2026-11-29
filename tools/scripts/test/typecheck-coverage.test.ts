@@ -60,6 +60,15 @@ describe('typecheck coverage audit', () => {
     expect(auditCoverage(repo)).toEqual([])
   })
 
+  it('registers separate production and test projects for remote-api', () => {
+    expect(typecheckProjects).toEqual(
+      expect.arrayContaining([
+        'libs/remote-api/tsconfig.json',
+        'libs/remote-api/tsconfig.tests.json',
+      ]),
+    )
+  })
+
   it('resolves noEmit includes relative to the config, not the working directory', () => {
     const root = coverageFixture()
     write(
@@ -162,7 +171,7 @@ describe('comprehensive typecheck runner', () => {
     })
     expect(typecheckProjects).toContain('libs/brain-runtime/tsconfig.json')
     expect(typecheckProjects).toContain('apps/mobile/tsconfig.tests.json')
-    expect(typecheckProjects).toHaveLength(23)
+    expect(typecheckProjects).toHaveLength(25)
   })
 
   it.each([

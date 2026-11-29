@@ -3,8 +3,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createBrowserApi } from './index'
 import { IPC_WEB } from '@phosphor/shared/ipc-web'
 import type { IpcInvokeChannel } from '@phosphor/shared/ipc'
-import { createBrowserHandlers } from './handlers'
-import { createBrowserPreferences } from './preferences'
+import { createBrowserHandlers } from '@phosphor/remote-api/handlers'
+import { createBrowserPreferences } from '@phosphor/remote-api/preferences'
 import { build } from 'esbuild'
 
 const disposals: (() => void)[] = []

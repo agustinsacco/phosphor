@@ -5,7 +5,7 @@
   "sourceRoot": "apps/web/src",
   "projectType": "application",
   "tags": ["scope:client"],
-  "implicitDependencies": ["client-ui", "host-client", "shared", "host", "control"],
+  "implicitDependencies": ["client-ui", "host-client", "remote-api", "shared", "host", "control"],
   "targets": {
     "typecheck": {
       "executor": "nx:run-commands",

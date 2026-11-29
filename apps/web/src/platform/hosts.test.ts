@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { MachineView } from '@phosphor/shared/control-api'
-import { createBrowserHosts } from './hosts'
+import { createBrowserHosts } from '@phosphor/remote-api/hosts'
 import type { BrowserControl } from './control'
 
 const id = '11111111-1111-4111-8111-111111111111'

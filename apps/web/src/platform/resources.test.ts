@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { createBrowserResources } from './resources'
-import type { BrowserHosts } from './hosts'
+import { createBrowserResources } from '@phosphor/remote-api/resources'
+import type { BrowserHosts } from '@phosphor/remote-api/hosts'
 import type { RemoteLanes } from '@phosphor/host-client/remote-lanes'
 import { randomUUID } from 'node:crypto'
 import { newRoutine } from '@phosphor/shared/routines'

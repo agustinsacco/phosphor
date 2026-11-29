@@ -3,7 +3,7 @@ import {
   machineSettings,
   type ConfigurationGrants,
 } from '@phosphor/host-client/settings'
-import type { BrowserControl } from './control'
+import type { RemoteControl } from './control-port'
 import type { BrowserHosts } from './hosts'
 
 /**
@@ -11,7 +11,7 @@ import type { BrowserHosts } from './hosts'
  * needs a ready connection holding `machine.configure`, and goes only to that Host.
  */
 export function createBrowserSettings(ports: {
-  control: Pick<BrowserControl, 'configure'>
+  control: Pick<RemoteControl, 'configure'>
   hosts: Pick<BrowserHosts, 'connection' | 'present' | 'grantFor' | 'forgetGrant' | 'reconnect'>
 }) {
   const { control, hosts } = ports
