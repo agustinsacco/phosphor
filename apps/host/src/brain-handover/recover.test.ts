@@ -1,8 +1,21 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
+import { basename, join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { sessionDirForCwd } from '@phosphor/session-runtime/pi/pi-paths'
+import { createBrainAgentBinding } from '../brain/agent/binding'
 import { ACTIVE, BEGIN, TRANSCRIPT, handoverWorld, stageBrain } from './__fixtures__/staged-brain'
+import { createBrainAgentTranscriptImport } from './agent-import'
 import { hostBrainAdmission } from './gate'
+import * as layout from './layout'
 import { handoverPaths, readClaim, readHandover, writeRecord } from './layout'
 import type { BrainHandoverNativePorts } from './owner-seam'
 import { publishSealed } from './publish'
@@ -10,6 +23,7 @@ import { recoverBrainHandover, settleBrainHandover } from './recover'
 
 const worlds: ReturnType<typeof handoverWorld>[] = []
 afterEach(() => {
+  vi.restoreAllMocks()
   for (const world of worlds.splice(0)) world.dispose()
 })
 
@@ -44,6 +58,24 @@ function recover(world: ReturnType<typeof handoverWorld>, withImporter = true) {
         importAgentTranscripts: withImporter ? ports.importAgentTranscripts : undefined,
         log: (event, fields) => events.push([event, fields]),
       }),
+  }
+}
+
+function failDirectorySync(failAt: string) {
+  const synced = new Set<string>()
+  const syncDirectory = layout.syncDirectory
+  let fail = true
+  const sync = vi.spyOn(layout, 'syncDirectory').mockImplementation((path) => {
+    if (path === failAt && fail) throw Object.assign(new Error('sync failed'), { code: 'EIO' })
+    syncDirectory(path)
+    synced.add(path)
+  })
+  return {
+    synced,
+    sync,
+    resume: () => {
+      fail = false
+    },
   }
 }
 
@@ -166,6 +198,89 @@ describe('Brain handover recovery at Host start', () => {
     await recover(world).run()
     expect(readHandover(world.stateDir, id)?.state).toBe('committed')
   })
+
+  it.each(['laneParent', 'sessionsRoot', 'piRoot'] as const)(
+    'holds the published move on %s sync failure and re-syncs visible ancestors before binding',
+    async (fault) => {
+      const { world, id, paths } = await publishedThenStopped()
+      const stateDir = realpathSync(world.stateDir)
+      const laneParent = join(stateDir, 'brain')
+      const laneFolder = join(laneParent, 'Brain')
+      const piRoot = join(stateDir, 'fresh-pi')
+      const agentRoot = join(piRoot, 'agent')
+      const sessionsRoot = join(agentRoot, 'sessions')
+      const directory = sessionDirForCwd(laneFolder, sessionsRoot)
+      const target = join(directory, basename(ACTIVE))
+      const bindingPath = join(laneParent, 'agent-lane.json')
+      const original = await createBrainAgentBinding(bindingPath).read()
+      const failAt = { laneParent, sessionsRoot, piRoot }[fault]
+      const { synced, sync, resume } = failDirectorySync(failAt)
+      const log = vi.fn()
+      const bind = vi.fn((_file: string | null) => [...synced])
+      const run = () => {
+        const binding = createBrainAgentBinding(bindingPath)
+        return recoverBrainHandover({
+          stateDir,
+          importAgentTranscripts: createBrainAgentTranscriptImport({
+            sessionsRoot,
+            binding: {
+              read: async () => (await binding.read()).sessionFile,
+              bind: async (file) => {
+                bind(file)
+                await binding.bind(file)
+              },
+            },
+          }),
+          log,
+        })
+      }
+
+      expect(existsSync(piRoot)).toBe(false)
+      for (let attempt = 0; attempt < 2; attempt++) {
+        sync.mockClear()
+        synced.clear()
+        log.mockClear()
+        await run()
+        expect(readHandover(stateDir, id)?.state).toBe('published')
+        expect(sync).toHaveBeenCalledWith(failAt)
+        expect(log).toHaveBeenCalledWith('brain.handover.recovery-failed')
+        expect(readClaim(stateDir)).toEqual({ migrationId: id })
+        expect(hostBrainAdmission(stateDir)).toEqual({ state: 'handover', migrationId: id })
+        expect(readFileSync(join(paths.sealed, ACTIVE), 'utf8')).toBe(TRANSCRIPT)
+        expect(existsSync(target)).toBe(true)
+        expect(bind).not.toHaveBeenCalled()
+        await expect(createBrainAgentBinding(bindingPath).read()).resolves.toEqual(original)
+      }
+      const inode = statSync(target, { bigint: true }).ino
+      synced.clear()
+      resume()
+      await run()
+      expect(bind).toHaveBeenCalledExactlyOnceWith(target)
+      expect(bind.mock.results[0]?.value).toEqual(
+        expect.arrayContaining([
+          directory,
+          sessionsRoot,
+          agentRoot,
+          piRoot,
+          laneFolder,
+          laneParent,
+          stateDir,
+        ]),
+      )
+      expect(readHandover(stateDir, id)?.state).toBe('committed')
+      expect(readClaim(stateDir)).toBeNull()
+      expect(existsSync(paths.sealed)).toBe(false)
+      await expect(createBrainAgentBinding(bindingPath).read()).resolves.toEqual({
+        ...original,
+        sessionFile: target,
+      })
+      const [header, ...body] = TRANSCRIPT.split('\n')
+      expect(readFileSync(target, 'utf8')).toBe(
+        [JSON.stringify({ ...JSON.parse(header!), cwd: laneFolder }), ...body].join('\n'),
+      )
+      expect(statSync(target, { bigint: true }).ino).toBe(inode)
+    },
+  )
 
   it('drops settled moves’ leftover copies and keeps unfinished and unreadable moves whole', async () => {
     const settled = await verified()
