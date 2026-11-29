@@ -207,6 +207,24 @@ describe('launch gate, locked policy', () => {
     expect(under.status()).toEqual({ mode: 'daemon', migration: 'committed' })
   })
 
+  it('Retry while locked: relaunches once a standby service answers, offline; otherwise reruns setup', async () => {
+    const w = gateWorld()
+    let answering = false
+    const gate = createLaunchGate({
+      ...w.ports,
+      openChannel: async () => (answering ? w.service.channel : null),
+    })
+    expect(await gate.run()).toBe('daemon')
+    expect(gate.status().blocked?.reason).toBe('setup')
+    expect(await gate.lockedRetry()).toBe('setup')
+    answering = true
+    expect(await gate.lockedRetry()).toBe('relaunch')
+    const owning = fakeService({ standby: false })
+    const busy = createLaunchGate({ ...w.ports, openChannel: async () => owning.channel })
+    await busy.run()
+    expect(await busy.lockedRetry()).toBe('setup')
+  })
+
   it('a break-glass revert keeps the in-app runtime for this release', async () => {
     const w = gateWorld()
     w.seed(journalIn('reverted'))
