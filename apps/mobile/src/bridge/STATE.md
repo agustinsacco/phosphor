@@ -38,3 +38,18 @@ batch). Apply every received batch immediately in stream order and acknowledge
 asynchronously. Acks replenish credit only; the realm never waits on a round trip
 before painting, and neither native transport adds frame scheduling. This is a
 latency design, not a device benchmark; measure event-to-paint against the PWA.
+
+## Native relay
+
+The realm sets its receive handler before posting `ready`. On Android, send JSON
+text with `window.PhosphorRealm.postMessage(text)` and receive it through that object's
+`onmessage` (`event.data`). On iOS, send with
+`window.webkit.messageHandlers.PhosphorRealm.postMessage(text)` and listen for the
+`phosphor-realm` `MessageEvent` on `window`. The native origin and main-frame checks
+are independent of the envelope's document stamp. A frame must never forward its
+own child frames' messages. Outgoing JSON is passed as data on both platforms.
+
+The RN view exposes a typed `send(message)` which returns false when there is no
+usable endpoint. Its `onMessage` callback returns whether the broker admitted the
+fence; only an admitted, correlated `back.result` can exit the Android app. No
+reply after a second signals `stalled`; the broker can recover by remounting.
