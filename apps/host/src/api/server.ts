@@ -139,9 +139,8 @@ interface ApiOptions {
   limits?: Partial<Record<keyof typeof API_LIMITS, number>>
 }
 
-export function startApi(options: ApiOptions) {
-  const webOrigin = resolveWebOrigin(options.origin, options.webOrigin)
-  const limits = { ...API_LIMITS, ...options.limits }
+/** Each override is a positive integer no larger than its default. */
+function checkLimits(limits: typeof API_LIMITS) {
   for (const name of [
     'connections',
     'rejecting',
@@ -156,6 +155,12 @@ export function startApi(options: ApiOptions) {
   ] as const)
     if (!Number.isSafeInteger(limits[name]) || limits[name] < 1 || limits[name] > API_LIMITS[name])
       throw new Error('Invalid API limit')
+}
+
+export function startApi(options: ApiOptions) {
+  const webOrigin = resolveWebOrigin(options.origin, options.webOrigin)
+  const limits = { ...API_LIMITS, ...options.limits }
+  checkLimits(limits)
   const port = options.port ?? HOST_API_PORT
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid API port')
   const runtimeEpoch =
