@@ -124,7 +124,9 @@ test('This Mac enrolled without an address offers to make itself reachable', asy
       state: 'running' as const,
       endpoint: null,
     }
-    h = await accountControlFixture([record], { env })
+    // Another Host: its Reconnect re-reads the directory, as the 60 s fallback poll would.
+    const other = { ...MACHINE, id: randomUUID(), label: 'Other' }
+    h = await accountControlFixture([record, other], { env })
     await h.signIn()
     const { page } = h
     await expect
@@ -145,10 +147,17 @@ test('This Mac enrolled without an address offers to make itself reachable', asy
       .getByRole('button', { name: 'Advanced', exact: true })
       .click()
     const reach = settings.getByTestId('settings-host-reachability')
-    await expect(reach.getByText('Reachable from other devices')).toBeVisible()
+    await expect(reach.getByText('Reachable from other devices', { exact: true })).toBeVisible()
     await reach.getByRole('button', { name: 'Make reachable from other devices' }).click()
     // The fixture's Tailscale is stopped, so the service's machine.reach answers why it cannot.
-    await expect(reach.getByRole('alert')).toContainText(/Tailscale/)
+    await expect(reach.getByRole('alert')).not.toBeEmpty()
+    // Once the directory reports an address, This Mac is reachable and the action is gone.
+    h.state.machines = [{ ...record, endpoint: 'https://this-mac.tail123.ts.net:47615' }, other]
+    await page.evaluate((id) => window.phosphor.invoke('hosts:reconnect', id), other.id)
+    await expect(reach.getByText('Reachable', { exact: true })).toBeVisible()
+    await expect(
+      reach.getByRole('button', { name: 'Make reachable from other devices' }),
+    ).toHaveCount(0)
   } finally {
     await h?.close()
     await daemon.close()

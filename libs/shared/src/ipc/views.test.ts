@@ -24,7 +24,7 @@ import type {
   StoppedComposer,
   StreamCursor,
 } from '../host-protocol'
-import type { ControlErrorCode } from '../control-api'
+import type { ControlErrorCode, MachineView } from '../control-api'
 
 export type BaselineDesktopControlErrorCode = ControlErrorCode | 'signed-out' | 'offline'
 
@@ -97,6 +97,7 @@ export interface BaselineHostConnectionView {
   prTracking?: boolean
   local?: true
   enrolledHostId?: string
+  directoryRecord?: MachineView
   ops?: boolean
   ownerLocal?: boolean
   laneEditing?: boolean

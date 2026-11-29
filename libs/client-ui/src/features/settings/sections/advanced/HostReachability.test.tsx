@@ -17,6 +17,16 @@ const published = {
   applies: 'now',
   data: { state: 'ours', endpoint: 'https://studio.tail123.ts.net:47615' },
 }
+const RECORD = {
+  ...MACHINE,
+  id: ENROLLED,
+  label: 'Studio',
+  platform: 'darwin' as const,
+  lastSeenAt: new Date(now).toISOString(),
+  state: 'running' as const,
+  readiness: { pi: 'ok' as const, claude: 'ok' as const, tailscale: 'ok' as const },
+  endpoint: null,
+}
 let reachAnswer: unknown = published
 const invoke = vi.fn(async (channel: string, ..._args: unknown[]): Promise<unknown> =>
   channel === 'ops:run' ? reachAnswer : undefined,
@@ -29,28 +39,15 @@ beforeEach(() => {
   container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
-  useMachinesStore.setState({
-    machines: [
-      {
-        ...MACHINE,
-        id: ENROLLED,
-        label: 'Studio',
-        platform: 'darwin',
-        lastSeenAt: new Date(now).toISOString(),
-        state: 'running',
-        readiness: { pi: 'ok', claude: 'ok', tailscale: 'ok' },
-        endpoint: null,
-      },
-    ],
-    nowMs: now,
-    clockOffsetMs: 0,
-  })
+  // Desktop main leaves This Mac's enrolled record out of the machines list (control:machines).
+  useMachinesStore.setState({ machines: [], nowMs: now, clockOffsetMs: 0 })
   useRemoteLanesStore.setState({
     hosts: {
       [MOCK_HOST_ID]: {
         ...structuredClone(mockRemoteHosts[MOCK_HOST_ID]!),
         local: true,
         enrolledHostId: ENROLLED,
+        directoryRecord: RECORD,
         configurationSupported: true,
         capabilities: ['sessions.read', 'sessions.control', 'machine.configure'],
       },
@@ -66,14 +63,14 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const render = () =>
+const makeReachable = () =>
+  [...container.querySelectorAll('button')].find(
+    (b) => b.textContent === 'Make reachable from other devices',
+  )
+const render = (id = MOCK_HOST_ID) =>
   act(async () =>
     root.render(
-      <HostSectionProvider
-        machine={{ id: MOCK_HOST_ID, label: 'Studio' }}
-        section="advanced"
-        scoped={false}
-      >
+      <HostSectionProvider machine={{ id, label: 'Studio' }} section="advanced" scoped={false}>
         <HostReachability />
       </HostSectionProvider>,
     ),
@@ -127,4 +124,28 @@ it('keeps the action while the address is absent; the published note lasts three
   expect(container.textContent).not.toContain('Published.')
   expect(button()).toBeDefined()
   vi.useRealTimers()
+})
+
+it('drops the action once the directory record the snapshot carries has an address', async () => {
+  await render()
+  expect(makeReachable()).toBeDefined()
+  const host = useRemoteLanesStore.getState().hosts[MOCK_HOST_ID]!
+  const endpoint = 'https://studio.tail123.ts.net:47615'
+  await act(async () =>
+    useRemoteLanesStore.setState({
+      hosts: { [MOCK_HOST_ID]: { ...host, directoryRecord: { ...RECORD, endpoint } } },
+    }),
+  )
+  expect(container.textContent).toContain('Reachable')
+  expect(makeReachable()).toBeUndefined()
+})
+
+it('reads a remote Host’s record from the machines list', async () => {
+  const host = useRemoteLanesStore.getState().hosts[MOCK_HOST_ID]!
+  const { local: _local, enrolledHostId: _id, directoryRecord: _record, ...remote } = host
+  useMachinesStore.setState({ machines: [RECORD] })
+  useRemoteLanesStore.setState({ hosts: { [ENROLLED]: remote } })
+  await render(ENROLLED)
+  expect(container.textContent).toContain('Not reachable yet')
+  expect(makeReachable()).toBeDefined()
 })
