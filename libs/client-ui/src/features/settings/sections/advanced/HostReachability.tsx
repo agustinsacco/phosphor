@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button, Row } from '@/components/form'
 import { runAgentOp } from '@/features/agent-control/agentOps'
 import { CopyCommand } from '@/features/machines/MachineControls'
@@ -9,6 +9,9 @@ import { hostReachability } from './hostReachabilityView'
 
 type Attempt =
   { kind: 'idle' } | { kind: 'busy' } | { kind: 'done' } | { kind: 'failed'; text: string }
+
+/** How long the note after a publish stays: the address reaches the directory within a heartbeat or two. */
+const PUBLISHED_NOTE_MS = 3 * 60_000
 
 /** Whether the machine's other devices can reach it, and the one action that publishes it. */
 export function HostReachability(): React.JSX.Element | null {
@@ -25,13 +28,12 @@ export function HostReachability(): React.JSX.Element | null {
     allowed,
     now: (nowMs || Date.now()) + clockOffsetMs,
   })
-  // Any change in reachability returns the row to idle, so a later disable offers the action again.
-  const seen = `${record?.endpoint ?? ''}|${view?.reach.short ?? ''}`
-  const [seenBefore, setSeen] = useState(seen)
-  if (seenBefore !== seen) {
-    setSeen(seen)
-    setAttempt({ kind: 'idle' })
-  }
+  // "Published" is a short note while the directory catches up; it never hides the action.
+  useEffect(() => {
+    if (attempt.kind !== 'done') return
+    const timer = setTimeout(() => setAttempt({ kind: 'idle' }), PUBLISHED_NOTE_MS)
+    return () => clearTimeout(timer)
+  }, [attempt])
   if (!view) return null
   const { reach, canMakeReachable } = view
   const makeReachable = () => {
@@ -48,7 +50,7 @@ export function HostReachability(): React.JSX.Element | null {
           <span className={reach.ok ? 'text-success text-sm' : 'text-warning text-sm'}>
             {reach.short}
           </span>
-          {canMakeReachable && attempt.kind !== 'done' && (
+          {canMakeReachable && (
             <Button variant="primary" disabled={attempt.kind === 'busy'} onClick={makeReachable}>
               {attempt.kind === 'busy' ? 'Making reachable…' : 'Make reachable from other devices'}
             </Button>

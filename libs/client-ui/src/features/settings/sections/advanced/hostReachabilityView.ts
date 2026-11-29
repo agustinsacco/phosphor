@@ -1,4 +1,4 @@
-import { machineStatus, type MachineView } from '@shared/control-api'
+import type { MachineView } from '@shared/control-api'
 import type { HostConnectionView } from '@shared/ipc'
 import { otherDeviceReachability, type Reachability } from '@/features/machines/machineReachability'
 
@@ -27,14 +27,8 @@ export function hostReachability(input: HostReachabilityInput): HostReachability
   const { machine, connection, allowed, now } = input
   if (!machine || connection?.state !== 'ready') return null
   const reach = otherDeviceReachability(machine, now)
-  const tailscale = machine.readiness?.tailscale
-  const canMakeReachable =
-    !reach.ok &&
-    allowed &&
-    machine.endpoint === null &&
-    tailscale !== 'missing' &&
-    tailscale !== 'stopped' &&
-    machineStatus(machine, now) !== 'down'
+  // Whenever the address is absent: a refusal (Tailscale stopped, Linux operator) says why.
+  const canMakeReachable = allowed && machine.endpoint === null
   if (!reach.command || !(canMakeReachable || connection.local)) return { reach, canMakeReachable }
   // Linux still needs setup's one-time operator setting before the action can publish.
   if (machine.platform === 'linux' && reach.short === 'Not reachable yet')

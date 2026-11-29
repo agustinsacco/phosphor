@@ -50,7 +50,7 @@ it('judges the published address, not this computer’s own link', () => {
   expect(missing?.canMakeReachable).toBe(true)
 })
 
-it('uses the Hosts’ wording and offers the action only where it can work', () => {
+it('uses the Hosts’ wording and offers the action whenever the address is absent', () => {
   for (const tailscale of ['missing', 'stopped'] as const) {
     const view = hostReachability({
       machine: { ...unpublished, readiness: { ...unpublished.readiness, tailscale } },
@@ -61,7 +61,7 @@ it('uses the Hosts’ wording and offers the action only where it can work', () 
     expect(view?.reach.short).toBe(
       tailscale === 'missing' ? 'Tailscale missing' : 'Tailscale stopped',
     )
-    expect(view?.canMakeReachable).toBe(false)
+    expect(view?.canMakeReachable).toBe(true)
     expect(view?.reach.detail).toBe(
       'Studio cannot publish its address until Tailscale runs there. On Studio, start Tailscale and sign in.',
     )
