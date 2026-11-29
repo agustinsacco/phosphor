@@ -238,7 +238,7 @@ export default tseslint.config(
   },
   {
     files: ['libs/remote-api/src/**/*.ts'],
-    ignores: ['**/*.test.ts'],
+    ignores: ['**/*.test.ts', '**/__fixtures__/**'],
     rules: {
       'no-restricted-imports': [
         'error',
