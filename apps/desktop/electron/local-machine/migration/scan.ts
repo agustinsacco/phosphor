@@ -129,13 +129,17 @@ async function sessionDirs(ports: ScanPorts, folders: readonly PlanFolderFact[])
     push({ dir: folder.path, root: folder.path, branch: null })
     if (folder.sandbox) continue
     const checkouts = await ports.listWorktrees(folder.path).catch(() => null)
+    ports.signal?.throwIfAborted()
     const retained = await ports.retainedWorkspaces(folder.path).catch(() => null)
+    ports.signal?.throwIfAborted()
     if (retained === null || (checkouts === null && ports.exists(join(folder.path, '.git'))))
       unlisted.push(folder.path)
     const listed: readonly WorktreeInfo[] = checkouts ?? []
     const branches = new Map(listed.map((w) => [w.realPath || w.path, w.branch]))
-    for (const path of visibleWorktrees(retained ?? [], listed))
+    for (const path of visibleWorktrees(retained ?? [], listed)) {
+      ports.signal?.throwIfAborted()
       push({ dir: path, root: folder.path, branch: branches.get(path) ?? null })
+    }
   }
   return { dirs, unlisted }
 }
@@ -150,16 +154,21 @@ async function unreadTranscripts(
   dir: string,
   listed: readonly SessionMeta[],
 ): Promise<string[]> {
+  ports.signal?.throwIfAborted()
   let files: readonly string[]
   try {
     files = await ports.sessionFiles(dir)
   } catch {
+    ports.signal?.throwIfAborted()
     return [dir]
   }
   const known = new Set(listed.map((meta) => meta.path))
   const unread: string[] = []
-  for (const file of files)
+  for (const file of files) {
+    ports.signal?.throwIfAborted()
     if (!known.has(file) && (await ports.isSession(file).catch(() => true))) unread.push(file)
+  }
+  ports.signal?.throwIfAborted()
   return unread
 }
 
@@ -202,6 +211,7 @@ export async function scanSessions(
   for (const dir of dirs) {
     ports.signal?.throwIfAborted()
     const metas = [...(await ports.listSessions(dir.dir))]
+    ports.signal?.throwIfAborted()
     byDir[dir.dir] = metas
     unread.push(...(await unreadTranscripts(ports, dir.dir, metas)))
     for (const meta of metas) listed.push({ meta, dir })

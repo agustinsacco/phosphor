@@ -357,17 +357,18 @@ export function quietDraftRevision(key: DraftKey): number | null {
   return state.revisions[key] ?? 0
 }
 
-/** Fill `key`'s idle, empty composer (at `revision`) with `record`, saved now; null if it changed. */
+/** Fill `key`'s idle, empty composer with `record`, saved now; 'images': a source image didn't load. */
 export async function fillDraftCopy(
   key: DraftKey,
   record: ComposerDraftRecord,
   revision: number,
-): Promise<{ saved: Promise<boolean> } | null> {
+): Promise<{ saved: Promise<boolean> } | 'changed' | 'images'> {
   const generation = memoryGeneration
   const draft = await toDraft(record, generation)
-  if (generation !== memoryGeneration || quietDraftRevision(key) !== revision) return null
+  if (generation !== memoryGeneration || quietDraftRevision(key) !== revision) return 'changed'
   const images = (attachments: PendingAttachment[]) => attachments.filter((a) => a.kind === 'image')
-  const want = images(draft.attachments).length
+  const want = record.attachments.filter((a) => a.kind === 'image').length
+  if (images(draft.attachments).length !== want) return 'images'
   const own = draft.attachments.map((a) => (a.kind === 'image' ? { ...a, blobId: undefined } : a))
   const next = { ...draft, attachments: own }
   useDraftsStore.setState((s) => ({

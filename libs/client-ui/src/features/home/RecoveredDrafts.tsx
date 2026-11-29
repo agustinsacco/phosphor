@@ -13,6 +13,8 @@ import { promptChoice } from '@/stores/prompt'
  * only where this device keeps prefs of its own, and only while any remain.
  */
 const CLEAR_FIRST = 'Clear the composer first, then restore this draft.'
+const IMAGES_MISSING =
+  'Some images couldn’t be loaded, so the draft was not restored. Try Restore again.'
 
 /**
  * Copies the record into the home composer. Returns what to tell the user, or
@@ -26,7 +28,9 @@ async function restoreRecovered(
   if (revision === null) return CLEAR_FIRST
   const copy = await window.phosphor.invoke('app:recoveredDraftAction', { id, action: 'restore' })
   if (!copy.ok || !copy.key || !copy.draft) return copy.message ?? 'That did not work.'
-  return (await fillDraftCopy(copy.key, copy.draft, revision)) ?? CLEAR_FIRST
+  const filled = await fillDraftCopy(copy.key, copy.draft, revision)
+  if (filled === 'changed') return CLEAR_FIRST
+  return filled === 'images' ? IMAGES_MISSING : filled
 }
 
 const NOT_SAVED = 'The restored draft could not be saved with all its images. Restore it again.'
