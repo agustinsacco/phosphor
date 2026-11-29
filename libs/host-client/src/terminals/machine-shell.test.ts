@@ -6,7 +6,9 @@ const RUNNING = '11111111-1111-4111-8111-111111111111'
 const CREATED = '22222222-2222-4222-8222-222222222222'
 
 /** Only the connection surface the bridge reads; the real socket is covered in terminals.test.ts. */
-function setup(options: { machineShell?: boolean; listed?: unknown[] } = {}) {
+function setup(
+  options: { machineShell?: boolean; listed?: unknown[]; randomUUID?: () => string } = {},
+) {
   const snapshot = {
     state: 'ready',
     machineShell: options.machineShell ?? true,
@@ -31,6 +33,7 @@ function setup(options: { machineShell?: boolean; listed?: unknown[] } = {}) {
       throw new Error('no lanes')
     },
     clientId: () => 'me',
+    randomUUID: options.randomUUID,
     emit: vi.fn(),
   })
   return { bridge, call, send, snapshot }
@@ -61,6 +64,16 @@ describe('machine shell bridge', () => {
     f.bridge.clear(1)
     // A shared shell outlives the window that opened it: no kill is sent.
     expect(f.send).toHaveBeenCalledTimes(1)
+  })
+
+  it('names a new shell with the injected randomUUID when the platform has no WebCrypto', async () => {
+    const f = setup({ randomUUID: () => CREATED })
+    vi.stubGlobal('crypto', undefined)
+    try {
+      expect(await f.bridge.shell(1, 'host', 80, 24)).toEqual({ ptyId: `remote-pty-${CREATED}` })
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('rechecks the owner and authority after listing before it can create', async () => {

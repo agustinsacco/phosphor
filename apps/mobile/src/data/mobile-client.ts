@@ -49,6 +49,7 @@ class AccountClient {
       selected: () => this.stream,
       clientId: () => this.ports.session.clientId,
       now: this.now,
+      randomUUID: () => this.ports.identity.randomUUID(),
     })
     this.resources = this.features.api
   }
@@ -169,6 +170,7 @@ class AccountClient {
       stream: () => this.stream,
       approvals: this.resources.approvals,
       now: this.now,
+      sha256: (bytes) => this.ports.identity.sha256(bytes),
     })
   }
   createLane = async (hostId: string, input: RemoteLaneCreate) => {

@@ -39,15 +39,20 @@ export interface RemoteTerminalEntry {
   watch?: ReturnType<TerminalConnection['watchTerminal']>
 }
 
-/** Both lane shells and private programs use the same fresh sequencing state. */
-export function createTerminalEntry(
-  identity: Pick<
-    RemoteTerminalEntry,
-    'windowId' | 'sessionId' | 'workspace' | 'lane' | 'terminalId' | 'epoch' | 'generation'
-  >,
-): RemoteTerminalEntry {
+/**
+ * Both lane shells and private programs use the same fresh sequencing state. The local pty
+ * id comes from `randomUUID`, or platform crypto when it is absent: React Native passes its
+ * own because Hermes has no WebCrypto.
+ */
+export function createTerminalEntry({
+  randomUUID = () => crypto.randomUUID(),
+  ...identity
+}: Pick<
+  RemoteTerminalEntry,
+  'windowId' | 'sessionId' | 'workspace' | 'lane' | 'terminalId' | 'epoch' | 'generation'
+> & { randomUUID?: () => string }): RemoteTerminalEntry {
   return {
-    id: `remote-pty-${crypto.randomUUID()}`,
+    id: `remote-pty-${randomUUID()}`,
     ...identity,
     inputSeq: 0,
     synchronized: false,

@@ -23,6 +23,8 @@ type Ports = {
   clientId: () => string
   selected: () => { hostId: string; laneId: string } | null
   now: () => number
+  /** Local terminal ids; WebCrypto when absent (Hermes has none, so native passes it). */
+  randomUUID?: () => string
 }
 type Pty = 'pty:attach' | 'pty:write' | 'pty:kill' | 'pty:resize' | 'pty:create'
 type Routine =
@@ -58,7 +60,7 @@ function terminals(p: Ports) {
   function ensureIdentity() {
     // Check before terminal.create reaches the Host; the shared bridge mints its
     // local pty handle with platform crypto after the receipt.
-    if (typeof globalThis.crypto?.randomUUID !== 'function')
+    if (!p.randomUUID && typeof globalThis.crypto?.randomUUID !== 'function')
       throw new Error('Terminal identity unavailable on this device.')
   }
   function route<C extends Pty>(channel: C, ...args: IpcInvokeMap[C]['args']) {

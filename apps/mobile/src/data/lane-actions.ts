@@ -2,13 +2,14 @@ import { sendToLane, receiptResponse } from '@phosphor/host-client/lane-ops'
 import { readFeature, HostReadFailure } from '@phosphor/host-client/read-features'
 import { writeFeature } from '@phosphor/host-client/write-features'
 import { uploadAttachments } from '@phosphor/host-client/attachments'
+import { bytesToHex } from '@phosphor/host-client/crypto'
 import { laneSubagentHistory, laneSubagentInspect } from '@phosphor/host-client/lane-reads'
 import type { WriteLane } from '@phosphor/host-client/ports'
 import { remoteLaneKey, type HostCapability } from '@phosphor/shared/remote-host'
 import { parseClientFrame, type LaneOp } from '@phosphor/shared/host-protocol'
 import type { IpcInvokeMap } from '@phosphor/shared/ipc'
 import type { ExtensionUIResponse, ThinkingLevel } from '@phosphor/shared/rpc'
-import type { MobileConnection } from './host-transport'
+import type { MobileConnection, MobileIdentity } from './host-transport'
 import type { MobileLaneStream } from './lane-view'
 import type { machineApprovals } from './approvals'
 import { parseFileParams, parseFileResult } from '@phosphor/shared/host-protocol-files'
@@ -23,6 +24,8 @@ export interface LanePorts {
   stream(): MobileLaneStream | null
   approvals: ReturnType<typeof machineApprovals>
   now: () => number
+  /** Attachment checksums; WebCrypto when absent (Hermes has none, so native passes it). */
+  sha256?: MobileIdentity['sha256']
 }
 function admission(p: LanePorts, cap: HostCapability = 'sessions.read') {
   const c = p.connection(),
@@ -147,9 +150,11 @@ function files(p: LanePorts) {
     skills: () => read('skills:list', root),
     skill: (name: string, file: string) => read('skills:readFile', path(`skill:${name}`), file),
     upload: async (input: IpcInvokeMap['hosts:uploadAttachments']['args'][1]) => {
-      if (!globalThis.crypto?.subtle?.digest)
+      const { sha256 } = p
+      if (!sha256 && !globalThis.crypto?.subtle?.digest)
         throw new Error('Attachment checksums unavailable on this device.')
-      return uploadAttachments(input, workspace(p))
+      const digest = sha256 && (async (bytes: Uint8Array) => bytesToHex(await sha256(bytes)))
+      return uploadAttachments(input, workspace(p), digest)
     },
   }
 }

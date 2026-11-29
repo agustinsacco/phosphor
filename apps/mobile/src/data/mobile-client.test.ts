@@ -1,11 +1,11 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import { createMobileClient } from './mobile-client'
 import { webCryptoIdentity } from './host-transport'
 import { disposals, enrolled, link, lifecycle } from '../../test/mobile-host-fixture'
 import type { ConfirmInfo } from '@phosphor/shared/ops'
 
-function setup(caps?: Parameters<typeof enrolled>[0]) {
+function setup(caps?: Parameters<typeof enrolled>[0], identity = webCryptoIdentity) {
   const fixture = enrolled(caps),
     app = lifecycle(),
     wire = link(fixture),
@@ -13,7 +13,7 @@ function setup(caps?: Parameters<typeof enrolled>[0]) {
     { id } = machine
   const client = createMobileClient({
     session: fixture.session,
-    identity: webCryptoIdentity,
+    identity,
     lifecycle: app,
     socket: wire.socket,
     issueGrant: wire.issueGrant,
@@ -371,4 +371,49 @@ it('attaches a lane terminal, acknowledges input, publishes output and drops own
   off()
   t.client.clearLane()
   await expect(api.write(ptyId, 'late')).rejects.toThrow()
+})
+
+it('uploads and creates terminals through the identity when the runtime has no WebCrypto', async () => {
+  const ptyUuid = randomUUID(),
+    identity = {
+      ...webCryptoIdentity,
+      randomUUID: vi.fn(() => ptyUuid),
+      randomHex: (length: number) => randomBytes(length).toString('hex'),
+      sha256: vi.fn(async (bytes: Uint8Array) => createHash('sha256').update(bytes).digest()),
+    },
+    t = setup(['sessions.read', 'sessions.control', 'workspaces.write', 'terminal'], identity),
+    { laneId, lane } = await t.open(),
+    terminalId = randomUUID()
+  t.resource.reply = (f) => {
+    if (f.type !== 'command') return
+    const { op, requestId } = f
+    const data =
+      op.type === 'attachments.begin'
+        ? { uploadId: 'f'.repeat(32) }
+        : op.type === 'attachments.commit'
+          ? { path: '/attachments/a.txt' }
+          : op.type === 'terminal.create'
+            ? { terminalId }
+            : undefined
+    if (data !== undefined || op.type === 'attachments.chunk')
+      return { type: 'receipt', receipt: { status: 'done', laneId, requestId, data } }
+  }
+  // Hermes: no globalThis.crypto at all once the (fixture) handshake is done.
+  vi.stubGlobal('crypto', undefined)
+  try {
+    expect(await lane.upload([{ name: 'a.txt', mime: 'text/plain', data: 'YQ==' }])).toEqual([
+      '/attachments/a.txt',
+    ])
+    expect(identity.sha256).toHaveBeenLastCalledWith(Uint8Array.from([97]))
+    expect(
+      t.frames.flat().find((f) => f.type === 'command' && f.op.type === 'attachments.commit'),
+    ).toMatchObject({
+      op: { sha256: 'ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb' },
+    })
+    expect(await t.client.resources.terminals.create(t.id, laneId, 80, 24)).toEqual({
+      ptyId: `remote-pty-${ptyUuid}`,
+    })
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
