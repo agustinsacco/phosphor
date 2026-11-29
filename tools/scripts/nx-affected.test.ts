@@ -77,7 +77,7 @@ describe('actual Nx affected measurements (per-app inputs)', () => {
       'libs/client-ui/src/compact.ts',
       ['client-ui', 'desktop', 'control', 'web', 'site', 'tooling'],
     ],
-    ['libs/remote-api/src/index.ts', ['remote-api', 'web', 'site', 'tooling']],
+    ['libs/remote-api/src/index.ts', ['remote-api', 'web', 'site', 'mobile', 'tooling']],
     ['tools/vite/browser-realm.ts', ['web', 'site', 'tooling']],
     ['apps/web/src/main.tsx', ['web', 'site', 'tooling']],
     ['apps/mobile/app/index.tsx', ['mobile', 'tooling']],
