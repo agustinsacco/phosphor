@@ -195,3 +195,20 @@ describe('ordered reassembly', () => {
     expect(assembly.push(last)?.ok).toBe(true)
   })
 })
+
+it('refuses a stream with malformed UTF-8 rather than changing its payload', () => {
+  const bytes = new TextEncoder().encode(
+    encode({ type: 'result', status: 'ok', replyTo: 3, value: '?' }),
+  )
+  bytes[bytes.indexOf(0x3f)] = 0xff
+  expect(
+    createBridgeReassembler('to-realm').push({
+      ...stamp,
+      type: 'part',
+      stream: stamp.seq,
+      index: 0,
+      last: true,
+      data: bytesToBase64(bytes),
+    }),
+  ).toEqual(refusal)
+})
