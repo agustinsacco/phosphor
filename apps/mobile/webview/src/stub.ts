@@ -13,6 +13,8 @@ import { createTopics, realmSurface, type RealmTopics } from './surface'
 import type { NativeMessage, RealmWire } from './wire'
 
 export const BRIDGE_STOPPED = 'The phone app connection stopped. Reopen Phosphor.'
+/** The broker answers `ready` at once; past this the page stops instead of waiting forever. */
+export const READY_DEADLINE_MS = 15_000
 
 export interface RealmStubOptions {
   /** Android Back: close the top layer or go back; false leaves the app. */
@@ -68,6 +70,8 @@ export function createRealmStub(wire: RealmWire, options: RealmStubOptions) {
     return call.channel === 'hosts:filePreviewUrl' ? previews.adopt(call.args[0], value) : value
   })
   let started = false
+  let stopped: string | undefined
+  const stoppedListeners = new Set<(message: string) => void>()
   let markReady: () => void = () => {}
   let failReady: (error: Error) => void = () => {}
   const ready = new Promise<void>((resolve, reject) => {
@@ -77,9 +81,24 @@ export function createRealmStub(wire: RealmWire, options: RealmStubOptions) {
   // The entry awaits it later; a failure before then is not an unhandled rejection.
   ready.catch(() => {})
   const stop = (message: string) => {
+    clearTimeout(deadline)
     calls.fence(false, message, message)
     previews.clear()
     failReady(new Error(message))
+    if (stopped) return
+    stopped = message
+    for (const listener of stoppedListeners) listener(message)
+  }
+  const deadline = setTimeout(() => stop(BRIDGE_STOPPED), READY_DEADLINE_MS)
+  /** Only a successful reply naming a platform starts the page; anything else stops it. */
+  function start(message: Extract<NativeMessage, { type: 'result' }>) {
+    started = true
+    clearTimeout(deadline)
+    const platform = message.status === 'ok' ? readyPlatform(message.value) : undefined
+    if (!platform) return stop(BRIDGE_STOPPED)
+    api.platform = platform
+    markReady()
+    calls.open()
   }
 
   wire.onFailure((reason) => stop(reason === 'version' ? MOBILE_BRIDGE_UPDATE : BRIDGE_STOPPED))
@@ -87,10 +106,7 @@ export function createRealmStub(wire: RealmWire, options: RealmStubOptions) {
     switch (message.type) {
       case 'result':
         if (message.replyTo !== 1 || started) return calls.settle(message)
-        started = true
-        api.platform = readyPlatform(message.status === 'ok' && message.value) ?? api.platform
-        markReady()
-        return calls.open()
+        return start(message)
       case 'events':
         for (const event of message.events) topics.emit(event.topic, event.args)
         wire.send({ type: 'ack', replyTo: message.seq })
@@ -120,5 +136,10 @@ export function createRealmStub(wire: RealmWire, options: RealmStubOptions) {
     )
   }) as PhosphorApi['invoke']
   const api = realmSurface(invoke, topics, options.platform)
-  return { api, ready }
+  /** The wire or the handshake stopped (now or earlier): the page shows a reload. */
+  function onStopped(listener: (message: string) => void) {
+    if (stopped) return listener(stopped)
+    stoppedListeners.add(listener)
+  }
+  return { api, ready, onStopped }
 }

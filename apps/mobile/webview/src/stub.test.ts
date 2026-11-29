@@ -202,7 +202,7 @@ describe('createRealmStub', () => {
       const prefs = api.invoke('app:getPrefs')
       native.send({ type: 'result', replyTo: 1, ...reply } as never)
       await expect(ready).rejects.toThrow(BRIDGE_STOPPED)
-      await expect(prefs).rejects.toThrow(NOT_SENT)
+      await expect(prefs).rejects.toThrow(BRIDGE_STOPPED)
       expect(native.of('invoke')).toEqual([])
     }
   })
