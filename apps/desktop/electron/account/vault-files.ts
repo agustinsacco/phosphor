@@ -19,16 +19,17 @@ import { basename, join } from 'node:path'
 export interface VaultPaths {
   readonly dir: string
   readonly profile: string
-  /** The encrypted token. */
+  /** An older build's token, encrypted with the OS keychain. Read only to move it to `plain`. */
   readonly token: string
-  /** The plain token, used only on Linux without a keyring. */
+  /** The token, in a file only the user can read. */
   readonly plain: string
 }
 
 export interface VaultFileContext {
   readonly paths: VaultPaths
-  readonly platform: NodeJS.Platform
   readonly log: (message: string) => void
+  /** Called with the vault folder each time a file is written into it. */
+  readonly excludeFromBackup: (dir: string) => void
 }
 
 export function vaultPaths(dir: string): VaultPaths {
@@ -49,6 +50,7 @@ export function writeVaultFile(
   const { dir } = context.paths
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   chmodSync(dir, 0o700)
+  context.excludeFromBackup(dir)
   const temp = `${path}.${randomBytes(6).toString('hex')}.tmp`
   try {
     writeFileSync(temp, data, { mode: 0o600, flag: 'wx' })
@@ -81,14 +83,6 @@ export function vaultFileExists(path: string): boolean {
     return true
   } catch {
     return false
-  }
-}
-
-/** Off Linux a plain token is only ever a copy from a Linux machine, never read. */
-export function removeCopiedPlain(context: VaultFileContext): void {
-  if (context.platform !== 'linux' && vaultFileExists(context.paths.plain)) {
-    rmSync(context.paths.plain, { force: true })
-    context.log('removed a plain sign-in file copied from Linux')
   }
 }
 

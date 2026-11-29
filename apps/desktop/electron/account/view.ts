@@ -16,9 +16,7 @@ export function accountView(
   const account = { status: 'signed-in' as const, user: { login, name, email } }
   if (state.remembered) {
     const storageNote =
-      savedMode() === 'file'
-        ? 'Saved in a file only your user can read, because no keyring is running.'
-        : undefined
+      savedMode() === 'file' ? 'Saved in a file only your user can read.' : undefined
     return {
       account: { ...account, remembered: true, ...(storageNote ? { storageNote } : {}) },
     }

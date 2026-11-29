@@ -47,10 +47,9 @@ it('discloses plain files and never touches the cipher while building any view',
   try {
     for (const kind of ['keychain', 'file']) {
       const { cipher } = fakeCipher({ ok: true, kind })
-      const vault = createVault(join(root, kind), cipher, 'linux')
+      const vault = createVault(join(root, kind), cipher, { persist: kind === 'file' })
       await vault.save(USER, randomBytes(32).toString('base64url'))
       const storage = vi.spyOn(cipher, 'storage')
-      const encrypt = vi.spyOn(cipher, 'encrypt')
       const decrypt = vi.spyOn(cipher, 'decrypt')
       const out = accountView({ status: 'signed-out' }, vault.storage, vault.savedMode)
       expect(out.account.status).toBe('signed-out')
@@ -62,12 +61,9 @@ it('discloses plain files and never touches the cipher while building any view',
       expect(view.account).toMatchObject({ remembered: true })
       if (view.account.status !== 'signed-in') throw new Error('not signed in')
       expect(view.account.storageNote).toBe(
-        kind === 'file'
-          ? 'Saved in a file only your user can read, because no keyring is running.'
-          : undefined,
+        kind === 'file' ? 'Saved in a file only your user can read.' : undefined,
       )
       expect(storage).not.toHaveBeenCalled()
-      expect(encrypt).not.toHaveBeenCalled()
       expect(decrypt).not.toHaveBeenCalled()
     }
   } finally {

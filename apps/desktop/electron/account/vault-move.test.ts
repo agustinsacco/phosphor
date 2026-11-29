@@ -78,7 +78,7 @@ describe('moving a keychain token to the file', () => {
     seed({ 'profile.json': PROFILE, 'session.bin': sealedFor(USER.id, 'refresh-1') })
     const { cipher, state } = spied()
     const log = vi.fn()
-    const vault = createVault(dir, cipher, undefined, log)
+    const vault = createVault(dir, cipher, { log })
     expect(vault.savedMode()).toBe('keyring')
     expect(await vault.readToken(USER.id)).toBe('refresh-1')
     expect(listed()).toEqual(['profile.json', 'session.txt'])
@@ -102,6 +102,19 @@ describe('moving a keychain token to the file', () => {
     expect(listed()).toEqual(['profile.json', 'session.txt'])
     expect(storage).not.toHaveBeenCalled()
     expect(decrypt).not.toHaveBeenCalled()
+  })
+
+  it('with both files left behind, a sign-out still gets the token to revoke', async () => {
+    seed({
+      'profile.json': PROFILE,
+      'session.txt': 'refresh-file',
+      'session.bin': Buffer.from('a keyring that went away'),
+    })
+    const vault = createVault(dir, spied().cipher)
+    const read = vault.readToken(USER.id)
+    vault.clear()
+    expect(listed()).toEqual([])
+    expect(await read).toBe('refresh-file')
   })
 
   it('keeps every file when the keychain refuses, so a retry can still move it', async () => {

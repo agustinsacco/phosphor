@@ -12,14 +12,15 @@ export function session(tag: string | number, expiresAt = Date.now() + 3_600_000
   return { accessToken: `access-${tag}`, refreshToken: `refresh-${tag}`, expiresAt, user: USER }
 }
 
-/** Encrypts like fakeCipher, synchronously: for tests that build sealed files by hand. */
+/** Seals the way an older build's keychain did, as fakeCipher reads it back. */
 export const fakeSeal = (text: string): Buffer =>
   Buffer.from(`enc:${Buffer.from(text).toString('base64')}`)
 
 /**
- * Reversible, visibly not plaintext, and counts decrypts (keychain reads).
- * Async like safeStorage's async API; set `gate` to hold every keychain call
- * until the test resolves it, the way an unanswered Keychain prompt does.
+ * A read-only keychain that opens what fakeSeal sealed, and counts decrypts
+ * (keychain reads). Async like safeStorage's async API; set `gate` to hold
+ * every keychain call until the test resolves it, the way an unanswered
+ * Keychain prompt does.
  */
 export function fakeCipher(storage: Storage = { ok: true, kind: 'test' }) {
   const state: { storage: Storage; decrypts: number; gate: Promise<void> | null } = {
@@ -34,10 +35,6 @@ export function fakeCipher(storage: Storage = { ok: true, kind: 'test' }) {
     storage: async () => {
       await wait()
       return state.storage
-    },
-    encrypt: async (text) => {
-      await wait()
-      return fakeSeal(text)
     },
     decrypt: async (data) => {
       state.decrypts++

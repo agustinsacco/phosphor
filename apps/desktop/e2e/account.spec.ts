@@ -60,7 +60,9 @@ test('first-class footer signs in, opens the account popover and signs out witho
     await expect(popover).toContainText('1 online')
     await page.keyboard.press('Escape')
     await expect(footer.getByRole('button', { name: 'Your account' })).toBeFocused()
+    // E2E keeps the sign-in in memory: neither token file is written.
     expect(existsSync(join(h.userData, 'account', 'session.bin'))).toBe(false)
+    expect(existsSync(join(h.userData, 'account', 'session.txt'))).toBe(false)
     const seen = JSON.stringify(await page.evaluate(() => window.phosphor.invoke('account:get')))
     for (const secret of h.secrets) expect(seen).not.toContain(secret)
     expect(

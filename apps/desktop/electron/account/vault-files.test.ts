@@ -18,7 +18,6 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   clearVaultFiles,
-  removeCopiedPlain,
   removeUnsafePlain,
   vaultFileExists,
   vaultPaths,
@@ -54,10 +53,11 @@ afterEach(() => {
 
 const mode = (path: string) => statSync(path).mode & 0o777
 
-function context(platform: NodeJS.Platform = 'linux') {
+function context() {
   const log = vi.fn()
-  const files: VaultFileContext = { paths: vaultPaths(dir), platform, log }
-  return { files, log }
+  const excludeFromBackup = vi.fn()
+  const files: VaultFileContext = { paths: vaultPaths(dir), log, excludeFromBackup }
+  return { files, log, excludeFromBackup }
 }
 
 const fsError = (code: string) => Object.assign(new Error(`fake ${code}`), { code })
@@ -77,7 +77,7 @@ describe('vaultPaths', () => {
 describe('writeVaultFile', () => {
   it('writes through a 0600 temp in a 0700 directory, tightening one that was open', () => {
     mkdirSync(dir, { mode: 0o755 })
-    const { files } = context()
+    const { files, excludeFromBackup } = context()
     writeVaultFile(files, files.paths.profile, 'first')
     writeVaultFile(files, files.paths.profile, Buffer.from('second'))
     expect(mode(dir)).toBe(0o700)
@@ -92,6 +92,8 @@ describe('writeVaultFile', () => {
       files.paths.profile,
       files.paths.profile,
     ])
+    // The folder, not each file: a rename would replace a file's own exclusion.
+    expect(excludeFromBackup.mock.calls).toEqual([[dir], [dir]])
   })
 
   it('never writes through a planted temp link, and leaves its target alone', () => {
@@ -170,31 +172,6 @@ describe('vaultFileExists', () => {
       ['file', 'folder', 'link', 'missing'].map((name) => vaultFileExists(join(dir, name))),
     ).toEqual([true, true, true, false])
   })
-})
-
-describe('removeCopiedPlain', () => {
-  it('keeps a plain token on Linux', () => {
-    const { files, log } = context('linux')
-    mkdirSync(dir)
-    writeFileSync(files.paths.plain, 'secret')
-    removeCopiedPlain(files)
-    expect(readdirSync(dir)).toEqual(['session.txt'])
-    expect(log).not.toHaveBeenCalled()
-  })
-
-  it.each(['darwin', 'freebsd'] as const)(
-    'removes a copied plain token on %s, saying so without its contents',
-    (platform) => {
-      const { files, log } = context(platform)
-      removeCopiedPlain(files)
-      expect(rmSync).not.toHaveBeenCalled()
-      mkdirSync(dir)
-      writeFileSync(files.paths.plain, 'secret')
-      removeCopiedPlain(files)
-      expect(readdirSync(dir)).toEqual([])
-      expect(log.mock.calls).toEqual([['removed a plain sign-in file copied from Linux']])
-    },
-  )
 })
 
 describe('removeUnsafePlain', () => {

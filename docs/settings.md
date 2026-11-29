@@ -567,10 +567,9 @@ It lets you add and manage Hosts on the Machines page
 Desktop launch reads the plain profile without unlocking the saved account.
 Opening Machines, opening the **Lanes on** menu or signing in starts remote
 Host discovery and live updates for that run. So does loading the local
-service's owner key: it shares the account's protected storage, so once the
-key opens, reading the account token asks nothing more and a signed-in launch
-shows its machines at once. An encrypted credential is read only when a
-signed-in request needs a token.
+service's owner key: once it opens, any one-time Keychain prompt (see below)
+is behind this run, so a signed-in launch shows its machines at once. The
+saved token is read only when a signed-in request needs it.
 
 - **GitHub through Supabase Auth**, with no email. Main runs PKCE: the system
   browser opens Supabase's authorize page, and Supabase sends it back to a
@@ -581,23 +580,39 @@ signed-in request needs a token.
   carry the GitHub login, name, email, an optional main-fetched avatar data URL and whether
   the sign-in is remembered.
   GitHub's own token is dropped on arrival.
-- **Remembered with the OS keychain** (`safeStorage`): the refresh token is
-  encrypted in `<userData>/account/session.bin`, beside a plain `profile.json`,
-  both readable by the user alone. On Linux desktops Chromium does not recognise,
-  Phosphor checks the session bus before startup and selects Secret Service or
-  KWallet when present, unless a password store was explicitly chosen. When
-  Chromium selects no keyring (`basic_text`), the refresh token is saved
-  unencrypted in `session.txt` (0600 in the 0700 account directory). If a
-  keyring is selected but unavailable, or the backend cannot be identified, the
-  sign-in lasts until Phosphor quits. The account view reports: "Saved in a file only your user
-  can read, because no keyring is running." Unsafe files are refused and removed.
-  A successful refresh with a keyring saves it encrypted and removes the plain
-  file. Sign-out removes both token files, the profile and the cached avatar.
-  Every keychain call uses `safeStorage`'s async API, so a macOS Keychain prompt
-  never holds the main process: the window opens and Quit works while the prompt
-  waits. A sign-out during the prompt still wins: the files go at once, a
-  save that answers late writes nothing, and the token read before the prompt
-  is used only to revoke.
+- **Remembered in a file only your user can read**, on every OS: the refresh
+  token is `<userData>/account/session.txt` (0600 in the 0700 account folder),
+  beside a plain `profile.json`. The account view reports: "Saved in a file only
+  your user can read." Before it uses the file, Phosphor checks that it is a regular file
+  owned by this user with no group or world access, at most 4 KB, opened
+  without following links, and that the saved profile names the same user.
+  Unsafe files are refused and removed. On macOS the account folder is excluded
+  from Time Machine (`tmutil addexclusion`, `apps/desktop/electron/fs/backup-exclusion.ts`).
+  Sign-out removes both token files, the profile and the cached avatar.
+- **Why not the keychain.** Ad-hoc signed macOS builds get a per-build
+  keychain partition, so the Keychain asked for a password after every update,
+  even after Always Allow. A program running as the same user can read the
+  file without a prompt. That program could already read the user's other
+  developer credentials and pair itself with the local service, so the
+  keychain added little here. A Developer ID build could use the keychain
+  without the prompts.
+- **Moving an older sign-in.** Older builds sealed the token in
+  `session.bin` with `safeStorage`. The first read decrypts it once: on macOS
+  that is one Keychain prompt per Mac, shared with the owner key's move. The
+  token is written to `session.txt` and read back, and only then is
+  `session.bin` removed. If both files exist, `session.txt` wins and
+  `session.bin` is removed without decrypting it. A save never reads
+  `session.bin`; it writes the file and removes `session.bin`. A refused or
+  failed decrypt changes nothing: the person signs in again, and that save
+  goes to the file. Phosphor never writes to the keychain. On Linux desktops
+  Chromium does not recognise, Phosphor still checks the session bus before
+  startup and selects Secret Service or KWallet when present, unless a password
+  store was explicitly chosen, so an older keyring token can be read.
+  The keychain read uses `safeStorage`'s async API, so a macOS Keychain prompt
+  never holds the main process: the window opens and Quit works while the
+  prompt waits. A sign-out during the prompt still wins: the files go at once,
+  a move that answers late writes nothing, and the token read before the
+  prompt is used only to revoke.
 - **Sign-out always works here** and tells Supabase when it can. A sign-out or
   cancel wins over anything still in flight: a session that arrives late is
   revoked, not kept. The screen shows signed out at once, while the revocation
@@ -615,8 +630,9 @@ signed-in request needs a token.
   reply is not applied, because it can be older than a push from another window.
 - **Unpackaged builds only:** `PHOSPHOR_SUPABASE_URL` and
   `PHOSPHOR_SUPABASE_KEY` point at a local stack, and
-  `PHOSPHOR_ACCOUNT_NO_KEYCHAIN=1` keeps e2e runs off the keychain. A packaged
-  build always signs in to the hosted project.
+  `PHOSPHOR_ACCOUNT_NO_KEYCHAIN=1` keeps e2e runs off the keychain and off
+  disk: a sign-in lasts until Phosphor quits. A packaged build always signs in
+  to the hosted project.
 
 Phosphor's main-process log is `~/Library/Logs/Phosphor/phosphor.log` on macOS
 and `~/.config/Phosphor/logs/phosphor.log` on Linux, rotating at 5 MB. Account
