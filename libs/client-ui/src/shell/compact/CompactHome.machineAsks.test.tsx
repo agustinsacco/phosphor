@@ -9,6 +9,7 @@ import { NavigationProvider } from '@/navigation/Navigation'
 import { PlatformProvider, WIDE_BROWSER_PLATFORM } from '@/platform/Platform'
 import { useMachinesStore } from '@/stores/machines'
 import { useRemoteLanesStore } from '@/stores/remoteLanes'
+import { BottomTabs } from './BottomTabs'
 import { CompactHome } from './CompactHome'
 
 /* Home's Needs you lists a machine's own asks as rows that open Review; a lane's asks
@@ -86,10 +87,9 @@ it("lists a machine's ask in Needs you and opens its Review", async () => {
   const review = [...needsYou!.querySelectorAll('button')].find(
     (b) => b.getAttribute('aria-label') === 'Review Purge archives',
   )
+  expect(document.body.textContent).not.toContain('Remove archive abc?')
   await act(async () => review!.click())
-  expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
-    'Remove archive abc?',
-  )
+  expect(document.body.textContent).toContain('Remove archive abc?')
 })
 
 it('says which machine is offline, since its lanes and asks cannot be read', async () => {
@@ -107,4 +107,19 @@ it('says which machine is offline, since its lanes and asks cannot be read', asy
   )
   expect(el.textContent).toContain('bee2 is not connected. Its lanes and requests may need you.')
   expect(invoke).not.toHaveBeenCalledWith('ops:run', expect.anything(), expect.anything())
+})
+
+it("counts a machine's ask in the Home tab's badge, as Needs you does", async () => {
+  await act(async () =>
+    root.render(
+      <PlatformProvider value={WIDE_BROWSER_PLATFORM}>
+        <NavigationProvider value={{ location: { to: 'lanes' }, navigate: vi.fn() }}>
+          <CompactHome />
+          <BottomTabs />
+        </NavigationProvider>
+      </PlatformProvider>,
+    ),
+  )
+  expect(el.querySelector('section[aria-label="Needs you"]')?.textContent).toContain('· 1')
+  expect(el.querySelector('.browser-tab-badge')?.getAttribute('aria-label')).toBe('1 need you')
 })
