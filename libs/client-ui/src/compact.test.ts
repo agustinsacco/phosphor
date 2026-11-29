@@ -7,5 +7,5 @@ import { dismissTopLayer } from './components/Modal'
 vi.mock('./shell/compact/CompactApp', () => ({ CompactApp: () => null }))
 
 it('exports dismissTopLayer for a Back that is not a key', () => {
-  expect((compact as Record<string, unknown>).dismissTopLayer).toBe(dismissTopLayer)
+  expect(compact.dismissTopLayer).toBe(dismissTopLayer)
 })

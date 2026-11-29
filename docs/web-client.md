@@ -265,7 +265,7 @@ section; it admits no terminal and no Host configuration (`terminal`,
 blocks, Host files) as escaped source, with no Blob, frame or staging request
 (`htmlPreview`). Machine management (add, rename, reach, remove) needs only
 Control, not `machineSettings`, so the phone app keeps it. `dismissTopLayer()` in
-`components/Modal.tsx` closes what Escape would close, for a Back that is not a key.
+`components/Modal.tsx`, exported from `@phosphor/client-ui/compact`, closes what Escape would close, for a Back that is not a key.
 The Settings page frames Desktop's `SettingsSurface`: the same search field, section
 navigation and sections, listed by platform capability
 ([settings](settings.md#sections-and-capabilities)). The browser shows Appearance,
