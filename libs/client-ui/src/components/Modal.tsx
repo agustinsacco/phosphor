@@ -23,8 +23,8 @@ const escapeEntries: EscapeEntry[] = []
 
 let escapeListenerAttached = false
 
-function handleWindowEscape(event: KeyboardEvent): void {
-  if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return
+/** The surface Escape closes: a tooltip first, else the most deeply nested. */
+function innermostEntry(): EscapeEntry | undefined {
   let innermost: EscapeEntry | undefined
   for (const entry of escapeEntries) {
     if (
@@ -34,6 +34,12 @@ function handleWindowEscape(event: KeyboardEvent): void {
     )
       innermost = entry
   }
+  return innermost
+}
+
+function handleWindowEscape(event: KeyboardEvent): void {
+  if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return
+  const innermost = innermostEntry()
   if (!innermost) return
   event.stopPropagation()
   if (innermost.priority === 'tooltip') {
@@ -41,6 +47,16 @@ function handleWindowEscape(event: KeyboardEvent): void {
     event.stopImmediatePropagation()
   }
   innermost.onEscape()
+}
+
+/**
+ * Closes what Escape would close, for a Back that is not a key (the phone app's Android
+ * Back). False when nothing is open: the caller goes back in history instead.
+ */
+export function dismissTopLayer(): boolean {
+  const innermost = innermostEntry()
+  innermost?.onEscape()
+  return innermost !== undefined
 }
 
 /**

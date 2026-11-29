@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { ModalOverlay, ModalPanel, useEscapeKey } from './Modal'
+import { dismissTopLayer, ModalOverlay, ModalPanel, useEscapeKey } from './Modal'
 
 let root: Root | null = null
 let container: HTMLDivElement | null = null
@@ -236,5 +236,39 @@ describe('useEscapeKey', () => {
     act(() => root!.unmount())
     pressEscape()
     expect(fn).not.toHaveBeenCalled()
+  })
+})
+
+describe('dismissTopLayer', () => {
+  it('closes what Escape closes, innermost first, and says when nothing was open', () => {
+    const closeOuter = vi.fn()
+    const closeInner = vi.fn()
+    function Nested({ showInner }: { showInner: boolean }): React.JSX.Element {
+      return (
+        <ModalOverlay onClose={closeOuter} z={40}>
+          {showInner && (
+            <ModalOverlay onClose={closeInner} z={50}>
+              inner
+            </ModalOverlay>
+          )}
+        </ModalOverlay>
+      )
+    }
+    const dismiss = (): boolean => {
+      let dismissed = false
+      act(() => {
+        dismissed = dismissTopLayer()
+      })
+      return dismissed
+    }
+    render(<Nested showInner />)
+    expect(dismiss()).toBe(true)
+    expect(closeInner).toHaveBeenCalledTimes(1)
+    expect(closeOuter).not.toHaveBeenCalled()
+    act(() => root!.render(<Nested showInner={false} />))
+    expect(dismiss()).toBe(true)
+    expect(closeOuter).toHaveBeenCalledTimes(1)
+    act(() => root!.unmount())
+    expect(dismiss()).toBe(false)
   })
 })
