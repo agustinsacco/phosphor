@@ -2,7 +2,9 @@ import { encodeBase64url } from '@phosphor/shared/host-grant'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { createNativeIdentity } from '@phosphor/host-client/noble-identity'
 import { formatKeyFingerprint, type MachineView } from '@phosphor/shared/control-api'
-import { createFakeHost, createLoopbackPair } from '@phosphor/shared/host-protocol-testing'
+// Import the runtime-only fixture pieces: the barrel also exports the Vitest conformance runner.
+import { createFakeHost } from '@phosphor/shared/host-protocol-testing/fake-host'
+import { createLoopbackPair } from '@phosphor/shared/host-protocol-testing/loopback'
 import { createRemoteApi, type RemoteControl } from '../index'
 
 const OWNER = '11111111-1111-4111-8111-111111111111'

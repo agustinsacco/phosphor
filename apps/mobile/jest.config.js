@@ -10,11 +10,31 @@ module.exports = {
   preset: 'jest-expo',
   testPathIgnorePatterns: ['/node_modules/', '/dist/', '/.expo/', '/ios/', '/android/'],
   testMatch: ['<rootDir>/test/**/*.test.{ts,tsx,js}'],
-  // @noble/* ship ESM only; Metro handles them, Jest must transform them too.
+  // Metro handles ESM dependencies; Jest must transform them.
   transformIgnorePatterns: expoPreset.transformIgnorePatterns.map((pattern) =>
-    pattern.startsWith('/node_modules/(?!(') ? pattern.replace('(?!(', '(?!(@noble|') : pattern,
+    pattern.startsWith('/node_modules/(?!(')
+      ? pattern.replace('(?!(', '(?!(@noble|typebox|')
+      : pattern,
   ),
+  transform: {
+    ...expoPreset.transform,
+    '\\.mjs$': [
+      expoPreset.transform['\\.[jt]sx?$'][0],
+      {
+        // Convert modules only; the RN preset's object-spread transform can shadow global Object.
+        babelrc: false,
+        configFile: false,
+        plugins: [
+          require.resolve('@babel/plugin-transform-export-namespace-from'),
+          require.resolve('@babel/plugin-transform-modules-commonjs'),
+        ],
+      },
+    ],
+  },
   moduleNameMapper: {
+    // Expo's tsconfig alias compiles the import to the package directory. Resolve its ESM entry.
+    '^typebox$': path.join(__dirname, 'node_modules/typebox/build/index.mjs'),
+
     '^@phosphor/shared/(.*)$': path.join(repoRoot, 'libs/shared/src/$1'),
     '^@phosphor/host-client/(.*)$': path.join(repoRoot, 'libs/host-client/src/$1'),
   },
