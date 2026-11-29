@@ -8,8 +8,7 @@ import { loadHostConfig } from '../config/load'
 import { buildPiEnvironment } from '../machine/environment'
 import { which } from '../machine/executables'
 import { CLAUDE_PROVIDER_PACKAGE } from '@phosphor/shared/models'
-import { inspectTailscale, successfulProbe, tailscaleOptions } from '../machine/tailscale'
-import { probe } from '../machine/probe'
+import { inspectTailscale, operatorFix, tailscaleOperatorIs } from '../machine/tailscale'
 import type { ServiceContext } from './service'
 import { runService } from './service'
 import { serviceState } from './update'
@@ -100,27 +99,15 @@ export async function runGuidedSetup(context: GuidedSetupContext): Promise<Setup
     if (!tailscale.name) return stop(69, 'Check Tailscale: tailscale status')
     row('ok', 'Tailscale', `signed in as ${tailscale.name}`)
     const user = context.service?.user ?? userInfo().username
-    const prefs = () =>
-      (context.tailscale?.probe ?? probe)(
+    const operatorReady = () =>
+      tailscaleOperatorIs(
         tailscale.executable ?? 'tailscale',
-        ['debug', 'prefs'],
-        tailscaleOptions(config, context.env, context.platform),
+        user,
+        config,
+        context.env,
+        context.platform,
+        context.tailscale?.probe,
       )
-    const operatorReady = async () => {
-      const result = await prefs()
-      if (!successfulProbe(result)) return false
-      try {
-        const value: unknown = JSON.parse(result.stdout)
-        return (
-          typeof value === 'object' &&
-          value !== null &&
-          'OperatorUser' in value &&
-          value.OperatorUser === user
-        )
-      } catch {
-        return false
-      }
-    }
     working('Checking Tailscale access')
     if (!(await operatorReady())) {
       row(
@@ -137,7 +124,7 @@ export async function runGuidedSetup(context: GuidedSetupContext): Promise<Setup
         )) ||
         !(await operatorReady())
       )
-        return stop(75, `Run: sudo tailscale set --operator=${user}`)
+        return stop(75, operatorFix(user))
     }
     row('ok', 'Tailscale access', 'operator allowed')
     working('Checking pi')

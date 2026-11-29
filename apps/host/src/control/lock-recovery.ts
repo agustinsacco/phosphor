@@ -35,7 +35,7 @@ export interface LockState {
   path: string
   gatePath: string
   token: string
-  name: '.lock' | '.run-lock'
+  name: '.lock' | '.run-lock' | '.tailscale-lock'
   directory: string
   uid: number | undefined
   ports: LockPorts
@@ -45,6 +45,8 @@ type IdentityLockRecord = NonNullable<ReturnType<typeof parseLock>>
 export type LockSnapshot = LinkLockSnapshot<IdentityLockRecord>
 
 export function lockBusy({ name }: LockState, pid?: number, message?: string): LockBusy {
+  if (name === '.tailscale-lock')
+    return new LockBusy(pid, 'Another Tailscale change is running. Try again in a moment.')
   return new LockBusy(
     pid,
     name === '.lock'

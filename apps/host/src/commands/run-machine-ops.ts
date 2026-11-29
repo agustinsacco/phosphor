@@ -10,7 +10,7 @@ import type { HostMachine } from '../session/runtime'
 import { daemonLanePorts } from '../ops/lane-ports'
 import { startRunOps } from '../ops/service'
 import type { RunContext } from './run'
-import { runReach } from './tailscale-publish'
+import { publishRoute } from './tailscale-publish'
 import type { createRunAdministration } from './run-administration'
 import type { createMachineCommands, HostLog, RunMachinePorts, StartedRuntime } from './run-machine'
 import type { RunParts } from './run-teardown'
@@ -65,6 +65,19 @@ function runSandboxes(
   })
 }
 
+/** `machine.reach` publishes only the listener this Host has bound, at its actual port. */
+function reachBoundPort(context: RunContext, parts: RunParts) {
+  const port = parts.api?.boundPort()
+  if (!port)
+    return Promise.resolve({
+      exitCode: 69,
+      message: 'This machine is not listening for other devices yet. Sign in to Phosphor first.',
+      state: 'unknown' as const,
+      endpoint: null,
+    })
+  return publishRoute(context, port)
+}
+
 /** Agent control over the started lane service, before routines can start a lane. */
 export async function bindRunOps(
   context: RunContext,
@@ -115,7 +128,7 @@ export async function bindRunOps(
     live,
     command: started.laneCommand,
     shellEnvironment: started.machine.shellEnvironment ?? null,
-    ...(ports.local ? { reach: () => runReach(context) } : {}),
+    ...(ports.local ? { reach: () => reachBoundPort(context, parts) } : {}),
     machineHealth: () => ({
       pi: started.machine.pi ? 'ready' : 'unavailable',
       control: !ops.enrolled.current

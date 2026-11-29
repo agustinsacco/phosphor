@@ -1,5 +1,7 @@
 import { EXIT } from '../checks'
 import { loadHostConfig } from '../config/load'
+import type { HostConfigV1 } from '../config/schema'
+import { acquireTailscaleLock } from '../control/lock'
 import {
   inspectTailscale,
   routeMessage,
@@ -18,6 +20,9 @@ export async function runTailscale(
   context: Pick<DoctorContext, 'configPath' | 'uid' | 'env' | 'platform'>,
   action: TailscaleAction,
   ports = tailscalePorts,
+  options: {
+    /** The running listener's port, rather than `api.port` on disk. */ port?: number
+  } = {},
 ): Promise<{ exitCode: number; message: string }> {
   const loaded = await loadHostConfig(context.configPath, context.uid)
   if (!loaded.ok)
@@ -25,7 +30,35 @@ export async function runTailscale(
       exitCode: EXIT.config,
       message: 'Config is not usable. Run phosphor setup to check it.',
     }
-  const inspect = () => inspectTailscale(loaded.config, context.env, context.platform, ports)
+  const config =
+    options.port === undefined
+      ? loaded.config
+      : { ...loaded.config, api: { ...loaded.config.api, port: options.port } }
+  if (action === 'status') return changeRoute(context, config, action, ports)
+  let release: () => Promise<void>
+  try {
+    release = await acquireTailscaleLock(context.configPath, context.uid)
+  } catch (error) {
+    return {
+      exitCode: EXIT.tempfail,
+      message: error instanceof Error ? error.message : 'Tailscale lock failed.',
+    }
+  }
+  try {
+    // Inspected under the lock, right before the write, so no other Phosphor change interleaves.
+    return await changeRoute(context, config, action, ports)
+  } finally {
+    await release()
+  }
+}
+
+async function changeRoute(
+  context: Pick<DoctorContext, 'env' | 'platform'>,
+  config: HostConfigV1,
+  action: TailscaleAction,
+  ports: typeof tailscalePorts,
+): Promise<{ exitCode: number; message: string }> {
+  const inspect = () => inspectTailscale(config, context.env, context.platform, ports)
   const found = await inspect()
   const { state, port, executable, name } = found
   const unusableName =
@@ -59,7 +92,7 @@ export async function runTailscale(
   const run = await ports.probe(
     executable,
     args,
-    tailscaleOptions(loaded.config, context.env, context.platform),
+    tailscaleOptions(config, context.env, context.platform),
   )
   if (!successfulProbe(run))
     return {

@@ -130,6 +130,8 @@ interface ApiOptions {
   ops?: OpsAdapterPorts
   key: KeyObject
   port?: number
+  /** Once the listener is bound: its actual port. */
+  onListening?(port: number): void
   fetch?: typeof fetch
   log?: ApiLog
   ports?: Pick<ConnectionPorts, 'onReady' | 'onClose'>
@@ -278,17 +280,26 @@ export function startApi(options: ApiOptions) {
     if (stopped || listening || binding || retry !== undefined || !options.authority.snapshot())
       return
     binding = true
+    // A retry after a busy port leaves the failed attempt's callback registered too.
     server.listen(port, '127.0.0.1', () => {
+      if (listening) return
       binding = false
       listening = true
       options.log?.('api.listening', { port })
       if (stopped) server.close()
+      else options.onListening?.(boundPort() ?? port)
     })
+  }
+  function boundPort(): number | null {
+    const address = listening ? server.address() : null
+    return address && typeof address === 'object' ? address.port : null
   }
   const unsubscribe = options.authority.onChange(listen)
   listen()
   return {
     ...apiDelivery(adapter, upgrades.connections),
+    /** The port this listener holds, or null until it binds. */
+    boundPort,
     async stop() {
       stopped = true
       unsubscribe()

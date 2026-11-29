@@ -20,6 +20,7 @@ import { HOST_VERSION } from '../version'
 import type { RunContext } from './run'
 import { runReadiness, startRunWebPush } from './run-administration'
 import type { RunConfig } from './run-state'
+import { createEnrollPublish, publishRoute } from './tailscale-publish'
 import type { RunParts } from './run-teardown'
 
 /** Where receipts and presence go. The store opens before the API, so the API fills it in later. */
@@ -74,10 +75,12 @@ export function startRunApi(
     laneAdapter?: LaneAdapter
     peers?: () => Iterable<{ clientId(): string | undefined }>
     ops?: OpsAdapterPorts
+    onListening?: (port: number) => void
   },
 ) {
   const { control, config } = options
   parts.api = startApi({
+    onListening: options.onListening,
     warmOnOpen: options.local,
     runtimeEpoch: options.epoch,
     lanes: options.lanes,
@@ -165,6 +168,17 @@ export function createRunHeartbeat(
   })
 }
 
+/** Setup's Tailscale step after a sign-in enrollment. A failure never fails enrollment; it is logged. */
+function publishAfterEnrollment(context: RunContext, port: number): void {
+  const log = (fields: Record<string, unknown>) =>
+    context.log?.('host', 'tailscale.publish', fields)
+  publishRoute(context, port).then(
+    ({ exitCode, state }) =>
+      log({ outcome: exitCode === 0 ? 'published' : 'failed', exitCode, state }),
+    () => log({ outcome: 'failed', exitCode: null }),
+  )
+}
+
 /** The control link over run's API and heartbeat. In local mode a 410 stops only the TCP API. */
 export function createRunLink(
   context: RunContext,
@@ -192,6 +206,8 @@ export function createRunLink(
 ): ControlLink {
   const { config, stateDirectory, accounts } = options
   const now = context.now ?? Date.now
+  const enroll = options.enroll
+  const publish = createEnrollPublish((port) => publishAfterEnrollment(context, port))
   return createControlLink<EnrolledControl>(
     {
       local: options.local,
@@ -214,6 +230,7 @@ export function createRunLink(
           laneAdapter: options.laneAdapter,
           peers: options.peers,
           ops: options.ops?.slot,
+          onListening: publish.listening,
         })
         return createRunHeartbeat(context, { control, config, stateDirectory, accounts })
       },
@@ -221,7 +238,13 @@ export function createRunLink(
         if (options.ops) options.ops.enrolled.current = null
         await parts.api?.stop()
       },
-      enroll: options.enroll,
+      enroll:
+        enroll &&
+        (async (signal, offer) => {
+          const result = await enroll(signal, offer)
+          publish.enrolled(result)
+          return result
+        }),
       now,
       wait: context.wait ?? ((ms, signal) => setTimeout(ms, undefined, { signal })),
       log: (event, fields) => context.log?.('host', event, fields),

@@ -976,6 +976,22 @@ ports are left alone. `doctor` warns about an absent route and fails for Funnel
 or another route on this port. Guided `setup` runs the same `enable` operation
 after enrollment and service startup, with the same refusal and permission rules.
 
+`setup`, `tailscale enable|disable`, a local service's publish after enrollment and
+`machine.reach` take one Host-wide lock (`identity/.tailscale-lock`). Each inspects
+the route again under it, right before the write. A second change waits for none:
+it exits 75 with "Another Tailscale change is running". A
+[local service](local-service.md) runs setup's step once, after Desktop's sign-in
+enrolls it: signing in is the consent that `phosphor setup` is on a headless Host.
+It waits until the Host has bound its loopback listener, and publishes that
+listener's actual port, never a port read again from disk. On Linux it first runs
+setup's operator check. A missing operator refuses with setup's text,
+`Run: sudo tailscale set --operator=<user>`, before any write. The outcome is
+logged as `tailscale.publish`. A failure never fails enrollment; the machine stays
+enrolled with a null endpoint. A service that starts already enrolled never changes
+Tailscale on its own; Settings offers **Make reachable from other devices**
+(`machine.reach`), which runs the same step. Unenrolling or signing out never
+removes a route.
+
 At start and every five minutes, the readiness refresh verifies the running
 machine's certified `Self.DNSName` and serve config. Only an HTTPS route with
 one `/` handler proxying exactly to `http://127.0.0.1:<api.port>` and no Funnel

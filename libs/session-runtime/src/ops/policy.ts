@@ -105,6 +105,7 @@ export function policyDecision(check: Omit<PolicyCheck, 'governed'>): PolicyDeci
   const byOp = check.policy.ops?.[check.op]
   if (byOp === undefined) return base
   return check.op === 'maintenance.run' ||
+    check.op === 'machine.reach' ||
     codeConnector ||
     otherLaneWrite ||
     (otherLane && check.tier === 'destructive')
