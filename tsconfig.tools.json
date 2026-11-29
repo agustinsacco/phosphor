@@ -3,12 +3,15 @@
   "compilerOptions": {
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["node"],
-    "allowJs": true
+    "allowJs": true,
+    // tools/mobile-e2e/bench runs under Node type stripping, which needs `.ts` specifiers.
+    "allowImportingTsExtensions": true
   },
   "include": [
     "libs/shared/src/ipc.ts",
     "vitest.config.ts",
     "tools/vite/**/*.ts",
+    "tools/mobile-e2e/**/*.ts",
     "tools/scripts/**/*.ts",
     "tools/scripts/**/*.tsx",
     "tools/scripts/**/*.mts",

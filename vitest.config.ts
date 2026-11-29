@@ -53,6 +53,7 @@ export default defineConfig({
       // Release-pipeline shell helpers that CI depends on.
       'tools/scripts/**/*.test.ts',
       'tools/host-release/**/*.test.ts',
+      'tools/mobile-e2e/bench/*.test.ts',
       // Relocated suites coexist with adjacent tests during the migration.
       'apps/desktop/test/**/*.{test.ts,test.tsx}',
       'apps/host/test/**/*.test.ts',
