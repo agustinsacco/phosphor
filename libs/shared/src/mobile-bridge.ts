@@ -56,7 +56,7 @@ export type NativeToRealm =
 type Obj = Record<string, unknown>
 const object = (value: unknown): value is Obj =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
-const record = (value: unknown, keys: string[]): value is Obj =>
+const record = <K extends string>(value: unknown, keys: K[]): value is Record<K, unknown> =>
   object(value) &&
   Object.keys(value).length === keys.length &&
   keys.every((key) => Object.hasOwn(value, key))
