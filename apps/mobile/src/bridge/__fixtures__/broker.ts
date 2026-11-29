@@ -50,40 +50,14 @@ function directoryEntry(machine: { id: string; endpoint: string; keyFingerprint:
   } satisfies MachineView
 }
 
-/**
- * Fake Control + GoTrue (route table) and one in-memory Host, behind the real native runtime.
- * `secrets` holds every credential the fixtures minted: none may ever reach the realm.
- */
-export function brokerWorld(options: { prefs?: ReturnType<typeof memoryPrefs> } = {}) {
-  const owner = { ownerId: randomUUID(), sessionId: randomUUID() }
-  const clientId = randomUUID()
-  const t = enrolledHost(owner)
-  const secrets: string[] = []
-  const lifecycle = { on: true, listeners: new Set<() => void>() }
-  const { impl, calls } = fakeFetch({
-    [`POST ${TARGET.url}/auth/v1/token?grant_type=pkce`]: () => {
-      const body = sessionBody({ userId: owner.ownerId, sessionId: owner.sessionId })
-      secrets.push(body.access_token, body.refresh_token, body.provider_token)
-      return { status: 200, body }
-    },
-    [`POST ${TARGET.url}/auth/v1/logout`]: () => ({ status: 204 }),
-    [`POST ${CONTROL}/api/v1/clients`]: () => ({
-      status: 200,
-      body: { client: { id: clientId, label: 'Phosphor on iPhone' } },
-    }),
-    [`DELETE ${CONTROL}/api/v1/clients/${clientId}`]: () => ({ status: 204 }),
-    [`GET ${CONTROL}/api/v1/machines`]: () => ({
-      status: 200,
-      body: { machines: [directoryEntry(t.machine)], serverTime: new Date().toISOString() },
-    }),
-    [`POST ${CONTROL}/api/v1/grants`]: () => {
-      const grant = t.grant(clientId)
-      secrets.push(grant.grant)
-      return { status: 200, body: grant }
-    },
-  })
-  const native = fakeSocketModule((server) => t.host.attach(server))
-  const runtime = composeNativeRuntime({
+type Lifecycle = { on: boolean; listeners: Set<() => void> }
+/** The real native runtime over fakes: no network, keychain, biometrics or push service. */
+function fixtureRuntime(
+  impl: typeof fetch,
+  native: ReturnType<typeof fakeSocketModule>,
+  lifecycle: Lifecycle,
+) {
+  return composeNativeRuntime({
     config: { controlUrl: CONTROL, supabase: TARGET, nativePush: false },
     fetch: impl,
     random: nodeRandom,
@@ -124,6 +98,52 @@ export function brokerWorld(options: { prefs?: ReturnType<typeof memoryPrefs> } 
     clientLabel: 'Phosphor on iPhone',
     now: () => Date.now(),
   })
+}
+
+/** GoTrue PKCE and Control routes for one owner and one Host; every minted secret is kept. */
+function fixtureControl(
+  t: ReturnType<typeof enrolledHost>,
+  owner: { ownerId: string; sessionId: string },
+  clientId: string,
+  secrets: string[],
+) {
+  return fakeFetch({
+    [`POST ${TARGET.url}/auth/v1/token?grant_type=pkce`]: () => {
+      const body = sessionBody({ userId: owner.ownerId, sessionId: owner.sessionId })
+      secrets.push(body.access_token, body.refresh_token, body.provider_token)
+      return { status: 200, body }
+    },
+    [`POST ${TARGET.url}/auth/v1/logout`]: () => ({ status: 204 }),
+    [`POST ${CONTROL}/api/v1/clients`]: () => ({
+      status: 200,
+      body: { client: { id: clientId, label: 'Phosphor on iPhone' } },
+    }),
+    [`DELETE ${CONTROL}/api/v1/clients/${clientId}`]: () => ({ status: 204 }),
+    [`GET ${CONTROL}/api/v1/machines`]: () => ({
+      status: 200,
+      body: { machines: [directoryEntry(t.machine)], serverTime: new Date().toISOString() },
+    }),
+    [`POST ${CONTROL}/api/v1/grants`]: () => {
+      const grant = t.grant(clientId)
+      secrets.push(grant.grant)
+      return { status: 200, body: grant }
+    },
+  })
+}
+
+/**
+ * Fake Control + GoTrue (route table) and one in-memory Host, behind the real native runtime.
+ * `secrets` holds every credential the fixtures minted: none may ever reach the realm.
+ */
+export function brokerWorld(options: { prefs?: ReturnType<typeof memoryPrefs> } = {}) {
+  const owner = { ownerId: randomUUID(), sessionId: randomUUID() }
+  const clientId = randomUUID()
+  const t = enrolledHost(owner)
+  const secrets: string[] = []
+  const lifecycle: Lifecycle = { on: true, listeners: new Set<() => void>() }
+  const { impl, calls } = fixtureControl(t, owner, clientId, secrets)
+  const native = fakeSocketModule((server) => t.host.attach(server))
+  const runtime = fixtureRuntime(impl, native, lifecycle)
   const deps: BrokerDeps = {
     runtime,
     platform: 'linux',
@@ -158,6 +178,16 @@ type Body = RealmToNative extends infer T
     : never
   : never
 
+/** One native text through the shared decoder; a part stream yields its message when whole. */
+function decodeIncoming(parts: ReturnType<typeof createBridgeReassembler>, text: string) {
+  const decoded = decodeNativeMessage(text)
+  if (!decoded.ok) throw new Error(`bad native message: ${decoded.reason}`)
+  if (decoded.message.type !== 'part') return decoded.message
+  const whole = parts.push(decoded.message)
+  if (whole && !whole.ok) throw new Error('bad stream')
+  return whole ? (whole.message as NativeToRealm) : null
+}
+
 /**
  * The realm as the broker sees it over a RealmEndpoint: every wire text is decoded with the
  * shared decoders, parts are reassembled, events are acked at once (as the stub does).
@@ -190,15 +220,8 @@ export function fakeRealm() {
     } satisfies RealmEndpoint,
     receive(text: string) {
       wire.push(text)
-      const decoded = decodeNativeMessage(text)
-      if (!decoded.ok) throw new Error(`bad native message: ${decoded.reason}`)
-      let message = decoded.message
-      if (message.type === 'part') {
-        const whole = parts.push(message)
-        if (!whole) return
-        if (!whole.ok) throw new Error('bad stream')
-        message = whole.message as NativeToRealm
-      }
+      const message = decodeIncoming(parts, text)
+      if (!message) return
       if (message.document !== document) return
       epoch = message.epoch
       received.push(message)
