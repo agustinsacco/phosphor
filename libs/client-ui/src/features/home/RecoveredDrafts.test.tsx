@@ -67,7 +67,7 @@ it('lists recovered drafts by folder and first line, and only where device prefs
   expect(el.textContent).toBe('')
 })
 
-it('restore fills the home composer live, and refuses while it has text', async () => {
+it('restore copies into the home composer through its own save; the row then offers removal', async () => {
   useDraftsStore.setState({
     hydrated: true,
     drafts: { [HOME]: { text: 'typing', attachments: [] } },
@@ -77,15 +77,17 @@ it('restore fills the home composer live, and refuses while it has text', async 
   expect(el.textContent).toContain('Clear the composer first')
   expect(action).not.toHaveBeenCalled()
   useDraftsStore.setState({ drafts: {} })
-  action.mockImplementation(async ({ action: kind }: { action: string }) =>
-    kind === 'restore' ? { ok: true, key: HOME, draft: restored } : { ok: true },
-  )
-  list = { ...list, drafts: list.drafts.slice(1) }
+  action.mockResolvedValue({ ok: true, key: HOME, draft: restored })
   await act(async () => button('Restore').click())
+  expect(action).toHaveBeenCalledTimes(1)
   expect(action).toHaveBeenCalledWith({ id: 'a', action: 'restore' })
-  expect(action).toHaveBeenLastCalledWith({ id: 'a', action: 'finish-restore' })
   expect(useDraftsStore.getState().get(HOME).text).toBe('old idea')
-  expect(el.textContent).toContain('Recovered drafts (1)')
+  expect(useDraftsStore.getState().revisions[HOME]).toBeGreaterThan(0)
+  expect(el.textContent).toContain('Recovered drafts (2)')
+  expect(el.textContent).toContain('Restored')
+  action.mockResolvedValue({ ok: true })
+  await act(async () => button('Remove from list').click())
+  expect(action).toHaveBeenLastCalledWith({ id: 'a', action: 'discard' })
 })
 
 it('discard asks first, and the section goes once the list is empty', async () => {
@@ -112,5 +114,5 @@ it('typing while Restore loads wins: refused, and the record is kept', async () 
   await act(async () => button('Restore').click())
   expect(useDraftsStore.getState().get(HOME).text).toBe('typed meanwhile')
   expect(el.textContent).toContain('Clear the composer first')
-  expect(action).not.toHaveBeenCalledWith({ id: 'a', action: 'finish-restore' })
+  expect(el.textContent).not.toContain('Restored')
 })

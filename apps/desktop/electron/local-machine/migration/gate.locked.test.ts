@@ -106,7 +106,11 @@ describe('launch gate, locked policy', () => {
   })
 
   it('another service owns lanes: locked until the user answers the consent', async () => {
-    const { status } = await lockedRun({ readLock: async () => 'daemon' })
+    const owning = fakeService({ standby: false })
+    const { status } = await lockedRun({
+      readLock: async () => 'daemon',
+      openChannel: async () => owning.channel,
+    })
     expect(status).toMatchObject({
       migration: 'consent-needed',
       notice: 'other-daemon',
@@ -328,6 +332,34 @@ describe('launch gate, locked policy', () => {
       refusal: { code: 'budget' },
     })
     expect(gate.status().blocked).toBeUndefined()
+  })
+
+  it('consent with Desktop’s service in standby while something else holds the lock: in-app, never locked', async () => {
+    const w = gateWorld({ readLock: async () => 'daemon' })
+    const gate = createLaunchGate(w.ports)
+    expect(await gate.run()).toBe('in-app')
+    expect(gate.status()).toEqual({
+      mode: 'in-app',
+      migration: 'consent-needed',
+      notice: 'other-daemon',
+    })
+  })
+
+  it('an inventory that finishes after the budget publishes nothing', async () => {
+    const w = gateWorld()
+    let finish: (counts: { folders: number; lanes: number }) => void = () => {}
+    const gate = createLaunchGate({
+      ...w.ports,
+      openChannel: async () => null,
+      inventory: () => new Promise((resolve) => (finish = resolve)),
+      runner: { ...w.runner.ports, budgetMs: 10 },
+    })
+    expect(await gate.run()).toBe('in-app')
+    const before = gate.status()
+    finish({ folders: 1, lanes: 5000 })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(gate.status()).toBe(before)
+    expect(gate.status()).toMatchObject({ refusal: { code: 'budget' } })
   })
 
   it('a break-glass revert keeps the in-app runtime for this release', async () => {

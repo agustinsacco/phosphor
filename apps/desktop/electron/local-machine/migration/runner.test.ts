@@ -258,15 +258,28 @@ describe('runMigration', () => {
     expect(existsSync(kept)).toBe(true)
   })
 
-  it('reclaims abandoned partial backups, never the current, a complete or a referenced one', async () => {
+  it('removes a backup only when the journal proves its attempt aborted before the commit', async () => {
     const w = world()
-    const partial = backupDirFor(w.ports.migrationDir, 'abandoned-partial')
-    mkdirSync(partial, { recursive: true })
-    writeFileSync(join(partial, 'config.json'), '{}')
-    const done = await runMigration(w.ports, { previous: null, machineId: MACHINE_ID })
-    expect(done.kind).toBe('committed')
-    expect(existsSync(partial)).toBe(false)
-    expect(existsSync(backupDirFor(w.ports.migrationDir, done.journal.migrationId))).toBe(true)
+    const unproven = backupDirFor(w.ports.migrationDir, 'no-journal-says-whose')
+    mkdirSync(unproven, { recursive: true })
+    writeFileSync(join(unproven, 'config.json'), '{}')
+    const routines = join(w.ports.userData, w.ports.routinesFile)
+    const good = existsSync(routines) ? readFileSync(routines) : null
+    writeFileSync(routines, 'not a database')
+    const first = await runMigration(w.ports, { previous: null, machineId: MACHINE_ID })
+    expect(first).toMatchObject({ kind: 'aborted', journal: { failure: { step: 'backup' } } })
+    const firstDir = backupDirFor(w.ports.migrationDir, first.journal.migrationId)
+    expect(existsSync(firstDir)).toBe(true)
+    // A backup that keeps failing still leaves only one partial behind.
+    const second = await runMigration(w.ports, { previous: first.journal, machineId: MACHINE_ID })
+    expect(second.kind).toBe('aborted')
+    expect(existsSync(firstDir)).toBe(false)
+    if (good) writeFileSync(routines, good)
+    else rmSync(routines)
+    const third = await runMigration(w.ports, { previous: second.journal, machineId: MACHINE_ID })
+    expect(third.kind).toBe('committed')
+    expect(existsSync(backupDirFor(w.ports.migrationDir, second.journal.migrationId))).toBe(false)
+    expect(existsSync(unproven)).toBe(true)
   })
 
   it('a refused begin (another attempt staged) aborts with the service code', async () => {

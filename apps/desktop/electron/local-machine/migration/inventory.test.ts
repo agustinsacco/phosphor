@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -59,18 +59,26 @@ it('reads routines from a consistent snapshot, WAL included', async () => {
   expect(rows).toBe(1)
 })
 
-it('reuses the last counts while the move’s inputs are unchanged, for a day', async () => {
+it('scans every time and writes nothing beside its scratch', async () => {
   const scan = vi.fn(async () => planFacts())
   const input = { migrationDir: root, routinesFile: join(root, 'routines.sqlite'), scan }
-  const at = Date.parse('2026-11-28T00:00:00Z')
-  await scanInventory({ ...input, fingerprint: 'f1', now: at })
-  expect(await scanInventory({ ...input, fingerprint: 'f1', now: at + 1000 })).toEqual({
-    folders: 2,
-    lanes: 5,
-  })
-  expect(scan).toHaveBeenCalledTimes(1)
-  await scanInventory({ ...input, fingerprint: 'f2', now: at + 1000 })
+  await scanInventory(input)
+  await scanInventory(input)
   expect(scan).toHaveBeenCalledTimes(2)
-  await scanInventory({ ...input, fingerprint: 'f2', now: at + 24 * 60 * 60 * 1000 + 1001 })
-  expect(scan).toHaveBeenCalledTimes(3)
+  expect(readdirSync(root)).toEqual([])
+})
+
+it('an expired scan does not start, and leaves nothing behind', async () => {
+  const scan = vi.fn(async () => planFacts())
+  const expired = AbortSignal.abort('budget')
+  await expect(
+    scanInventory({
+      migrationDir: root,
+      routinesFile: join(root, 'r.sqlite'),
+      scan,
+      signal: expired,
+    }),
+  ).rejects.toThrow()
+  expect(scan).not.toHaveBeenCalled()
+  expect(readdirSync(root)).toEqual([])
 })
