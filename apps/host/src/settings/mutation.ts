@@ -2,6 +2,14 @@ import type { MachineSettings } from '@phosphor/shared/machine-settings'
 import { parseSettingsPatch } from '@phosphor/shared/machine-settings'
 import { type SettingsContext, settingsHash } from './context'
 import { SettingsFailure } from '@phosphor/session-runtime/pi/settings-file'
+import { applyRolePreset } from '@phosphor/session-runtime/pi/agent-settings'
+import {
+  settingsFile,
+  saveSettingsFile,
+  withSettingsFileLock,
+  HOST_FILE_POLICY,
+} from '@phosphor/session-runtime/pi/settings-file'
+import { join } from 'node:path'
 import { changeAgentSettings } from './agent-settings'
 import { changeConnectorSettings } from './connector-settings'
 import { changeProviderSettings } from './provider-settings'
@@ -44,6 +52,20 @@ export async function applySettings(
     case 'claude.usage':
       await changeProviderSettings(state, change)
       break
+    case 'subagents.preset': {
+      const path = join(state.agentDir, 'settings.json')
+      await withSettingsFileLock(path, async () => {
+        const file = settingsFile(path, HOST_FILE_POLICY)
+        await saveSettingsFile(
+          path,
+          applyRolePreset(file.raw, change.preset),
+          file.revision,
+          commitAllowed,
+          HOST_FILE_POLICY,
+        )
+      })
+      break
+    }
     case 'agent.patch':
       await changeAgentSettings(state, input, change.patch, cwd, commitAllowed)
       break

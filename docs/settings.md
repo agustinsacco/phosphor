@@ -768,6 +768,15 @@ delegation directives. On This Mac the global settings button opens the raw
 editor; a Host shows the guide without it. The page does not launch work and is not
 proof that a particular session loaded the package.
 
+**Configure role presets** sets one role for new lanes on the selected machine.
+Implementation (`worker`) uses Opus 5.5 or Sol 6.2. Deep reasoning (`oracle`)
+uses Fable 5.2 or Astra 6.2. Recon (`scout`) inherits the parent model with low
+thinking. Choose a thinking level and apply the preset. Phosphor writes only
+that role’s `model` and `thinking` in the Claude CLI and Codex entries of
+`subagents.agentOverridesByProvider`. Other providers, tool restrictions,
+disabled roles and thinking ceilings stay unchanged. If an exact model is
+unavailable, pi-subagents reports the launch failure; it does not switch providers.
+
 ### Computer use (`@injaneity/pi-computer-use`)
 
 Read-only: what the package adds (observe windows, search UI elements, click,

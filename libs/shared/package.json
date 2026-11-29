@@ -256,6 +256,14 @@
       "types": "./src/models.ts",
       "default": "./src/models.ts"
     },
+    "./subagent-presets": {
+      "types": "./src/subagent-presets.ts",
+      "default": "./src/subagent-presets.ts"
+    },
+    "./plan-usage": {
+      "types": "./src/plan-usage.ts",
+      "default": "./src/plan-usage.ts"
+    },
     "./platform-name": {
       "types": "./src/platform-name.ts",
       "default": "./src/platform-name.ts"

@@ -168,6 +168,10 @@
       "types": "./src/pi/global-instructions.ts",
       "default": "./src/pi/global-instructions.ts"
     },
+    "./pi/lane-usage": {
+      "types": "./src/pi/lane-usage.ts",
+      "default": "./src/pi/lane-usage.ts"
+    },
     "./pi/codex-usage": {
       "types": "./src/pi/codex-usage.ts",
       "default": "./src/pi/codex-usage.ts"

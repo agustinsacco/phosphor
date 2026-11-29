@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { HostRolePresets, RolePresets } from './RolePresets'
 import { Button, Row, SectionTitle } from '@/components/form'
 import { ConfigFileEditor, piConfigFile } from '../../ConfigFileEditor'
 import { useSettingsUiStore } from '../../settingsUiStore'
@@ -88,12 +89,29 @@ function ConfigurationSources({
   machineDirectives: boolean
 }): React.JSX.Element {
   const [editing, setEditing] = useState(false)
+  const [presets, setPresets] = useState(false)
   const openDirectives = (): void => {
     if (machineDirectives) useSettingsUiStore.getState().setFolder(null)
     useSettingsUiStore.getState().openResult('agent', 'Sub-agent policy')
   }
   return (
     <>
+      <SectionTitle small>Role presets</SectionTitle>
+      <Button onClick={() => setPresets(!presets)}>
+        {presets ? 'Hide role presets' : 'Configure role presets'}
+      </Button>
+      {presets &&
+        (rawEditor ? (
+          <RolePresets
+            save={(preset) =>
+              window.phosphor.invoke('pi:patchAgentSettings', 'global', undefined, {
+                subagentRolePreset: preset,
+              })
+            }
+          />
+        ) : (
+          <HostRolePresets />
+        ))}
       <SectionTitle small>Configuration sources</SectionTitle>
       <Row
         title="Pi settings"
