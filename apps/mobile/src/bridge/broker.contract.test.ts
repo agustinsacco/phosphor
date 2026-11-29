@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { brokerWorld, fakeRealm, memoryPrefs, type FakeRealm } from './__fixtures__/broker'
-import { REALM_OWNER_KEY, type Broker } from './broker'
+import {
+  brokerWorld,
+  fakeRealm,
+  memoryPrefs,
+  readyHost,
+  signedIn,
+  startBroker,
+  tick,
+} from './__fixtures__/broker'
+import { REALM_NO_OWNER, REALM_OWNER_KEY } from './broker'
 import { NO_TERMINAL, NO_CONFIGURE, SIGN_IN_FIRST, UNKNOWN_CHANNEL } from './channels'
 import { BASH_REFUSED } from './decoders'
 import { NOT_SENT } from './realm-link'
@@ -10,38 +18,12 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup()
 })
 
-function started(world = brokerWorld()) {
-  const broker = world.broker()
-  const realm = fakeRealm()
-  const disconnect = broker.connect(realm.endpoint)
-  cleanups.push(world.t.host.stop, () => broker.dispose(), disconnect)
-  return { world, broker, realm }
-}
-
-async function signedIn(world: ReturnType<typeof brokerWorld>, broker: Broker, realm: FakeRealm) {
-  await realm.ready()
-  await vi.waitFor(() => expect(world.runtime.account.state().status).toBe('signed-out'))
-  expect(await realm.invoke('account:signIn')).toMatchObject({ status: 'ok' })
-  await vi.waitFor(() => expect(world.runtime.account.session()?.clientId).toBe(world.clientId))
-  return broker
-}
-
-async function readyHost(world: ReturnType<typeof brokerWorld>, realm: FakeRealm) {
-  await vi.waitFor(
-    async () => {
-      const result = await realm.invoke('hosts:snapshot')
-      expect(result.type === 'result' && result.status === 'ok' && result.value).toMatchObject({
-        [world.t.machine.id]: { state: 'ready' },
-      })
-    },
-    { timeout: 4000, interval: 25 },
-  )
-}
+const started = (world = brokerWorld()) => startBroker(cleanups, world)
 
 describe('createBroker over a fake Control and fake Host', () => {
   it('sign-in -> machines -> open lane -> prompt executes exactly once', async () => {
-    const { world, broker, realm } = started()
-    await signedIn(world, broker, realm)
+    const { world, realm } = started()
+    await signedIn(world, realm)
     const machines = await realm.invoke('control:machines')
     expect(machines).toMatchObject({ status: 'ok', value: { ok: true } })
     await readyHost(world, realm)
@@ -63,23 +45,26 @@ describe('createBroker over a fake Control and fake Host', () => {
   })
 
   it('a token or grant canary never appears in any message to the realm', async () => {
-    const { world, broker, realm } = started()
-    await signedIn(world, broker, realm)
+    const { world, realm } = started()
+    await signedIn(world, realm)
     await realm.invoke('control:machines')
     await readyHost(world, realm)
+    world.control.unauthorized = 1
+    await realm.invoke('control:machines')
     await realm.invoke('account:get')
     expect(world.secrets.length).toBeGreaterThanOrEqual(3)
-    const all = realm.wire.join('\n')
+    // Raw texts and reassembled messages: a part stream carries base64.
+    const all = `${realm.wire.join('\n')}\n${JSON.stringify(realm.history)}`
     for (const secret of [...world.secrets, 'Bearer ', world.owner.sessionId])
       expect(all).not.toContain(secret)
   })
 
   it('refuses unadmitted channels with typed text, before the adapter', async () => {
-    const { world, broker, realm } = started()
+    const { world, realm } = started()
     expect(await realm.ready()).toMatchObject({ status: 'ok', value: { platform: 'linux' } })
     await vi.waitFor(() => expect(world.runtime.account.state().status).toBe('signed-out'))
     expect(await realm.invoke('hosts:snapshot')).toMatchObject({ message: SIGN_IN_FIRST })
-    await signedIn(world, broker, realm)
+    await signedIn(world, realm)
     const refused = async (channel: string, ...args: unknown[]) => {
       const result = await realm.invoke(channel, ...args)
       return result.type === 'result' && result.status !== 'ok' ? result.message : null
@@ -103,7 +88,7 @@ describe('createBroker over a fake Control and fake Host', () => {
     const broker = world.broker({ opsGuard: { admitInvoke: guard } })
     const realm = fakeRealm()
     cleanups.push(world.t.host.stop, () => broker.dispose(), broker.connect(realm.endpoint))
-    await signedIn(world, broker, realm)
+    await signedIn(world, realm)
     const target = { kind: 'remote', hostId: world.t.machine.id }
     expect(
       await realm.invoke('ops:run', target, { op: 'confirm.approve', args: { confirmId: 'c' } }),
@@ -112,29 +97,27 @@ describe('createBroker over a fake Control and fake Host', () => {
   })
 
   it('owner change revokes: the document is told, its storage cleared and reloaded', async () => {
-    const prefs = memoryPrefs()
-    const { world, broker, realm } = started(brokerWorld({ prefs }))
-    await signedIn(world, broker, realm)
+    const prefs = memoryPrefs({ [REALM_OWNER_KEY]: REALM_NO_OWNER })
+    const { world, realm } = started(brokerWorld({ prefs }))
+    await signedIn(world, realm)
     await vi.waitFor(() => expect(prefs.data.get(REALM_OWNER_KEY)).toMatch(/^[0-9a-f]{64}$/))
     expect(realm.endpoint.clearStorage).not.toHaveBeenCalled()
-    const stale = realm.document
-    await realm.invoke('account:signOut')
+    realm.send('account:signOut')
     await vi.waitFor(() => expect(realm.endpoint.reload).toHaveBeenCalledTimes(1))
-    expect(realm.received.some((m) => m.type === 'authority-changed')).toBe(true)
+    expect(realm.history.some((m) => m.type === 'authority-changed')).toBe(true)
     expect(realm.endpoint.clearStorage).toHaveBeenCalledTimes(1)
-    expect(prefs.data.get(REALM_OWNER_KEY)).toBe('')
-    expect(realm.post({ type: 'invoke', channel: 'account:get', args: [] })).toBe(false)
-    expect(realm.document).toBe(stale)
-    expect(await realm.ready()).toMatchObject({ status: 'ok' })
+    expect(prefs.data.get(REALM_OWNER_KEY)).toBe(REALM_NO_OWNER)
+    expect(await realm.result(1)).toMatchObject({ status: 'ok' })
     expect(await realm.invoke('account:get')).toMatchObject({
       value: { account: { status: 'signed-out' } },
     })
+    expect(realm.failures).toEqual([])
   })
 
   it("a second owner's first document starts with empty page storage; the same owner keeps it", async () => {
     const prefs = memoryPrefs({ [REALM_OWNER_KEY]: 'f'.repeat(64) })
-    const { world, broker, realm } = started(brokerWorld({ prefs }))
-    await signedIn(world, broker, realm)
+    const { world, realm } = started(brokerWorld({ prefs }))
+    await signedIn(world, realm)
     await vi.waitFor(() => expect(realm.endpoint.reload).toHaveBeenCalledTimes(1))
     expect(realm.endpoint.clearStorage).toHaveBeenCalledTimes(1)
     const tag = prefs.data.get(REALM_OWNER_KEY)
@@ -143,15 +126,15 @@ describe('createBroker over a fake Control and fake Host', () => {
     const again = brokerWorld({ prefs })
     again.owner.ownerId = world.owner.ownerId
     const second = started(again)
-    await signedIn(again, second.broker, second.realm)
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await signedIn(again, second.realm)
+    await tick()
     expect(second.realm.endpoint.clearStorage).not.toHaveBeenCalled()
     expect(prefs.data.get(REALM_OWNER_KEY)).toBe(tag)
   })
 
   it('background fences in-flight calls and refuses Host calls until foreground', async () => {
-    const { world, broker, realm } = started()
-    await signedIn(world, broker, realm)
+    const { world, realm } = started()
+    await signedIn(world, realm)
     await readyHost(world, realm)
     world.setActive(false)
     expect(realm.received.at(-1)).toMatchObject({ type: 'lifecycle', state: 'background' })
@@ -165,9 +148,9 @@ describe('createBroker over a fake Control and fake Host', () => {
     await readyHost(world, realm)
   })
 
-  it('a call from an old epoch is not sent; a push tap after an account switch goes nowhere', async () => {
+  it('a call stamped with an old epoch is not sent; a tap opens a lane only for its owner', async () => {
     const { world, broker, realm } = started()
-    await signedIn(world, broker, realm)
+    await signedIn(world, realm)
     await readyHost(world, realm)
     const owner = world.owner.ownerId
     expect(broker.openLink({ hostId: world.t.machine.id, laneId: 'l1' }, owner)).toBe(true)
@@ -176,8 +159,11 @@ describe('createBroker over a fake Control and fake Host', () => {
       false,
     )
     expect(broker.openLink({ hostId: 'not-listed', laneId: 'l1' }, owner)).toBe(false)
+    const before = realm.received.find((m) => m.type === 'lifecycle')?.epoch ?? 1
     world.setActive(false)
     world.setActive(true)
+    realm.post({ type: 'invoke', channel: 'hosts:snapshot', args: [] }, before)
+    expect(await realm.result(realm.seq())).toMatchObject({ status: 'not-sent' })
     expect(broker.backRequest()).toMatchObject({ type: 'back', document: realm.document })
   })
 })
