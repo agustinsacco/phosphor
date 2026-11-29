@@ -66,17 +66,25 @@ rows in `channels.ts` and the topics in `topics.ts`.
 ### Seam
 
 - The realm side adapts its native view to `RealmEndpoint` (`wire.ts`):
-  `send(message)` and `onMessage(handler)`. The handler returns whether the broker
-  admitted the fence, which is the rule `RealmHost` uses for Back.
-- Three optional members:
-  - `post(text)`: takes the broker's own serialization, so no message is encoded twice.
-  - `clearStorage()` and `reload()`: partition page storage.
-- `connect(endpoint)` returns a disconnect function.
+  - `send(message)` and `post(text)` return false when nothing was delivered. `post`
+    takes the broker's own serialization, so no message is encoded twice.
+  - `onMessage(handler)`: the handler returns whether the broker admitted the fence,
+    which is the rule `RealmHost` uses for Back.
+  - `onDocumentStart(listener)` is required. The native view calls it when a new
+    top-level document starts (load start, reload, renderer restart). The broker
+    fences the old document at once and admits at most one `ready` per start, so a
+    page can't re-announce itself into admission.
+  - `clearStorage()` and `reload()` partition page storage. Without them an owner
+    change keeps admission closed.
+- `connect(endpoint)` returns a disconnect function, which voids every call.
 - `backRequest()` stamps the next Android `back`.
-- `openLink(target, owner)` routes a push or link tap.
+- `openLink(target, owner)` routes a push or link tap bound to `owner`.
+- `authority()` is the trusted reviewer's pin: `{owner, client, document, epoch}`, or
+  null unless the broker is ready, active and has an admitted document.
 - `remote()` exposes the trusted adapter to trusted native code only.
 - `deps.approvals` is the remote adapter's `ApprovalPort`. Its optional `review(ref)`
-  answers `approval.review`; without it the answer is `unavailable`.
+  answers `approval.review`; without it, or without an `authority()`, the answer is
+  `unavailable`. Its optional `cancelAll()` runs on every fence.
 - `deps.opsGuard.admitInvoke(channel, args)` runs before every admitted invoke.
   A refusal of `ops:run` is answered in band as an `OpsRunResult` denial.
 
@@ -96,33 +104,54 @@ The lifecycle overlay is `MobileLifecycle.active()` (foreground and connected).
 While inactive:
 
 - Only `app:` and `account:` rows run; every other invoke answers `not-sent`.
-- No grant is issued, so nothing new dials.
+- No grant is issued and the socket opener refuses, so nothing dials, even a dial
+  whose grant was already in flight. Nothing reconciles.
 
 `transition(prev, next)` is a pure table, tested row by row:
 
-| Change                               | Effects                                                                                                                 |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| Restore settles                      | Release held replies                                                                                                    |
-| First owner                          | Fence, then compare the stored realm owner tag                                                                          |
-| Session or client change, same owner | Fence. A first registration is not fenced.                                                                              |
-| Sign-out or owner change             | Fence, send `authority-changed`, clear page storage, reload the document                                                |
-| Active ↔ inactive                    | Fence, then `lifecycle`, whose stamp installs the new epoch. Foreground then wakes connections and reads the directory. |
+| Change                               | Effects                                                                                 |
+| ------------------------------------ | --------------------------------------------------------------------------------------- |
+| Restore settles                      | Release held replies, then settle the page-storage owner                                |
+| First owner                          | Fence, then settle the page-storage owner                                               |
+| Session or client change, same owner | Fence. A first registration is not fenced.                                              |
+| Sign-out or owner change             | Fence, send `authority-changed`, close admission, clear page storage, reload            |
+| Active ↔ inactive                    | Fence, then `lifecycle`, whose stamp installs the new epoch. Then the background grace. |
 
-The adapter invalidates its own lanes, Hosts, drafts and file bytes on the owner
-change (`ControlEvents.invalidate`).
+Every fence also cancels an open approval review (`cancelAll`). The adapter
+invalidates its own lanes, Hosts, drafts and file bytes on the owner change
+(`ControlEvents.invalidate`), and the broker then forgets this document's lane
+subscriptions, so a lane opened again subscribes again.
+
+### Background grace (`suspend.ts`)
+
+- Background keeps the Host pool for 10 s, with no grant or dial admitted.
+- After 10 s the pool is suspended with `hosts.clear()`. Every socket closes, grant and
+  dial flights are void, and pending commands settle `unknown` with no replay.
+- A foreground within the grace probes the kept sockets at once, as the PWA's resume
+  does, and reads no directory and no grant. A dead socket reconnects.
+- A later foreground, measured by wall clock because the OS may freeze the timer,
+  suspends if it has not yet and re-admits Hosts from a fresh directory read.
 
 ### Fencing and limits (`realm-link.ts`)
 
 - A message is dropped when its document is not the current document or its seq is
   not the next one. Every part takes a seq; a reassembled message reuses its first
   part's seq.
-- An invoke at a stale epoch answers `not-sent`.
-- On every fence, a call already handed to the adapter answers `unknown`
-  ("Not confirmed. Check the lane before retrying."). A queued call answers `not-sent`.
-  A late settlement is discarded, and nothing is resent.
-- More than 16 calls in flight answer `not-sent`.
-- A new `ready` fences the previous document. The broker replies to seq 1 with
-  `{platform, epoch}`.
+- An invoke at a stale epoch answers `not-sent`, a review `cancelled`, an effect
+  `not-sent`.
+- Invokes, reviews and effects share one window of 16 calls; more answer `not-sent`
+  (a review `busy`). Each call holds a pin. The router rechecks it after the restore
+  hold and right before the adapter or a broker row runs, and a link confirmation is
+  rechecked before it opens.
+- A fence answers every call at the epoch the realm still holds, before `E++`. A
+  dispatched call answers `unknown` ("Not confirmed. Check the lane before
+  retrying."), a queued one `not-sent`, and a review `cancelled`. A late settlement is
+  discarded, and nothing is resent.
+- A new document, or a disconnect, voids every call without an answer.
+- Error text is bounded to the realm decoder's 1–4096 characters.
+- A `ready` is answered on seq 1 with `{platform, epoch}` once page storage is settled.
+- A tap is kept, at most one, until a document is admitted and the directory read; an
+  owner change drops it. `openLink` returns false when it was neither delivered nor kept.
 
 ### Events and latency (`forward.ts`, `wire.ts`)
 
@@ -132,8 +161,10 @@ change (`ControlEvents.invalidate`).
   task (`queueMicrotask`). No timer is used, so the first event after idle is never
   delayed.
 - Coalescing happens only while the realm is behind. It acks right after dispatch.
-- Past 512 KiB queued while behind, the queue is dropped. Every open lane gets
-  `{kind:'resync'}` and rehydrates.
+- Past 512 KiB of UTF-8 queued while behind, or when the endpoint refuses a batch,
+  the queue is dropped. Every open lane gets `{kind:'resync'}` and rehydrates.
+- No ack for 10 s writes off the batches in flight and resyncs the same way.
+- A fence frees the old epoch's credits; queued events flush after the new epoch.
 - Envelopes over 64 KiB go out as one back-to-back part stream, up to 16 MiB.
 - Lane topics (`pi:event:<handle>`) are subscribed when `hosts:openLane`,
   `hosts:createLane` or `pi:listLiveSessions` returns a handle, and dropped on
@@ -141,8 +172,12 @@ change (`ControlEvents.invalidate`).
 
 ### Page storage partition (`partition.ts`)
 
-- Broker storage holds `REALM_OWNER_KEY`, a SHA-256 tag of the owner of the realm's
-  page storage. The realm never sees it.
-- Sign-out and owner change clear page storage, reload, and store an empty tag.
-- The first owner of a launch whose tag differs from a non-empty stored tag clears
-  and reloads too. The same owner signing in again keeps page storage.
+- Broker storage holds `REALM_OWNER_KEY`: an owner's SHA-256 tag, or `none` for
+  storage that was cleared and has had no owner since. The realm never sees it.
+- Admission is closed until the tag proves the page storage belongs to the current
+  owner or is clean. Any other tag, an absent or unreadable one included, closes
+  admission at once, clears page storage, then commits the new tag and reloads.
+- A rejected or missing clear keeps admission closed. The next foreground or connect
+  tries again.
+- The same owner relaunching keeps page storage; a first owner over `none` commits
+  its tag without a reload. Without persistent broker storage every launch clears once.

@@ -116,7 +116,9 @@ transport and Android's file input opens the system document picker. See the
 - Terminal, file writes, machine configure, Brain and live HTML previews are refused.
 - Machine management (enroll approve, rename, reach, remove) goes to Control.
 
-Credentials and grants never cross the bridge.
+Credentials and grants never cross the bridge. The app's entry does not mount the
+broker yet; its fencing, page-storage and background rules are in
+[STATE.md](src/bridge/STATE.md#broker).
 
 ## What the app does
 
