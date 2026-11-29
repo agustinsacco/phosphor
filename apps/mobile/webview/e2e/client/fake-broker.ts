@@ -40,6 +40,35 @@ const LISTEN = {
   routines: 'onRoutinesChanged',
 } as const satisfies Record<(typeof TOPICS)[number], keyof PhosphorApi>
 
+/** One assistant turn of stamped deltas `⟦n@t⟧` (the latency bench's markers), then its end. */
+async function streamStampedTurn(
+  event: (value: unknown) => void,
+  { count, intervalMs }: { count: number; intervalMs: number },
+) {
+  let text = ''
+  event({ type: 'agent_start' })
+  for (let n = 0; n < count; n++) {
+    const delta = `⟦${n}@${Date.now()}⟧ `
+    text += delta
+    event({
+      type: 'message_update',
+      assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta },
+    })
+    await new Promise((resolve) => setTimeout(resolve, intervalMs))
+  }
+  const message = { role: 'assistant', content: [{ type: 'text', text }], timestamp: Date.now() }
+  event({ type: 'message_end', message })
+  event({ type: 'agent_end', messages: [message] })
+}
+
+/** The account, machine and Host topics the broker publishes to the realm. */
+function forwardTopics(api: PhosphorApi, emit: (topic: string, args: unknown[]) => void) {
+  for (const topic of TOPICS)
+    (api[LISTEN[topic]] as (fn: (...args: unknown[]) => void) => void)((...args) =>
+      emit(topic, args),
+    )
+}
+
 /** JSON has no `undefined`: a void result is `null` on the wire. */
 const json = (value: unknown) => (value === undefined ? null : structuredClone(value))
 
@@ -103,10 +132,7 @@ export function installFakeBroker(api: PhosphorApi): FakeBrokerControl {
     else if (message.type === 'back.result') backs.get(message.replyTo)?.(message.handled)
   }
 
-  for (const topic of TOPICS)
-    (api[LISTEN[topic]] as (fn: (...args: unknown[]) => void) => void)((...args) =>
-      emit(topic, args),
-    )
+  forwardTopics(api, emit)
   ;(window as unknown as { PhosphorRealm: unknown }).PhosphorRealm = {
     postMessage: (text: string) => queueMicrotask(() => receive(text)),
     addEventListener: (_: 'message', listener: Listener) => listeners.add(listener),
@@ -119,28 +145,13 @@ export function installFakeBroker(api: PhosphorApi): FakeBrokerControl {
       send({ type: 'lifecycle', state })
     },
     invokes: () => [...asked],
-    async stream(count, intervalMs) {
+    stream(count, intervalMs) {
       const [lane] = lanes
-      if (!lane) throw new Error('No open lane')
-      const event = (value: unknown) => emit(`pi:event:${lane}`, [{ kind: 'event', event: value }])
-      let text = ''
-      event({ type: 'agent_start' })
-      for (let n = 0; n < count; n++) {
-        const delta = `⟦${n}@${Date.now()}⟧ `
-        text += delta
-        event({
-          type: 'message_update',
-          assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta },
-        })
-        await new Promise((resolve) => setTimeout(resolve, intervalMs))
-      }
-      const message = {
-        role: 'assistant',
-        content: [{ type: 'text', text }],
-        timestamp: Date.now(),
-      }
-      event({ type: 'message_end', message })
-      event({ type: 'agent_end', messages: [message] })
+      if (!lane) return Promise.reject(new Error('No open lane'))
+      return streamStampedTurn((event) => emit(`pi:event:${lane}`, [{ kind: 'event', event }]), {
+        count,
+        intervalMs,
+      })
     },
   }
 }
