@@ -11,7 +11,7 @@ import type { ApprovalRef, DeviceEffect, NativeToRealm } from '@phosphor/shared/
 import type { NativeRuntime } from '../native/runtime'
 import { createBearerControl, type BearerControl } from './bearer-control'
 import { createDeviceEffects, type DevicePorts } from './device-effects'
-import { createRealmLink, type RealmLink } from './realm-link'
+import { createRealmLink } from './realm-link'
 import { createInvokeRouter, type OpsGuard } from './router'
 import { phaseOf, transition, type Authority, type BrokerEffect } from './state'
 import { createPartition, type Slot } from './partition'
