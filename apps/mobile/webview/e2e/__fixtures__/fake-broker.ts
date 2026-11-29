@@ -20,6 +20,10 @@ export interface FakeBrokerControl {
   back(): Promise<boolean>
   lifecycle(state: 'foreground' | 'background' | 'offline'): void
   invokes(): string[]
+  /** The `type` of every `pi:command` the page sent, in order. */
+  commands(): string[]
+  /** Deliver a message out of sequence, as a broken bridge would. */
+  breakSequence(): void
   /** Stream `count` stamped text deltas into the open lane, one every `intervalMs`. */
   stream(count: number, intervalMs: number): Promise<void>
 }
@@ -81,6 +85,7 @@ export function installFakeBroker(api: PhosphorApi): FakeBrokerControl {
   const listeners = new Set<Listener>()
   const parts = createBridgeReassembler('to-native')
   const asked: string[] = []
+  const commands: string[] = []
   const lanes = new Set<string>()
   let backs = new Map<number, (handled: boolean) => void>()
   let document = ''
@@ -100,6 +105,7 @@ export function installFakeBroker(api: PhosphorApi): FakeBrokerControl {
 
   async function invoke(message: Extract<RealmToNative, { type: 'invoke' }>) {
     asked.push(message.channel)
+    if (message.channel === 'pi:command') commands.push(String(Object(message.args[1]).type))
     try {
       const local = LOCAL[message.channel]
       const call = api.invoke as (channel: string, ...args: unknown[]) => Promise<unknown>
@@ -145,6 +151,11 @@ export function installFakeBroker(api: PhosphorApi): FakeBrokerControl {
       send({ type: 'lifecycle', state })
     },
     invokes: () => [...asked],
+    commands: () => [...commands],
+    breakSequence() {
+      seq++
+      send({ type: 'back' })
+    },
     stream(count, intervalMs) {
       const [lane] = lanes
       if (!lane) return Promise.reject(new Error('No open lane'))

@@ -93,9 +93,20 @@ test('the composer sends one prompt and the reply streams into the transcript', 
   await expect(page.getByText('Scripted reply')).toHaveCount(2)
   await expect(chat).toHaveValue('')
   const prompts = await page.evaluate(() =>
-    window.fakeBroker.invokes().filter((c) => c === 'pi:command'),
+    window.fakeBroker.commands().filter((type) => type === 'prompt'),
   )
-  expect(prompts.length).toBeGreaterThan(0)
+  expect(prompts).toEqual(['prompt'])
+})
+
+test('a bridge that breaks after start shows a reload, and Reload opens a new document', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: /^Seeded lane/ }).first()).toBeVisible()
+  await page.evaluate(() => window.fakeBroker.breakSequence())
+  await expect(page.getByRole('alert')).toHaveText(/connection stopped/)
+  await page.getByRole('button', { name: /Retry|Try again/ }).click()
+  await expect(page.getByRole('button', { name: /^Seeded lane/ }).first()).toBeVisible()
 })
 
 test('Android Back at Home leaves the app; the page holds no network route', async ({ page }) => {
