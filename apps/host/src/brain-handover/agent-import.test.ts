@@ -1,17 +1,25 @@
 import {
+  constants,
   existsSync,
+  fstatSync,
+  fsyncSync,
   linkSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
+import type * as NodeFs from 'node:fs'
+import { access, lstat } from 'node:fs/promises'
+import type * as NodeFsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { sessionDirForCwd } from '@phosphor/session-runtime/pi/pi-paths'
 import { createReservedLane } from '@phosphor/session-runtime/pi/reserved-lane'
 import type { RuntimeState } from '../session/runtime-state'
@@ -20,8 +28,19 @@ import { reserveLane } from '../session/reserved-lanes'
 import { sha256 } from './__fixtures__/staged-brain'
 import { createBrainAgentTranscriptImport, type BrainAgentBindingPort } from './agent-import'
 
+vi.mock(import('node:fs'), async (importOriginal) => {
+  const fs = await importOriginal()
+  return { ...fs, openSync: vi.fn(fs.openSync), fsyncSync: vi.fn(fs.fsyncSync) }
+})
+vi.mock(import('node:fs/promises'), async (importOriginal) => {
+  const fs = await importOriginal()
+  return { ...fs, access: vi.fn(fs.access), lstat: vi.fn(fs.lstat) as typeof fs.lstat }
+})
+
 const folders: string[] = []
 afterEach(() => {
+  vi.restoreAllMocks()
+  vi.resetAllMocks()
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true })
 })
 const temp = (name: string) => {
@@ -37,9 +56,9 @@ const OLD = `${header('agent-old')}\n${BODY}`
 const ACTIVE = `${header('agent-now')}\n${BODY}`
 
 /** A published Brain with two sealed transcripts and the agent worker's binding. */
-function world(options: { bound?: string | null } = {}) {
+function world(options: { bound?: string | null; sessionsRoot?: string } = {}) {
   const state = temp('harbor-host')
-  const sessionsRoot = temp('harbor-sessions')
+  const sessionsRoot = options.sessionsRoot ?? temp('harbor-sessions')
   const sealed = temp('harbor-sealed')
   const laneFolder = join(state, 'brain', 'Brain')
   mkdirSync(laneFolder, { recursive: true })
@@ -75,7 +94,99 @@ function world(options: { bound?: string | null } = {}) {
   return { run: () => run(input), input, dir, laneFolder, sessionsRoot, binds, bound: () => bound }
 }
 
+const permissionDenied = Object.assign(new Error('injected directory open denial'), {
+  code: 'EACCES',
+  syscall: 'open',
+})
+
+/** Model a foreign-owned, searchable but unreadable/unwritable directory without chown or sudo. */
+async function searchOnly(path: string) {
+  const fs = await vi.importActual<typeof NodeFsPromises>('node:fs/promises')
+  vi.spyOn(process, 'getuid').mockReturnValue(4242)
+  vi.spyOn(process, 'geteuid').mockReturnValue(4242)
+  vi.mocked(lstat).mockImplementation(async (name, options) => {
+    const info = await fs.lstat(name, options)
+    if (name === path) Object.assign(info, { uid: 0, mode: (Number(info.mode) & ~0o777) | 0o711 })
+    return info
+  })
+  vi.mocked(access).mockImplementation((name, mode) =>
+    name === path && (mode === constants.R_OK || mode === constants.W_OK)
+      ? Promise.reject(permissionDenied)
+      : fs.access(name, mode),
+  )
+}
+
+async function aliasedSessions() {
+  const root = temp('harbor-search-only')
+  const transit = join(root, 'transit')
+  const home = join(transit, 'home')
+  const alias = join(root, 'alias')
+  mkdirSync(home, { recursive: true })
+  symlinkSync(home, alias)
+  await searchOnly(transit)
+  const fs = await vi.importActual<typeof NodeFs>('node:fs')
+  vi.mocked(openSync).mockImplementation((path, flags, mode) => {
+    if (path === transit) throw permissionDenied
+    return fs.openSync(path, flags, mode)
+  })
+  return { ...world({ sessionsRoot: join(alias, '.pi', 'agent', 'sessions') }), transit, home }
+}
+
 describe('importing the Brain Agent conversation', () => {
+  it('binds and retries through a search-only transit ancestor of an aliased sessions root', async () => {
+    const w = await aliasedSessions()
+    const target = join(w.dir, 'now.jsonl')
+    for (let attempt = 0; attempt < 2; attempt++) {
+      vi.mocked(openSync).mockClear()
+      await expect(w.run()).resolves.toEqual({ bound: target })
+      for (const path of [
+        w.dir,
+        w.sessionsRoot,
+        realpathSync(w.dir),
+        join(w.home, '.pi'),
+        w.transit,
+      ])
+        expect(openSync).toHaveBeenCalledWith(path, constants.O_RDONLY)
+    }
+    expect(w.binds).toEqual([target])
+  })
+
+  it('blocks binding on fsync failure in an aliased ancestor even after mkdir is visible', async () => {
+    const w = await aliasedSessions()
+    const parent = join(w.home, '.pi')
+    const target = join(w.dir, 'now.jsonl')
+    const error = Object.assign(new Error('injected directory fsync failure'), { code: 'EIO' })
+    const fs = await vi.importActual<typeof NodeFs>('node:fs')
+    vi.mocked(fsyncSync).mockImplementation((fd) => {
+      const dir = statSync(parent, { bigint: true })
+      const opened = fstatSync(fd, { bigint: true })
+      if (opened.ino === dir.ino && opened.dev === dir.dev) throw error
+      fs.fsyncSync(fd)
+    })
+    expect(existsSync(parent)).toBe(false)
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await expect(w.run()).rejects.toBe(error)
+      expect(existsSync(target)).toBe(true)
+      expect(w.binds).toEqual([])
+    }
+    const inode = statSync(target, { bigint: true }).ino
+    vi.mocked(fsyncSync).mockReset()
+    await expect(w.run()).resolves.toEqual({ bound: target })
+    expect(statSync(target, { bigint: true }).ino).toBe(inode)
+  })
+
+  it('does not excuse an open denial at the sessions root itself', async () => {
+    const w = world()
+    await searchOnly(w.sessionsRoot)
+    const fs = await vi.importActual<typeof NodeFs>('node:fs')
+    vi.mocked(openSync).mockImplementation((path, flags, mode) => {
+      if (path === w.sessionsRoot) throw permissionDenied
+      return fs.openSync(path, flags, mode)
+    })
+    await expect(w.run()).rejects.toBe(permissionDenied)
+    expect(w.binds).toEqual([])
+  })
+
   it('keeps history byte for byte and binds the active one, resuming in the Host lane folder', async () => {
     const w = world()
     expect(await w.run()).toEqual({ bound: join(w.dir, 'now.jsonl') })

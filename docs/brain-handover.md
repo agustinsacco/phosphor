@@ -134,12 +134,19 @@ The service imports every sealed transcript into the reserved Brain lane's pi fo
 The import never overwrites a file and never follows a link. It refuses a file under the same
 name with different bytes. Each sealed copy must still match its verified digest and header id.
 
-Before the binding or commit, the import syncs the transcript folder, the lane folder and
-both paths' ancestor directories. On retry it syncs them again: an existing directory may
-still have an unsynced entry in its parent. The import then asks the lane owner's binding to
-bind the active transcript, and the reserved lane resumes it by path. If the binding already
-names another conversation, the import refuses. A move with no history binds nothing. The
-conversation is never chosen by name, by modification time or from `agent_runs`.
+Before binding or commit, the import syncs the transcript and lane directories and walks
+both their configured and resolved ancestry. On retry it syncs them again: a visible directory
+may still have an unsynced entry in its parent. The sole exception is `EACCES` opening a
+strict transit ancestor outside the sessions and published Brain trees. For an ordinary
+unprivileged Host, the import checks that the ancestor is owned by another user, is searchable
+but neither readable nor writable by the Host, and already contains the next path entry.
+Under stable ownership and permissions, the importer could not have created that directory
+or the entry below it. The walk still checks higher ancestors; a failed fsync is never excused.
+
+The import then asks the lane owner's binding to bind the active transcript, and the reserved
+lane resumes it by path. If the binding already names another conversation, the import refuses.
+A move with no history binds nothing. The conversation is never chosen by name, by modification
+time or from `agent_runs`.
 
 ## Who may write
 
