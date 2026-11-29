@@ -84,19 +84,21 @@ export function onLaunchGateStatus(listener: (status: LocalMachineStatus) => voi
 const NOT_READY: ActionResult = { ok: false, message: 'Phosphor is still starting.' }
 
 /**
- * In-app: journals Retry for the next launch. Locked: retries the service
- * setup when it is not installed yet, otherwise relaunches now, since only
- * the pre-window gate moves This Mac.
+ * In-app: journals Retry for the next launch. Locked: relaunches when the
+ * service answers in standby, since only the pre-window gate moves This Mac;
+ * otherwise runs the service setup again. Decided from the service itself,
+ * not this process's last installer event, so it works offline.
  */
 export async function requestMigrationRetry(): Promise<ActionResult> {
   if (!gate) return NOT_READY
   if (!locked()) return gate.retry()
-  if (installing?.state !== 'installed' && install) {
-    install.retry()
-    return { ok: true, message: 'Trying to set up the Phosphor service again.' }
+  if ((await gate.lockedRetry()) === 'relaunch') {
+    await gate.retry()
+    return restartToFinish()
   }
-  await gate.retry()
-  return restartToFinish()
+  if (!install) return { ok: false, message: 'The Phosphor service is not answering yet.' }
+  install.retry()
+  return { ok: true, message: 'Trying to set up the Phosphor service again.' }
 }
 
 export async function retryOwnerKeyAccess(): Promise<ActionResult> {

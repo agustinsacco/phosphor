@@ -199,6 +199,27 @@ function afterRun(gate: Gate, outcome: RunOutcome): Promise<LocalRuntimeMode> {
   })
 }
 
+/**
+ * Locked Retry, from local facts alone: a service that answers in standby
+ * with both features means the pre-window gate can move This Mac now
+ * (`relaunch`); otherwise the service setup runs again (`setup`).
+ */
+async function lockedRetry(gate: Gate): Promise<'relaunch' | 'setup'> {
+  const { access } = gate.ports
+  const channel = access ? await gate.ports.openChannel(access) : null
+  if (!channel) return 'setup'
+  try {
+    const local = await channel.call('machine.local', undefined)
+    const lock = local.ownerLock
+    const standby = lock?.standby === true && lock.holder !== 'daemon'
+    return standby && hasLocalServiceFeatures(local.features) ? 'relaunch' : 'setup'
+  } catch {
+    return 'setup'
+  } finally {
+    channel.close()
+  }
+}
+
 async function migrate(gate: Gate, plan: Extract<LaunchPlan, { kind: 'migrate' }>) {
   const previous = interrupted(gate, plan.previous)
   const { access } = gate.ports
@@ -320,6 +341,7 @@ export function createLaunchGate(ports: GatePorts) {
       return gate.running
     },
     retry: (): Promise<ActionResult> => retryMigration(actionPorts),
+    lockedRetry: () => lockedRetry(gate),
     /** The caller's own failure around `run()`: decides once, as `run()` would on an error. */
     fail: (): LocalRuntimeMode => failed(gate, 'failed'),
     consent: (): Promise<ActionResult> => consentMigration(actionPorts),
