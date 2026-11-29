@@ -27,6 +27,7 @@ const jobCommands = {
     'npm ci --prefix apps/site',
     'npm ci --prefix apps/mobile',
     'npm test --prefix apps/mobile -- --runInBand && npm run bundle --prefix apps/mobile',
+    'npm run build:webview --prefix apps/mobile',
     'npm run typecheck',
     'npm run lint',
     'npx prettier --check .',
@@ -257,18 +258,29 @@ describe('foundation CI wiring', () => {
   it('narrows only the app jobs, by the changes job, and always runs the checks', () => {
     for (const [name, output] of [
       ['e2e', 'e2e'],
-      ['web-e2e', 'web'],
       ['control-schema', 'control'],
       ['site', 'site'],
     ] as const) {
       expect(job(name)).toContain('    needs: changes\n')
       expect(job(name)).toContain(`    if: needs.changes.outputs.${output} == 'true'\n`)
     }
+    // The browser matrix serves the Web suite and the Expo realm's, each behind its own scope.
+    const browsers = job('web-e2e')
+    expect(browsers).toContain('    needs: changes\n')
+    expect(browsers).toContain(
+      "    if: needs.changes.outputs.web == 'true' || needs.changes.outputs.realm == 'true'\n",
+    )
+    expect(browsers).toMatch(
+      /if: needs\.changes\.outputs\.web == 'true'\n\s+run: npm run test:e2e:web/,
+    )
+    expect(browsers).toMatch(
+      /if: needs\.changes\.outputs\.realm == 'true'\n[^\n]*\n\s+run: npx playwright test --config playwright\.config\.ts/,
+    )
     for (const name of ['checks', 'unit']) expect(job(name)).not.toMatch(/^ {4}(needs|if):/m)
     const changes = job('changes')
     expect(changes).toContain('node tools/scripts/ci-scope.mjs "${{ github.event_name }}"')
     // A failed install runs everything rather than skipping.
-    expect(changes).toContain("printf '%s=true\\n' e2e web control site")
+    expect(changes).toContain("printf '%s=true\\n' e2e web realm control site")
   })
 
   it('aggregates every required job and accepts a skip only behind a successful scope', () => {
