@@ -20,6 +20,7 @@ export const ADVANCED_ROWS: SettingEntry[] = [
     [
       ['Software', 'host updates update upgrade version phosphor update pause runtime platform'],
       ['Host config', 'configuration file path'],
+      ['Reachable from other devices', 'tailscale serve address endpoint phone web make reachable'],
     ],
     HOST_ONLY,
   ),

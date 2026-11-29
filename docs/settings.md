@@ -922,6 +922,17 @@ and the raw editor.
   `stores/machineUpdates.ts`): **Update…** confirms once, then shows the step pipeline
   described under Advanced → Software above; `MachineRuntimeRows` adds its config path. Both name the platform alike (macOS, Linux); a
   version This Mac cannot read shows as unknown beside its update row.
+- **Reachable from other devices**, a Host or This Mac's service, once this client
+  reaches it (`HostReachability`): whether the machine's published address lets
+  your other devices connect, in the Machines page's words (`machineReachability`),
+  judged by the directory record, not this computer's own link. When the address
+  is missing and Tailscale runs, someone with configuration access sees **Make
+  reachable from other devices**. It runs the `machine.reach` op, which publishes the
+  machine's own Tailscale Serve route ([host.md](host.md#tailscale)), then shows the
+  Host's refusal or that other devices can connect within a couple of minutes. This
+  Mac's service shows no `phosphor` command; a remote Host keeps its fix command.
+  Desktop and the PWA show the same row; the PWA reaches a machine only through
+  its address, so there it reads **Reachable**.
 - **Environment availability**, a Host only: each allowlisted variable's name and
   whether it reaches pi, never its value.
 - **Raw file editors**, This Mac only (Monaco JSON) for `~/.pi/agent/settings.json`

@@ -41,7 +41,11 @@ it('judges the published address, not this computer’s own link', () => {
     canMakeReachable: false,
   })
   const missing = hostReachability({ machine: unpublished, connection: local, allowed: true, now })
-  expect(missing?.reach).toMatchObject({ ok: false, short: 'Not reachable yet' })
+  expect(missing?.reach).toMatchObject({
+    ok: false,
+    short: 'Not reachable yet',
+    detail: 'Studio is enrolled but not reachable.',
+  })
   expect(missing?.reach.command).toBeUndefined()
   expect(missing?.canMakeReachable).toBe(true)
 })
@@ -58,6 +62,9 @@ it('uses the Hosts’ wording and offers the action only where it can work', () 
       tailscale === 'missing' ? 'Tailscale missing' : 'Tailscale stopped',
     )
     expect(view?.canMakeReachable).toBe(false)
+    expect(view?.reach.detail).toBe(
+      'Studio cannot publish its address until Tailscale runs there. On Studio, start Tailscale and sign in.',
+    )
   }
   expect(
     hostReachability({ machine: unpublished, connection: local, allowed: false, now })
