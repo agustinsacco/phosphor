@@ -1,9 +1,15 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { fakeService } from './__fixtures__/fake-service'
-import { UNREACHABLE, gateWorld as makeGateWorld, journalIn } from './__fixtures__/gate-world'
+import {
+  ACCESS,
+  UNREACHABLE,
+  gateWorld as makeGateWorld,
+  journalIn,
+} from './__fixtures__/gate-world'
+import { JOURNAL_FILE, MIGRATION_DIR } from './journal'
 import { createLaunchGate, type GatePorts } from './gate'
 
 /**
@@ -53,20 +59,50 @@ describe('launch gate, locked policy', () => {
     expect(status).toMatchObject({ migration: 'waiting', blocked: { reason: 'setup' } })
   })
 
-  it('a failed move: locked with its failure, and the next launch tries again', async () => {
+  it('a refusal the user must fix stays in-app, naming what to change; it never locks', async () => {
+    const w = gateWorld()
+    const scan = w.runner.ports.scan
+    const spellings: GatePorts['runner']['scan'] = async (input) => ({
+      ...(await scan(input)),
+      duplicateFolders: ['/fixture/link-to-app'],
+    })
+    const gate = createLaunchGate({ ...w.ports, runner: { ...w.runner.ports, scan: spellings } })
+    expect(await gate.run()).toBe('in-app')
+    expect(gate.status()).toEqual({
+      mode: 'in-app',
+      migration: 'failed',
+      failure: { step: 'plan', code: 'folder-spellings' },
+      refusal: { code: 'folder-spellings', items: ['/fixture/link-to-app'] },
+    })
+  })
+
+  it('an incomplete inventory stays in-app with the count and what could not be read', async () => {
     const w = gateWorld()
     const scan = w.runner.ports.scan
     const incomplete: GatePorts['runner']['scan'] = async (input) => ({
       ...(await scan(input)),
-      incomplete: { archives: 1000 },
+      incomplete: { worktrees: 1 },
+      unread: ['/fixture/src/app'],
     })
-    const { status } = await lockedRun({ runner: { ...w.runner.ports, scan: incomplete } })
-    expect(status).toMatchObject({
-      mode: 'daemon',
-      migration: 'failed',
-      failure: { step: 'plan', code: 'incomplete-archives' },
-      blocked: { reason: 'failed' },
+    const gate = createLaunchGate({ ...w.ports, runner: { ...w.runner.ports, scan: incomplete } })
+    expect(await gate.run()).toBe('in-app')
+    expect(gate.status()).toMatchObject({
+      failure: { step: 'plan', code: 'incomplete-worktrees' },
+      refusal: { code: 'incomplete-worktrees', count: 1, items: ['/fixture/src/app'] },
     })
+  })
+
+  it('a move that runs out of budget stays in-app and retries next launch', async () => {
+    const w = gateWorld()
+    const slow: GatePorts['runner'] = {
+      ...w.runner.ports,
+      budgetMs: 1,
+      scan: (input) =>
+        new Promise((r) => setTimeout(() => void w.runner.ports.scan(input).then(r), 50)),
+    }
+    const gate = createLaunchGate({ ...w.ports, runner: slow })
+    expect(await gate.run()).toBe('in-app')
+    expect(gate.status()).toMatchObject({ refusal: { code: 'budget' } })
   })
 
   it('another service owns lanes: locked until the user answers the consent', async () => {
@@ -78,9 +114,73 @@ describe('launch gate, locked policy', () => {
     })
   })
 
-  it('an unforeseen failure while deciding locks, never in-app', async () => {
-    const { status } = await lockedRun({ readLock: () => Promise.reject(new Error('EIO')) })
-    expect(status).toMatchObject({ mode: 'daemon', blocked: { reason: 'failed' } })
+  it('an unforeseen failure while deciding runs in-app, as before', async () => {
+    const w = gateWorld({ readLock: () => Promise.reject(new Error('EIO')) })
+    const gate = createLaunchGate(w.ports)
+    expect(await gate.run()).toBe('in-app')
+    expect(gate.status()).toMatchObject({ mode: 'in-app', migration: 'not-needed' })
+    expect(gate.status().blocked).toBeUndefined()
+  })
+
+  it('an unreadable journal with no service evidence stays in-app and failed', async () => {
+    const w = gateWorld({ recordedFeatures: () => null })
+    mkdirSync(join(root, MIGRATION_DIR), { recursive: true })
+    writeFileSync(join(root, MIGRATION_DIR, JOURNAL_FILE), '{not json')
+    const gate = createLaunchGate(w.ports)
+    expect(await gate.run()).toBe('in-app')
+    expect(gate.status()).toEqual({
+      mode: 'in-app',
+      migration: 'failed',
+      failure: { step: 'preflight', code: 'journal-unreadable' },
+    })
+  })
+
+  it('a running service with nothing to move: adopted when the owner key opens it', async () => {
+    const w = gateWorld({
+      readLock: async () => 'daemon',
+      legacyKeys: () => false,
+      recordedFeatures: () => null,
+    })
+    const gate = createLaunchGate(w.ports)
+    expect(await gate.run()).toBe('daemon')
+    expect(w.decide).toHaveBeenCalledWith('daemon', ACCESS)
+    expect(gate.status()).toEqual({ mode: 'daemon', migration: 'not-needed' })
+    expect(w.service.calls).not.toContain('owner.migrate.begin')
+  })
+
+  it('a running service the owner key cannot open: in-app with its notice, never locked', async () => {
+    const w = gateWorld({
+      readLock: async () => 'daemon',
+      legacyKeys: () => false,
+      recordedFeatures: () => null,
+      openChannel: async () => null,
+    })
+    const gate = createLaunchGate(w.ports)
+    expect(await gate.run()).toBe('in-app')
+    expect(gate.status()).toEqual({
+      mode: 'in-app',
+      migration: 'not-needed',
+      notice: 'other-daemon',
+    })
+  })
+
+  it('over the limits is known from the scan alone, with no service reachable', async () => {
+    const inventory = async () => ({ folders: 3, lanes: 1200 })
+    const cases: Partial<GatePorts>[] = [
+      { openChannel: async () => null },
+      { access: null },
+      { recordedFeatures: () => null },
+    ]
+    for (const over of cases) {
+      const w = gateWorld({ ...over, inventory })
+      const gate = createLaunchGate(w.ports)
+      expect(await gate.run()).toBe('in-app')
+      expect(gate.status()).toMatchObject({
+        mode: 'in-app',
+        notice: 'limits',
+        limits: { folders: 3, lanes: 1200, maxFolders: 64, maxLanes: 1000 },
+      })
+    }
   })
 
   it('over the limits: stays in-app with the counts, and moves on the launch after it gets under', async () => {

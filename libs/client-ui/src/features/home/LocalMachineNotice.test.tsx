@@ -63,6 +63,17 @@ it('shows the over-limit notice with what to archive or remove', async () => {
   expect(el.textContent).toContain('Archive or delete at least 1 lane')
 })
 
+it('shows a refusal the user must fix with what to change', async () => {
+  current = {
+    mode: 'in-app',
+    migration: 'failed',
+    failure: { step: 'plan', code: 'incomplete-sessions' },
+    refusal: { code: 'incomplete-sessions', count: 2, items: ['/Users/me/a.jsonl'] },
+  }
+  await show()
+  expect(el.textContent).toContain('/Users/me/a.jsonl')
+})
+
 it('shows nothing for a healthy Mac or on the PWA', async () => {
   current = { mode: 'daemon', migration: 'committed', service: 'ready' }
   await show()

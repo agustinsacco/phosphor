@@ -144,16 +144,31 @@ it('locks This Mac until its lanes move: says how many wait, why, and offers Ret
   push({ ...current, blocked: { reason: 'consent' }, migration: 'consent-needed' })
   await click('Continue setup')
   expect(action).toHaveBeenCalledWith('consent-migration')
-  push({
-    ...current,
-    migration: 'failed',
-    failure: { step: 'plan', code: 'limits' },
-    blocked: { reason: 'failed', waitingLanes: 1500 },
-  })
-  expect(el.textContent).toContain('more folders or lanes than the service can take')
-  expect(el.textContent).toContain('1500 lanes are waiting')
   push({ ...current, blocked: { reason: 'unsupported' } })
   expect(el.textContent).toContain('isn’t available for this computer')
+})
+
+it('a refusal the user must fix: in-app, naming the folder, repo or routine and what to do', async () => {
+  current = {
+    mode: 'in-app',
+    migration: 'failed',
+    failure: { step: 'plan', code: 'folder-spellings' },
+    refusal: { code: 'folder-spellings', items: ['/Users/me/link-to-app'] },
+  }
+  await show()
+  expect(el.textContent).toContain('/Users/me/link-to-app')
+  expect(el.textContent).toContain('Remove the extra')
+  expect(el.textContent).toContain('next time Phosphor starts')
+  expect(el.textContent).not.toContain('Couldn’t finish setting up')
+  push({
+    ...current,
+    failure: { step: 'plan', code: 'incomplete-worktrees' },
+    refusal: { code: 'incomplete-worktrees', count: 1, items: ['/Users/me/repo'] },
+  })
+  expect(el.textContent).toContain('/Users/me/repo')
+  expect(el.textContent).toContain('git worktree list')
+  await click('Export diagnostics')
+  expect(action).toHaveBeenCalledWith('export-diagnostics')
 })
 
 it('over the limits: names the counts, the limits and what to archive or remove', async () => {
