@@ -31,6 +31,16 @@ async function restoreRecovered(
 
 const NOT_SAVED = 'The restored draft could not be saved with all its images. Restore it again.'
 
+/** Discard, before any Restore, asks first. */
+async function confirmDiscard(draft: RecoveredDraftView): Promise<boolean> {
+  const choice = await promptChoice({
+    title: 'Discard this recovered draft?',
+    message: `“${draft.firstLine || 'Untitled draft'}” from ${draft.folder} is deleted.`,
+    choices: [{ value: 'discard', label: 'Discard draft', primary: true }],
+  })
+  return choice === 'discard'
+}
+
 type RestoredRow = 'saving' | 'saved'
 
 /** Restored rows: 'saving' until the copy's save lands, then 'saved' (Remove from list). */
@@ -79,12 +89,7 @@ function RecoveredDraftList() {
     }
   }
   const discard = async (draft: RecoveredDraftView) => {
-    const choice = await promptChoice({
-      title: 'Discard this recovered draft?',
-      message: `“${draft.firstLine || 'Untitled draft'}” from ${draft.folder} is deleted.`,
-      choices: [{ value: 'discard', label: 'Discard draft', primary: true }],
-    })
-    if (choice === 'discard') await act(draft, 'discard')
+    if (await confirmDiscard(draft)) await act(draft, 'discard')
   }
   const act = async (draft: RecoveredDraftView, action: 'discard') => {
     try {
