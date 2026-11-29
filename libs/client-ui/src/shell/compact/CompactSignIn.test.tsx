@@ -3,7 +3,12 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AccountView } from '@shared/account'
-import { COMPACT_PLATFORM, PlatformProvider, type Platform } from '@/platform/Platform'
+import {
+  COMPACT_PLATFORM,
+  EXPO_PLATFORM,
+  PlatformProvider,
+  type Platform,
+} from '@/platform/Platform'
 import { CompactSignIn } from './CompactSignIn'
 
 let root: Root
@@ -48,4 +53,16 @@ it('offers no installation where the client cannot be installed (regression)', (
   render({ ...COMPACT_PLATFORM, installableApp: false })
   expect(buttons()).toEqual(['Sign in with GitHub'])
   expect(el.textContent).not.toContain('Home Screen')
+})
+
+it('cancels a sign-in waiting on the system browser only where cancelSignIn allows it', async () => {
+  const signingIn = { account: { status: 'signing-in' } } as unknown as AccountView
+  render(COMPACT_PLATFORM, signingIn)
+  expect(buttons()).not.toContain('Cancel')
+  render(EXPO_PLATFORM, signingIn)
+  expect(buttons()).toEqual(['Sign in with GitHub', 'Cancel'])
+  await act(async () => [...el.querySelectorAll('button')].at(-1)!.click())
+  expect(invoke).toHaveBeenCalledWith('account:cancelSignIn')
+  render(EXPO_PLATFORM)
+  expect(buttons()).toEqual(['Sign in with GitHub'])
 })
