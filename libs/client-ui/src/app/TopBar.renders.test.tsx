@@ -58,3 +58,35 @@ it.each([
     vi.unstubAllGlobals()
   }
 })
+
+it("does not look up a Host lane's first prompt while its Host title names it", async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('phosphor', { invoke: vi.fn().mockResolvedValue(undefined) })
+  const id = mockRemoteInfo.sessionId
+  useSessionsStore.setState({
+    activeSessionId: id,
+    live: { [id]: { ...mockRemoteInfo, phosphorId: id } },
+  })
+  useRemoteLanesStore.setState({ hosts: structuredClone(mockRemoteHosts) })
+  useChatStore.setState({ sessions: {} })
+  useChatStore.getState().ensure(id)
+  useChatStore.getState().addUserMessage(id, 'First prompt')
+  const find = vi.fn(Array.prototype.find)
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<TopBar workspacePath="/w" />))
+    expect(container.textContent).toContain('Remote demo lane')
+    await act(async () =>
+      useChatStore.setState((s) => {
+        const items = [...s.sessions[id]!.items]
+        Object.defineProperty(items, 'find', { value: find })
+        return { sessions: { ...s.sessions, [id]: { ...s.sessions[id]!, items } } }
+      }),
+    )
+    expect(find).not.toHaveBeenCalled()
+  } finally {
+    act(() => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})
