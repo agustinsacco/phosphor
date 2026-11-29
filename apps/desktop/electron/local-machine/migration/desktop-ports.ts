@@ -34,6 +34,7 @@ import { localDaemonLocation } from '../transport'
 import type { CrashSide } from './commit'
 import type { GatePorts } from './gate'
 import { MIGRATION_DIR, migrationPermit, type MigrationStep } from './journal'
+import { inputFingerprint } from './fingerprint'
 import { scanInventory } from './inventory'
 import { hasLegacyData } from './legacy-data'
 import { openOwnerChannel, type OwnerChannel } from './owner-channel'
@@ -212,6 +213,18 @@ export function desktopGatePorts(postCommit: PostCommitSteps): GatePorts {
     packaged: app.isPackaged,
     locked: lockedPolicy(),
     waitingLanes,
+    fingerprint: () =>
+      inputFingerprint({
+        userData,
+        routinesFile: routinesFileName(),
+        sessionsRoot: piSessionsRoot(),
+        folders: [
+          ...getPrefs().recentWorkspaces.map((w) => w.path),
+          ...listSandboxFolders(sandboxBase()).map((s) => s.path),
+        ],
+        sessionDir: sessionDirForCwd,
+        desktopVersion: app.getVersion(),
+      }),
     inventory: () =>
       scanInventory({
         scan,

@@ -17,6 +17,7 @@ import {
 import type { OwnerChannel } from './owner-channel'
 import { runMigration, type RunnerPorts, type RunOutcome } from './runner'
 import { holdThisMac, locksThisMac, type LockPorts } from './gate-lock'
+import { rememberedRefusal, writeRefusalMemo } from './refusal-memo'
 import { hasLocalServiceFeatures } from './service-record'
 
 /**
@@ -41,6 +42,8 @@ export interface GatePorts {
   readonly locked: boolean
   readonly waitingLanes?: LockPorts['waitingLanes']
   readonly inventory?: LockPorts['inventory']
+  /** A cheap fingerprint of the move's inputs; an unchanged refusal is not planned again. */
+  readonly fingerprint?: () => string
   readonly readLock: () => Promise<LockFact>
   readonly legacyKeys: () => boolean
   readonly localRuntime: () => boolean
@@ -221,6 +224,9 @@ async function lockedRetry(gate: Gate): Promise<'relaunch' | 'setup'> {
 }
 
 async function migrate(gate: Gate, plan: Extract<LaunchPlan, { kind: 'migrate' }>) {
+  const fingerprint = gate.ports.fingerprint?.()
+  const remembered = rememberedRefusal(gate.ports.migrationDir, plan.previous, fingerprint)
+  if (remembered) return decide(gate, 'in-app', remembered)
   const previous = interrupted(gate, plan.previous)
   const { access } = gate.ports
   const channel =
@@ -240,7 +246,14 @@ async function migrate(gate: Gate, plan: Extract<LaunchPlan, { kind: 'migrate' }
       previous,
       machineId: local.machineId,
     })
-    return afterRun(gate, outcome)
+    const mode = await afterRun(gate, outcome)
+    if (outcome.kind === 'aborted' && outcome.journal.failure?.step === 'plan' && fingerprint)
+      writeRefusalMemo(gate.ports.migrationDir, {
+        migrationId: outcome.journal.migrationId,
+        fingerprint,
+        status: gate.status,
+      })
+    return mode
   } finally {
     channel.close()
   }

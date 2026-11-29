@@ -1,3 +1,4 @@
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { OwnerCallError } from '@phosphor/host-client/owner'
 import { HOST_LIMITS } from '@phosphor/shared/host-protocol'
@@ -85,6 +86,8 @@ export class StepFailed extends Error {
 
 interface Run {
   readonly ports: RunnerPorts
+  /** The attempt before this one; an aborted one's backup goes once this one's is written. */
+  readonly previous: MigrationJournal | null
   readonly signal: AbortSignal
   readonly backupDir: string
   journal: MigrationJournal
@@ -200,6 +203,7 @@ async function prepare(run: Run): Promise<void> {
     })
     return { value: made, digest: sha256Hex(canonicalJson(made)) }
   })
+  pruneAborted(run)
   const plan = await step(run, 'plan', async () => {
     const routinesCopy = manifest.routines ? join(backupDir, manifest.routines.name) : null
     const facts = await ports.scan({ migrationId, machineId, backupDir, routinesCopy })
@@ -232,6 +236,13 @@ async function prepare(run: Run): Promise<void> {
   })
   await stage(run, plan)
   await step(run, 'verify', () => verify(run, plan, archives))
+}
+
+/** An aborted attempt's backup, once a newer one exists; nothing past `commit-requested` is aborted. */
+function pruneAborted(run: Run): void {
+  const { previous, ports } = run
+  if (previous?.state !== 'aborted' || previous.migrationId === run.journal.migrationId) return
+  rmSync(backupDirFor(ports.migrationDir, previous.migrationId), { recursive: true, force: true })
 }
 
 function errorSummary(error: unknown): string {
@@ -307,6 +318,7 @@ export async function runMigration(
   })
   const run: Run = {
     ports,
+    previous,
     signal: budget.signal,
     backupDir: backupDirFor(ports.migrationDir, migrationId),
     journal: { ...journal, machineId: input.machineId },
