@@ -196,9 +196,12 @@ function afterRun(gate: Gate, outcome: RunOutcome): Promise<LocalRuntimeMode> {
     mode: 'in-app',
     migration: 'failed',
     ...(failure ? { failure } : {}),
-    ...(outcome.limits
-      ? { notice: 'limits' as const, limits: outcome.limits }
-      : { refusal: outcome.refusal ?? { code: outcome.code } }),
+    ...(outcome.limits ? { notice: 'limits' as const, limits: outcome.limits } : {}),
+    // Only a plan refusal or the time budget asks the user to change data; any other failure shows as failed.
+    ...(!outcome.limits &&
+    (outcome.refusal || failure?.step === 'plan' || outcome.code === 'budget')
+      ? { refusal: outcome.refusal ?? { code: outcome.code } }
+      : {}),
   })
 }
 
