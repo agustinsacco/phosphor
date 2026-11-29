@@ -57,16 +57,14 @@ export function createInvokeRouter(ports: RouterPorts) {
         ? ok({ status: 'denied', code: guard.code, text: guard.message })
         : error(guard.message)
     if (!ports.active() && !local(channel)) return { status: 'not-sent', message: NOT_SENT }
-    if (row.kind === 'broker') {
-      ports.cancelSignIn()
-      return ok(null)
-    }
     return null
   }
+  /** `live` is false once a fence voided the call: checked right before any side effect. */
   return async function invoke(
     channel: string,
     args: unknown[],
     dispatched: () => void,
+    live: () => boolean = () => true,
   ): Promise<InvokeOutcome> {
     const api = ports.api()
     if (!api) {
@@ -75,6 +73,11 @@ export function createInvokeRouter(ports: RouterPorts) {
     }
     const refused = await guarded(channel, args)
     if (refused) return refused
+    if (!live()) return { status: 'not-sent', message: NOT_SENT }
+    if (expoAdmission(channel).kind === 'broker') {
+      ports.cancelSignIn()
+      return ok(null)
+    }
     dispatched()
     const call = api.invoke as (c: IpcInvokeChannel, ...a: unknown[]) => Promise<unknown>
     const value = await call(channel as IpcInvokeChannel, ...args)

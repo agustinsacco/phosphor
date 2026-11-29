@@ -11,10 +11,12 @@ import type { ApprovalRef, DeviceEffect, NativeToRealm } from '@phosphor/shared/
 import type { NativeRuntime } from '../native/runtime'
 import { createBearerControl, type BearerControl } from './bearer-control'
 import { createDeviceEffects, type DevicePorts } from './device-effects'
-import { createRealmLink } from './realm-link'
+import { createRealmLink, type CallPin, type LinkCore } from './realm-link'
 import { createInvokeRouter, type OpsGuard } from './router'
 import { phaseOf, transition, type Authority, type BrokerEffect } from './state'
 import { createPartition, type Slot } from './partition'
+import { createSuspension } from './suspend'
+import { createTaps, type LinkTarget } from './taps'
 import { EXPO_GLOBAL_TOPICS } from './topics'
 import type { RealmEndpoint } from './wire'
 
@@ -30,12 +32,18 @@ export interface BrokerDeps {
   /** Broker-side preference storage; absent keeps preferences in memory. */
   storage?: PreferenceStorage
   device: DevicePorts
-  /** APPROVALS' `createExpoApprovals`; `review` answers the realm's `approval.review`. */
-  approvals: ApprovalPort & { review?(ref: ApprovalRef): Promise<string> }
+  /**
+   * APPROVALS' `createExpoApprovals`: `review` answers the realm's `approval.review` and reads
+   * `broker.authority()` as its pin; `cancelAll` runs on every fence.
+   */
+  approvals: ApprovalPort & { review?(ref: ApprovalRef): Promise<string>; cancelAll?(): void }
   opsGuard: OpsGuard
+  /** Wall clock for the background grace; defaults to `Date.now`. */
+  now?: () => number
 }
 
-export { REALM_OWNER_KEY } from './partition'
+export { REALM_NO_OWNER, REALM_OWNER_KEY } from './partition'
+export { SUSPEND_GRACE_MS } from './suspend'
 const HAPTIC_MS = 100
 /** Capabilities the phone refuses are masked, so the shared UI hides their affordances. */
 const MASKED = new Set(['workspaces.write', 'terminal', 'machine.configure'])
@@ -49,14 +57,15 @@ export function maskCapabilities(view: HostsSnapshot): HostsSnapshot {
   )
 }
 
-function composeRemote(deps: BrokerDeps, runtime: NativeRuntime) {
-  const device = createDeviceEffects(deps.device)
+function composeRemote(deps: BrokerDeps, runtime: NativeRuntime, slot: Slot) {
+  const device = createDeviceEffects(deps.device, () => slot.epoch)
+  const active = () => runtime.lifecycle.active()
   let control!: BearerControl
   const remote = createRemoteApi({
-    control: (events) =>
-      (control = createBearerControl(runtime, events, () => runtime.lifecycle.active())),
+    control: (events) => (control = createBearerControl(runtime, events, active)),
     platform: deps.platform,
-    socket: deps.socket,
+    // No dial in the background, even one whose grant was already in flight.
+    socket: (url) => (active() ? deps.socket(url) : Promise.reject(new Error('offline'))),
     identity: runtime.identity,
     hash: (bytes) => runtime.identity.sha256(bytes),
     storage: deps.storage,
@@ -66,6 +75,7 @@ function composeRemote(deps: BrokerDeps, runtime: NativeRuntime) {
     notifications: { notify: async () => false, attention: async () => {} },
     approvals: deps.approvals,
     hostView: { project: maskCapabilities },
+    onInvalidate: () => slot.link?.invalidated(),
   })
   return { remote, control, device }
 }
@@ -82,52 +92,79 @@ function authorityOf(runtime: NativeRuntime | null): Authority {
     active: runtime?.lifecycle.active() ?? false,
   }
 }
+const signedIn = (a: Authority) => a.phase === 'registering' || a.phase === 'ready'
 
 /** STATE.md transitions: account and lifecycle changes become fences, documents and refreshes. */
 function createAuthorityLoop(deps: BrokerDeps, slot: Slot, composed: Composed | null) {
   const runtime = deps.runtime
-  const partition = createPartition(deps.storage, slot, runtime?.identity.sha256, () =>
-    authorityOf(runtime),
-  )
+  const authority = () => authorityOf(runtime)
+  const partition = createPartition(deps.storage, slot, runtime?.identity.sha256, authority)
+  const taps = createTaps(slot, authority, () => composed?.remote.hosts ?? null)
   let release = () => {}
   const restored = new Promise<void>((resolve) => (release = resolve))
-  let current = authorityOf(runtime)
-  if (current.phase !== 'restoring') release()
-  function refresh() {
-    if (!composed || !authorityOf(runtime).active) return
-    composed.remote.hosts.wake()
-    composed.remote.refresh().then(sync, () => undefined)
+  let current = authority()
+  const readDirectory = () => {
+    if (composed && authority().active) composed.remote.refresh().then(sync, () => undefined)
   }
-  function apply(effect: BrokerEffect, next: Authority) {
-    if (effect === 'release-held') release()
-    else if (effect === 'fence') partition.fence()
-    else if (effect === 'revoke-document') partition.revoke(next.owner)
-    else if (effect === 'adopt-owner') partition.adopt(next.owner)
+  const suspension = createSuspension({
+    now: deps.now ?? Date.now,
+    suspend: () => composed?.remote.hosts.clear(),
+    wake: () => composed?.remote.hosts.wake(),
+    readDirectory,
+  })
+  function apply(effect: BrokerEffect, prev: Authority, next: Authority) {
+    if (effect === 'release-held') {
+      release()
+      partition.settle()
+    } else if (effect === 'fence') {
+      partition.fence()
+      deps.approvals.cancelAll?.()
+    } else if (effect === 'revoke-document') {
+      taps.drop()
+      partition.revoke()
+    } else if (effect === 'adopt-owner') partition.settle()
     else if (effect === 'post-lifecycle')
       slot.link?.send({ type: 'lifecycle', state: next.active ? 'foreground' : 'background' })
-    else if (effect === 'refresh') refresh()
+    // A resume of a signed-in broker is the suspension's to decide.
+    else if (effect === 'refresh' && (prev.active || !signedIn(prev))) readDirectory()
     // 'reset-adapter': the adapter invalidates itself on the owner change (ControlEvents).
   }
   function sync() {
-    const next = authorityOf(runtime)
-    const effects = transition(current, next)
-    current = next
-    for (const effect of effects) apply(effect, next)
+    const prev = current
+    const next = (current = authority())
+    if (prev.active && !next.active) suspension.background()
+    for (const effect of transition(prev, next)) apply(effect, prev, next)
+    if (!prev.active && next.active) {
+      suspension.foreground()
+      partition.retry()
+    }
+    taps.deliver()
   }
-  return { sync, refresh, restored: () => restored, fence: partition.fence }
+  if (current.phase !== 'restoring') {
+    release()
+    partition.settle()
+  }
+  return {
+    sync,
+    readDirectory,
+    restored: () => restored,
+    partition,
+    taps,
+    dispose: suspension.dispose,
+  }
 }
 
 /** Device effects the realm asks for by message; haptics are rate-limited. */
 function deviceEffect(composed: Composed | null, runtime: NativeRuntime | null) {
   let lastHaptic = 0
-  return async (value: DeviceEffect) => {
-    if (!composed || !runtime) throw new Error('unavailable')
+  return async (value: DeviceEffect, pin: CallPin) => {
+    if (!composed || !runtime || !pin.live()) throw new Error('unavailable')
     if (value.kind === 'haptic') {
       const now = Date.now()
       if (now - lastHaptic >= HAPTIC_MS) runtime.haptic('selection')
       lastHaptic = now
     } else if (value.kind === 'save')
-      await composed.device.effects.save(value.name, base64ToBytes(value.bytes))
+      await composed.device.share(value.name, value.mime, base64ToBytes(value.bytes))
     else await composed.device.effects.openExternal(value.url)
   }
 }
@@ -144,25 +181,23 @@ function globalTopics(api: PhosphorApi | undefined) {
   }
 }
 
-/**
- * The Hermes broker (STATE.md): account, Bearer Control, Host grants and sessions stay here;
- * one realm document at a time gets only the admitted channels and topics.
- */
-export function createBroker(deps: BrokerDeps) {
+/** The pin a trusted review holds: null whenever no review may open. */
+function reviewAuthority(runtime: NativeRuntime | null, slot: Slot, admitting: () => boolean) {
+  const a = authorityOf(runtime)
+  const document = slot.link?.document() ?? null
+  if (a.phase !== 'ready' || !a.active || !a.owner || !a.client || !document || !admitting())
+    return null
+  return { owner: a.owner, client: a.client, document, epoch: slot.epoch }
+}
+
+function linkCore(
+  deps: BrokerDeps,
+  slot: Slot,
+  composed: Composed | null,
+  loop: ReturnType<typeof createAuthorityLoop>,
+): LinkCore {
   const runtime = deps.runtime
-  const composed = runtime ? composeRemote(deps, runtime) : null
-  const slot: Slot = { link: null, endpoint: null, epoch: 1 }
-  const loop = createAuthorityLoop(deps, slot, composed)
-  const offAccount = runtime?.account.subscribe(loop.sync) ?? (() => {})
-  const offLifecycle = runtime?.lifecycle.subscribe(loop.sync) ?? (() => {})
-  if (runtime?.account.state().status === 'restoring')
-    runtime.account.restore().then(loop.sync, () => loop.sync())
-  const poll = setInterval(() => {
-    const now = authorityOf(runtime)
-    if (now.phase === 'registering' || now.phase === 'ready') loop.refresh()
-  }, DIRECTORY_POLL_MS)
-  const clock = setInterval(() => composed?.remote.hosts.reconcile(), 5000)
-  const core = {
+  return {
     epoch: () => slot.epoch,
     platform: deps.platform,
     invoke: createInvokeRouter({
@@ -175,18 +210,53 @@ export function createBroker(deps: BrokerDeps) {
       device: composed?.device ?? null,
     }),
     subscribe: globalTopics(composed?.remote.api),
-    onSessionPush: (handle: string, listener: (push: unknown) => void) =>
+    onSessionPush: (handle, listener) =>
       composed?.remote.api.onSessionPush(handle, listener) ?? (() => {}),
-    review: async (ref: ApprovalRef) => (await deps.approvals.review?.(ref)) ?? 'unavailable',
+    async review(ref, pin) {
+      const review = deps.approvals.review
+      if (!review || !reviewAuthority(runtime, slot, loop.partition.admitting)) return 'unavailable'
+      const outcome = await review(ref)
+      return pin.live() ? outcome : 'cancelled'
+    },
     effect: deviceEffect(composed, runtime),
-    adopted: loop.fence,
+    adopted: () => {
+      loop.partition.fence()
+      deps.approvals.cancelAll?.()
+    },
+    admitting: loop.partition.admitting,
+    opened: () => void loop.taps.deliver(),
   }
+}
+
+/**
+ * The Hermes broker (STATE.md): account, Bearer Control, Host grants and sessions stay here;
+ * one realm document at a time gets only the admitted channels and topics.
+ */
+export function createBroker(deps: BrokerDeps) {
+  const runtime = deps.runtime
+  const slot: Slot = { link: null, endpoint: null, epoch: 1 }
+  const composed = runtime ? composeRemote(deps, runtime, slot) : null
+  const loop = createAuthorityLoop(deps, slot, composed)
+  const offAccount = runtime?.account.subscribe(loop.sync) ?? (() => {})
+  const offLifecycle = runtime?.lifecycle.subscribe(loop.sync) ?? (() => {})
+  const offHosts = composed?.remote.api.onHostsChanged(() => void loop.taps.deliver()) ?? (() => {})
+  if (runtime?.account.state().status === 'restoring')
+    runtime.account.restore().then(loop.sync, () => loop.sync())
+  const poll = setInterval(() => {
+    if (signedIn(authorityOf(runtime))) loop.readDirectory()
+  }, DIRECTORY_POLL_MS)
+  // Inactive: the pool is idle in its grace or suspended; nothing reconciles or dials.
+  const clock = setInterval(() => {
+    if (authorityOf(runtime).active) composed?.remote.hosts.reconcile()
+  }, 5000)
+  const core = linkCore(deps, slot, composed, loop)
   return {
     /** One realm document source at a time; the returned function disconnects it. */
     connect(endpoint: RealmEndpoint): () => void {
       slot.link?.dispose()
       const own = createRealmLink(endpoint, core)
       Object.assign(slot, { link: own, endpoint })
+      loop.partition.retry()
       return () => {
         own.dispose()
         if (slot.link === own) Object.assign(slot, { link: null, endpoint: null })
@@ -194,25 +264,22 @@ export function createBroker(deps: BrokerDeps) {
     },
     /** Android Back: the next broker-stamped `back`, or undefined to leave it to Android. */
     backRequest: (): Extract<NativeToRealm, { type: 'back' }> | undefined => slot.link?.back(),
-    /** A push or link tap (contract §3.6). `owner` is the owner when the tap was bound. */
-    openLink(target: { to: 'home' } | { hostId: string; laneId: string }, owner?: string | null) {
-      const now = authorityOf(runtime)
-      const link = slot.link
-      if (!link || (owner !== undefined && owner !== now.owner) || now.phase !== 'ready')
-        return false
-      if ('to' in target) link.send({ type: 'route', route: { to: 'home' } })
-      else if (composed?.remote.hosts.present(target.hostId))
-        link.enqueue('openLane', [{ hostId: target.hostId, laneId: target.laneId }])
-      else return false
-      return true
-    },
+    /**
+     * A push or link tap (contract §3.6), bound to the owner it was issued for. False when it
+     * was neither delivered nor kept for the next admitted document.
+     */
+    openLink: (target: LinkTarget, owner: string) => loop.taps.open(target, owner),
+    /** The trusted reviewer's pin (APPROVALS `ReviewAuthority`); null when none may open. */
+    authority: () => reviewAuthority(runtime, slot, loop.partition.admitting),
     /** The trusted adapter, for trusted native code only (approvals' late-bound ports). */
     remote: () => composed?.remote ?? null,
     dispose() {
       clearInterval(poll)
       clearInterval(clock)
+      loop.dispose()
       offAccount()
       offLifecycle()
+      offHosts()
       slot.link?.dispose()
       Object.assign(slot, { link: null, endpoint: null })
       composed?.remote.dispose()

@@ -6,16 +6,21 @@ import {
 } from '@phosphor/shared/mobile-bridge'
 
 /**
- * The realm side the broker talks to. `send` and `onMessage` are the agreed seam; the optional
- * members are the contract's RealmPort extensions (STATE.md "Seam"):
- * - `post` takes the broker's own serialization, so no message is JSON-encoded twice.
- * - `clearStorage` and `reload` partition page storage on an owner change.
+ * The realm side the broker talks to (STATE.md "Seam"). `send` and `post` return false when
+ * nothing was delivered. `post` takes the broker's own serialization, so no message is
+ * JSON-encoded twice. Without `clearStorage` and `reload` an owner change can't partition page
+ * storage, so admission stays closed until the app restarts.
  */
 export interface RealmEndpoint {
-  send(message: NativeToRealm): void
+  send(message: NativeToRealm): boolean | void
   /** The handler returns whether the broker admitted the message's fence (RealmHost's rule). */
   onMessage(handler: (message: RealmToNative) => boolean): () => void
-  post?(text: string): void
+  /**
+   * The native view started a new top-level document (load start, reload, renderer restart).
+   * Each start admits at most one `ready`: a page can't re-announce itself into admission.
+   */
+  onDocumentStart(listener: () => void): () => void
+  post?(text: string): boolean | void
   clearStorage?(): Promise<void>
   reload?(): void
 }
@@ -24,8 +29,8 @@ type Body<T = NativeToRealm> = T extends NativeToRealm
   ? Omit<T, 'v' | 'document' | 'epoch' | 'seq'>
   : never
 
-/** UTF-8 length without an encoder allocation; only measured past a third of the cap. */
-function utf8Length(text: string): number {
+/** UTF-8 length without an encoder allocation. */
+export function utf8Length(text: string): number {
   let bytes = 0
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i)
@@ -53,17 +58,16 @@ export const STREAM_TOO_LARGE = 'This answer is too large for the phone app.'
  */
 export function createOutbound(endpoint: RealmEndpoint, document: string, epoch: () => number) {
   let seq = 0
-  const emit = (text: string, message: () => NativeToRealm) => {
-    if (endpoint.post) endpoint.post(text)
-    else endpoint.send(message())
-  }
+  const emit = (text: string, message: () => NativeToRealm) =>
+    (endpoint.post ? endpoint.post(text) : endpoint.send(message())) !== false
   function stream(text: string, first: number, at: number) {
     const bytes = new TextEncoder().encode(text)
     const size = MOBILE_BRIDGE_LIMITS.partBytes
     if (bytes.length > MOBILE_BRIDGE_LIMITS.streamBytes) return false
     const parts = Math.ceil(bytes.length / size)
     seq = first + parts - 1
-    for (let index = 0; index < parts; index++) {
+    let delivered = true
+    for (let index = 0; index < parts && delivered; index++) {
       const part = {
         v: 1,
         document,
@@ -75,11 +79,14 @@ export function createOutbound(endpoint: RealmEndpoint, document: string, epoch:
         last: index === parts - 1,
         data: bytesToBase64(bytes.subarray(index * size, (index + 1) * size)),
       } as const
-      emit(JSON.stringify(part), () => part)
+      delivered = emit(JSON.stringify(part), () => part)
     }
-    return true
+    return delivered
   }
-  /** `body` is serialized once here; `prebuilt` is already-serialized JSON for its fields. */
+  /**
+   * `body` is serialized once here; `prebuilt` is already-serialized JSON for its fields.
+   * Returns the message's seq, or 0 when it is too large or the endpoint refused it.
+   */
   function send(body: Body, prebuilt?: string): number {
     const at = epoch(),
       next = seq + 1
@@ -89,11 +96,9 @@ export function createOutbound(endpoint: RealmEndpoint, document: string, epoch:
     const message = () => JSON.parse(text) as NativeToRealm
     if (fitsEnvelope(text)) {
       seq = next
-      emit(text, message)
-      return next
+      return emit(text, message) ? next : 0
     }
-    if (!stream(text, next, at)) return 0
-    return next
+    return stream(text, next, at) ? next : 0
   }
   return {
     document,
