@@ -109,6 +109,30 @@ describe('createRealmStub', () => {
     expect(pty).not.toHaveBeenCalled()
   })
 
+  it('a throwing listener skips neither the other listeners, the rest of the batch nor the ack', () => {
+    const { native, api } = setup()
+    native.ready()
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const after = vi.fn()
+    const hosts = vi.fn()
+    api.onSessionPush('s1', () => {
+      throw new Error('listener bug')
+    })
+    api.onSessionPush('s1', after)
+    api.onHostsChanged(hosts)
+    const seq = native.send({
+      type: 'events',
+      events: [
+        { topic: 'pi:event:s1', args: [{ kind: 'resync' }] },
+        { topic: 'hosts', args: [{}] },
+      ],
+    })
+    expect(after).toHaveBeenCalledOnce()
+    expect(hosts).toHaveBeenCalledOnce()
+    expect(native.of('ack')).toEqual([expect.objectContaining({ replyTo: seq })])
+    expect(logged).toHaveBeenCalledWith(expect.objectContaining({ message: 'listener bug' }))
+  })
+
   it('answers native Back with whether the page handled it', () => {
     const { native, options } = setup()
     native.ready()
