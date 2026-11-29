@@ -95,7 +95,7 @@ an old snapshot could overwrite something you copied while the suite was running
 `npx vitest run apps/web libs/host-client libs/remote-api --maxWorkers=2` covers the
 PWA entry and the platform-neutral adapter. The latter has a production-graph and
 lint boundary check and an in-memory Host smoke with Noble proof verification,
-injected crypto and no DOM or `crypto.subtle`. That smoke runs in Node, not Hermes.
+injected crypto and no DOM or `crypto.subtle`. That smoke also runs in the mobile `jest-expo` suite. Both runners use Node, not Hermes.
 The full Web suite continues to use the PWA bootstrap and its isolated Host fixture.
 
 ## Brain acceptance
@@ -278,7 +278,7 @@ spans fail, shrinking/removal is allowed, and checks never rewrite baselines.
 Renames need explicit mappings. The UI extraction transfers Desktop renderer
 ceilings and its icon-declaration exemption to `client-ui`; `web` and
 `host-client` have separate budgets. `remote-api-moves.json` records the Web adapter
-ceilings transferred to `remote-api`, with no increase. Integration allowances for existing PWA
+ceilings transferred to `remote-api`; the size check refuses duplicated or increased allowances. Integration allowances for existing PWA
 debt are measured from commit `9dfff24b`, never from new integration code. `--strict` also fails remaining baseline debt;
 it is not CI's default while that debt exists.
 
