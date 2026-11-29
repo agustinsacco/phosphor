@@ -40,7 +40,6 @@ const facts = (over: Partial<LaunchFacts> = {}): LaunchFacts => ({
   reachable: true,
   packaged: true,
   e2eDaemon: false,
-  attempts: 0,
   ...over,
 })
 const ok = (j: MigrationJournal) => ({ kind: 'ok' as const, journal: j })
@@ -64,10 +63,9 @@ describe('decideLaunch: every row', () => {
   it('aborted: migrate again on every launch, with no attempt limit', () => {
     const aborted = journal('aborted', { failure: { step: 'verify', code: 'gate-g1' } })
     for (const attempts of [2, 3, 50])
-      expect(decideLaunch(facts({ journal: ok(aborted), attempts }))).toEqual({
-        kind: 'migrate',
-        previous: aborted,
-      })
+      expect(
+        decideLaunch(facts({ journal: ok({ ...aborted, attempts: { '2.0.0': attempts } }) })),
+      ).toEqual({ kind: 'migrate', previous: { ...aborted, attempts: { '2.0.0': attempts } } })
   })
 
   it('running (a crash before commit-requested): abort it and migrate', () => {

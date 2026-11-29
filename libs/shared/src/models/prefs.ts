@@ -142,6 +142,8 @@ export interface AppPrefs {
   lastLocal?: { repositoryId?: string; laneId?: string }
   /** Set once This Mac's lanes moved to the Phosphor service; never cleared by a later launch. */
   localRuntime?: { mode: 'daemon'; migrationId: string; machineId: string; at: string }
+  /** `<version>:<reason>` of each automatic relaunch a locked launch made (`auto-relaunch.ts`). */
+  autoRelaunches?: string[]
 }
 
 /** Starred and recently used models, keyed `provider/id`, plus how to group them. */

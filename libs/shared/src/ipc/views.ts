@@ -154,6 +154,22 @@ export interface LocalMachineStatus {
    * cannot finish says why. `detail` is the installer's own text; `version` the release.
    */
   install?: LocalServiceInstall
+  /**
+   * Packaged builds only: This Mac is locked (daemon mode, no in-app lanes)
+   * until its lanes move to the Phosphor service. Absent otherwise.
+   */
+  blocked?: LocalMachineBlock
+}
+
+export interface LocalMachineBlock {
+  /**
+   * `setup`: the service is not set up and in standby yet; `unsupported`: no
+   * service location for this computer; `consent`: another service owns lanes
+   * and the user has not answered; `failed`: the last move failed (`failure`).
+   */
+  reason: 'setup' | 'unsupported' | 'consent' | 'failed'
+  /** Transcripts in Desktop's folders waiting to move, when counted. */
+  waitingLanes?: number
 }
 
 export interface LocalServiceInstall {

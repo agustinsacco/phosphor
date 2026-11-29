@@ -46,6 +46,7 @@ export type {
   HostAttention,
   FileDownloadProgress,
   LocalRuntimeMode,
+  LocalMachineBlock,
   LocalMachineStatus,
   LocalMachineAction,
   LocalServiceInstall,

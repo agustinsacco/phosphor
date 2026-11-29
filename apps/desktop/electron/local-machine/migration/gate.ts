@@ -1,4 +1,4 @@
-import type { LocalMachineStatus, LocalRuntimeMode } from '@phosphor/shared/ipc'
+import type { LocalMachineBlock, LocalMachineStatus, LocalRuntimeMode } from '@phosphor/shared/ipc'
 import type { LocalDaemonAccess } from '../mode'
 import { rollForward, type CommitOutcome } from './commit'
 import { decideLaunch, type LaunchFacts, type LaunchPlan, type LockFact } from './decision'
@@ -32,6 +32,14 @@ export interface GatePorts {
   readonly migrationDir: string
   readonly permit: MigrationPermit
   readonly packaged: boolean
+  /**
+   * The locked policy (packaged builds, or the gated e2e hook): no outcome
+   * starts the in-app runtime except a break-glass revert; This Mac is locked
+   * in daemon mode over `unreachable` until a launch moves it.
+   */
+  readonly locked: boolean
+  /** Transcripts in Desktop's folders waiting to move; the locked status shows the count. */
+  readonly waitingLanes?: () => number
   readonly readLock: () => Promise<LockFact>
   readonly legacyKeys: () => boolean
   readonly localRuntime: () => boolean
@@ -84,11 +92,30 @@ async function facts(ports: GatePorts, read: JournalRead): Promise<LaunchFacts> 
     reachable: ports.access !== null,
     packaged: ports.packaged,
     e2eDaemon: ports.e2eDaemon,
-    attempts: journal?.attempts[ports.runner.desktopVersion] ?? 0,
   }
 }
 
+function blockReason(gate: Gate, status: LocalMachineStatus): LocalMachineBlock['reason'] {
+  if (status.migration === 'consent-needed') return 'consent'
+  if (status.migration === 'failed') return 'failed'
+  return gate.ports.access ? 'setup' : 'unsupported'
+}
+
+/** The locked policy's stand-in for in-app: daemon mode over an address that never answers. */
+function lock(gate: Gate, next: LocalMachineStatus): LocalRuntimeMode {
+  const waitingLanes = gate.ports.waitingLanes?.()
+  const blocked: LocalMachineBlock = {
+    reason: blockReason(gate, next),
+    ...(waitingLanes === undefined ? {} : { waitingLanes }),
+  }
+  publish(gate, { ...next, mode: 'daemon', service: 'down', blocked })
+  gate.ports.decide('daemon', gate.ports.unreachable)
+  return 'daemon'
+}
+
 function decide(gate: Gate, mode: LocalRuntimeMode, next: LocalMachineStatus): LocalRuntimeMode {
+  if (mode === 'in-app' && gate.ports.locked && next.migration !== 'reverted')
+    return lock(gate, next)
   publish(gate, { ...next, mode })
   gate.ports.decide(mode, gate.ports.access ?? gate.ports.unreachable)
   return mode
@@ -224,11 +251,16 @@ async function run(gate: Gate): Promise<LocalRuntimeMode> {
     if (read.kind === 'unreadable') return serviceDown(gate, 'running')
     const state = journalOf(read)?.state
     if (state === 'commit-requested' || state === 'committed') return serviceDown(gate, 'running')
-    return decide(gate, 'in-app', {
-      mode: 'in-app',
-      migration: read.kind === 'none' ? 'not-needed' : 'failed',
-    })
+    return failed(gate, read.kind === 'none' ? 'not-needed' : 'failed')
   }
+}
+
+/** Anything unforeseen before a commit: in-app as before, or locked as failed under the locked policy. */
+function failed(gate: Gate, migration: 'not-needed' | 'failed' = 'failed'): LocalRuntimeMode {
+  return decide(gate, 'in-app', {
+    mode: 'in-app',
+    migration: gate.ports.locked ? 'failed' : migration,
+  })
 }
 
 /**
@@ -276,11 +308,14 @@ export function createLaunchGate(ports: GatePorts) {
       return gate.running
     },
     retry: (): Promise<ActionResult> => retryMigration(actionPorts),
+    /** The caller's own failure around `run()`: decides once, as `run()` would on an error. */
+    fail: (): LocalRuntimeMode => failed(gate),
     consent: (): Promise<ActionResult> => consentMigration(actionPorts),
     quit: () => quit(gate),
     /** The installer set up Desktop's service while in-app: the next launch moves This Mac. */
     serviceInstalled(): void {
-      if (gate.status.mode === 'in-app' && gate.status.migration === 'not-needed')
+      const waiting = gate.status.mode === 'in-app' || gate.status.blocked?.reason === 'setup'
+      if (waiting && gate.status.migration === 'not-needed')
         publish(gate, { ...gate.status, migration: 'waiting' })
     },
   }

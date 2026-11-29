@@ -196,6 +196,10 @@ export interface BaselineLocalMachineStatus {
     version?: string
     detail?: string
   }
+  blocked?: {
+    reason: 'setup' | 'unsupported' | 'consent' | 'failed'
+    waitingLanes?: number
+  }
 }
 
 export type BaselineLocalMachineAction =

@@ -51,6 +51,31 @@ import { fileVerifyPorts } from './verify'
 /** Unpackaged and permitted only: `<step>:<before|after>` ends the process there (E2E crash cases). */
 export const MIGRATION_CRASH_ENV = 'PHOSPHOR_MIGRATION_CRASH_AT'
 
+/** Unpackaged only, with `PHOSPHOR_TEST_USER_DATA`: `1` runs the packaged builds' locked policy (E2E). */
+export const E2E_LOCKED_POLICY_ENV = 'PHOSPHOR_E2E_LOCKED_POLICY'
+
+/** Packaged builds never run in-app lanes; an unpackaged e2e run opts in through the gated hook. */
+function lockedPolicy(): boolean {
+  if (app.isPackaged) return true
+  return process.env[E2E_LOCKED_POLICY_ENV] === '1' && !!process.env.PHOSPHOR_TEST_USER_DATA
+}
+
+/** Transcripts in the recents' and sandboxes' session directories: what a locked Mac has waiting. */
+function waitingLanes(): number {
+  const folders = new Set([
+    ...getPrefs().recentWorkspaces.map((w) => w.path),
+    ...listSandboxFolders(sandboxBase()).map((s) => s.path),
+  ])
+  let count = 0
+  for (const folder of folders)
+    try {
+      count += readdirSync(sessionDirForCwd(folder)).filter((f) => f.endsWith('.jsonl')).length
+    } catch {
+      // No session directory: nothing waits there.
+    }
+  return count
+}
+
 const realpath = (path: string): string | null => {
   try {
     return realpathSync.native(path)
@@ -164,6 +189,8 @@ export function desktopGatePorts(postCommit: PostCommitSteps): GatePorts {
     migrationDir: join(userData, MIGRATION_DIR),
     permit,
     packaged: app.isPackaged,
+    locked: lockedPolicy(),
+    waitingLanes,
     readLock,
     legacyKeys: () => legacyKeys(userData),
     localRuntime: () => !!prefs().get('localRuntime'),
