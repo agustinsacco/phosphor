@@ -208,8 +208,8 @@ it('uses the remembered alias before the local socket is ready, admitting only o
 
 it('carries the alias’s directory record on the local slot and pushes it again when the directory changes', async () => {
   const t = setup({ machines: 2 })
-  const self = t.list[0]!
-  self.endpoint = null
+  const self = { ...t.list[0]!, endpoint: null }
+  t.list[0] = self
   t.manager.setLocal({ hostId: LOCAL, label: 'This Mac', create: () => fakeConnection() })
   t.manager.directory(self.id)
   await drain()
