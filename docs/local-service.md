@@ -80,6 +80,11 @@ The over-limit check runs on the scan alone, before a reachable standby service 
 
 ## Using the service
 
+If the read-only consent check cannot prove that Desktop's service holds the
+owner lock, Brain startup does not wait for a second connection. It uses the
+saved owner choice when that choice is proved on disk. An uncertain or
+interrupted move stays fenced until a later launch can settle it.
+
 The service owns the lanes, routine scheduler and [artifact library](remote-desktop.md#remote-artifacts). Quitting Desktop does not stop those lanes. Skills, routines, machine settings and artifacts scoped to **This Mac** use the service connection; a disconnected service shows unavailable, not the frozen in-app data. Device UI stays in Desktop. [Brain](brain.md#recall) and Brain Agent's private [Brain lane](brain.md#brain-agent), the one lane Desktop starts itself, stay there too until the one-time [Brain handover](brain-handover.md) moves Brain to the service. The service's Brain Agent lane is reserved: no lane list shows it. Machine IPC routes are enumerated by `@phosphor/shared/ipc-local-route`; same-machine file operations resolve local lane/folder keys, and destructive workspace maintenance takes an owner lease. The service refuses lane starts and restores in a leased workspace. A lane pinned on the service protects its worktree from automatic reclamation, as a Desktop pin did before the move; while the service is not connected, maintenance treats every folder as pinned.
 
 The service applies [catalog changes](agent-control.md) to the same records as

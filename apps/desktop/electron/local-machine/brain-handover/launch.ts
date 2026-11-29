@@ -20,6 +20,7 @@ import {
   type DesktopBrainOwner,
 } from '../../brain/owner-gate'
 import { log } from '../../debug-log'
+import { launchGateStatus } from '../launch-gate'
 import { installedBrainStateDirectory, openServiceChannel } from '../migration/desktop-ports'
 import type { MigrationPermit } from '../migration/journal'
 import { resolveBrainHandover, runBrainHandover, type BrainHandoverRunPorts } from './runner'
@@ -80,10 +81,15 @@ async function choose(
   if (record?.phase === 'committed') return 'host'
   const unfinished = record?.phase === 'fenced' || record?.phase === 'tombstoned'
   const allowHost = mode === 'daemon' && permit.allowed
+  const status = launchGateStatus()
+  // The consent gate already tried to prove this service holds the lock. Do not wait
+  // on a second connection before the first window. Unconfirmed moves stay fenced.
+  const serviceUnproven = mode === 'in-app' && status.readOnly && status.otherService
   const channel =
-    unfinished || mode === 'daemon' || stateDir
+    !serviceUnproven && (unfinished || mode === 'daemon' || stateDir)
       ? await openServiceChannel().catch(() => null)
       : null
+  if (unfinished && !channel) return 'moving'
   const beforeHostOwnership = async () => {
     if ((await channel?.call('owner.brainHandover.pin', undefined))?.pinned !== true)
       throw new Error('The Phosphor service installation is not pinned.')
