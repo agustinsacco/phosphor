@@ -164,7 +164,12 @@ it('an owner change clears the native store with no view mounted, then reload op
   mockClear.mockImplementation(async () => {
     mountedDuringClear = mockMounted.count
   })
-  await act(async () => fake.endpoints[0]!.clearStorage!())
+  // The shell commits the unmount before it clears, so the clear settles after act flushes.
+  let clearing: Promise<void> | undefined
+  await act(async () => {
+    clearing = fake.endpoints[0]!.clearStorage!()
+  })
+  await act(async () => clearing)
   expect(mockClear).toHaveBeenCalledTimes(1)
   expect(mountedDuringClear).toBe(0)
   await act(async () => fake.endpoints[0]!.reload!())
@@ -178,9 +183,11 @@ it('a failed clear fails closed: no new document opens in this process', async (
   const root = await mount(fake.broker)
   mockClear.mockRejectedValue(new Error('store busy'))
   let refused: unknown
+  let clearing: Promise<unknown> | undefined
   await act(async () => {
-    await fake.endpoints[0]!.clearStorage!().catch((error: unknown) => (refused = error))
+    clearing = fake.endpoints[0]!.clearStorage!().catch((error: unknown) => (refused = error))
   })
+  await act(async () => clearing)
   expect(refused).toBeInstanceOf(Error)
   await act(async () => fake.endpoints[0]!.reload!())
   expect(mockMounted.count).toBe(0)
