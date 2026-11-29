@@ -57,33 +57,7 @@ function accountScope(
   identity: MobileIdentity,
   current: () => boolean,
 ) {
-  function check() {
-    if (!current()) throw new Error('Session changed.')
-  }
-  const token = async (force: boolean) => {
-    check()
-    const result = await (force ? account.unauthorized() : account.accessToken())
-    check()
-    return result
-  }
-  const control = createControlClient({
-    controlUrl: ports.config.controlUrl,
-    trace: () => identity.randomHex(8),
-    fetch: async (url, init) => {
-      check()
-      const response = await ports.fetch(url, init)
-      check()
-      return response
-    },
-    auth: {
-      accessToken: () => token(false),
-      unauthorized: () => token(true),
-      expire: () => {
-        check()
-        return account.expire()
-      },
-    },
-  })
+  const { control, check } = scopedControl(ports, account, identity, current)
   const registered = () => {
     check()
     const session = account.session()
@@ -190,3 +164,39 @@ export function composeNativeRuntime(ports: NativeRuntimePorts) {
 }
 
 export type NativeRuntime = ReturnType<typeof composeNativeRuntime>
+
+function scopedControl(
+  ports: NativeRuntimePorts,
+  account: Account,
+  identity: MobileIdentity,
+  current: () => boolean,
+) {
+  function check() {
+    if (!current()) throw new Error('Session changed.')
+  }
+  const token = async (force: boolean) => {
+    check()
+    const result = await (force ? account.unauthorized() : account.accessToken())
+    check()
+    return result
+  }
+  const control = createControlClient({
+    controlUrl: ports.config.controlUrl,
+    trace: () => identity.randomHex(8),
+    fetch: async (url, init) => {
+      check()
+      const response = await ports.fetch(url, init)
+      check()
+      return response
+    },
+    auth: {
+      accessToken: () => token(false),
+      unauthorized: () => token(true),
+      expire: () => {
+        check()
+        return account.expire()
+      },
+    },
+  })
+  return { control, check }
+}

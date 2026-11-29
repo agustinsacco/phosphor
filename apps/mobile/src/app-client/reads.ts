@@ -1,3 +1,4 @@
+import { recordedSubagents } from './subagents'
 import { useEffect, useRef, useState } from 'react'
 import type { MobileClient, MobileSnapshot } from '../data/mobile-client'
 import type { ConfirmInfo } from '@phosphor/shared/ops'
@@ -5,26 +6,26 @@ import type { MachineModelList } from '@phosphor/shared/host-protocol-machine'
 import type { Lane, LibraryItem, LibraryPage, Pane } from '../ui/model'
 
 /** Tag both the pending call and displayed value. A new key never renders an old result. */
-export function useRead<T>(key: string | null, read: () => Promise<T>) {
+export function useRead<T>(key: string | null, read: (signal: AbortSignal) => Promise<T>) {
   const [result, set] = useState<{ key: string; value?: T; failed?: true }>()
   const fn = useRef(read)
   useEffect(() => {
     fn.current = read
   })
   useEffect(() => {
-    let closed = false
+    const controller = new AbortController()
     if (key !== null)
-      void fn.current().then(
+      void fn.current(controller.signal).then(
         (value) => {
-          if (!closed) set({ key, value })
+          if (!controller.signal.aborted) set({ key, value })
         },
         () => {
-          if (!closed) set({ key, failed: true })
+          if (!controller.signal.aborted) set({ key, failed: true })
         },
       )
     else set(undefined)
     return () => {
-      closed = true
+      controller.abort()
     }
   }, [key])
   return key === result?.key ? result : undefined
@@ -140,6 +141,8 @@ export async function laneRead(
 ): Promise<Partial<Lane>> {
   const a = client.lane(host, id)
   switch (pane) {
+    case 'Subagents':
+      return { subagents: await recordedSubagents(client, host, id) }
     case 'Changes': {
       const status = await a.changes(),
         changes = Object.keys(status).map((path) => ({ path, patch: '' }))

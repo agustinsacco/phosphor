@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { inspectRun, mergeAgents } from './subagents'
 import { parseRemoteLaneKey } from '@phosphor/shared/remote-host'
 import { MobileShell } from '../ui/MobileShell'
 import { MobileActionError, type MobileActions } from '../ui/model'
 import type { MobileClient } from '../data/mobile-client'
 import type { NativeRuntime } from '../native/runtime'
 import type { Session } from './session'
-import { navigationHint, verifiedHint } from './links'
+import { type navigationHint, verifiedHint } from './links'
 import { useLaneSurface } from './useLaneSurface'
 import { readKey, useRead, catalogs, laneRead } from './reads'
 import { bindCommands, changed } from './commands'
@@ -37,8 +38,20 @@ export function LiveShell({ runtime, session, client, clientId, revision, messag
   const pane = useRead(paneKey, () =>
     laneRead(client, ids!.hostId, ids!.laneId, route!.pane, route!.item),
   )
+  const run =
+    route?.pane === 'Subagents' ? row?.subagents?.find((a) => a.id === route.item) : undefined
+  const inspection = useRead(run && paneKey ? paneKey + ':inspect' : null, (signal) =>
+    inspectRun(client, ids!.hostId, ids!.laneId, run!.id, runtime.identity.randomUUID(), signal),
+  )
   if (row && route) {
-    Object.assign(row, pane?.value)
+    if (route.pane === 'Subagents')
+      mergeAgents(
+        row,
+        pane?.value?.subagents,
+        run?.id,
+        inspection?.failed ? 'Inspection unavailable.' : inspection?.value,
+      )
+    else Object.assign(row, pane?.value)
     if (!pane || pane.failed)
       row.paneStatus = {
         ...row.paneStatus,
@@ -49,29 +62,7 @@ export function LiveShell({ runtime, session, client, clientId, revision, messag
       snap.hosts.find((h) => h.id === row.machineId)?.view?.connectionToken,
     )
   }
-  const [expanded, setExpanded] = useState<string>(),
-    watchLibrary = useCallback((id: string) => {
-      setExpanded(id)
-      return () => setExpanded(undefined)
-    }, [])
-  const itemId = route?.pane === 'Artifacts' ? route.item : expanded
-  const artifact = data.library.Artifacts.find(
-    (a) => a.id === itemId && (route?.pane !== 'Artifacts' || a.laneKey === row?.key),
-  )
-  const skill = data.library.Skills.find((a) => a.id === expanded)
-  const source = useRead(artifact ? JSON.stringify([prefix, artifact.id]) : null, async () => {
-    const v = await client.resources.artifactPreview(artifact!.machineId!, artifact!.id)
-    return [{ id: `v${v.version}`, source: v.text }]
-  })
-  if (artifact?.artifact) {
-    artifact.artifact.versions = source?.value ?? []
-    if (source?.failed) artifact.detail += ' · Source unavailable.'
-  }
-  const skillText = useRead(skill ? JSON.stringify([prefix, skill.id]) : null, () =>
-    client.resources.skill(skill!.machineId!, skill!.title, 'SKILL.md'),
-  )
-  if (skill && skillText?.value && !skillText.value.binary)
-    skill.detail += '\n\n' + skillText.value.content
+  const watchLibrary = useLibrarySource(client, prefix, data, route, row)
   const active = () =>
     session.active() &&
     session.snapshot().client === client &&
@@ -181,4 +172,39 @@ function useDeviceActions(
       ? push
       : 'Device push relay unavailable in this build.',
   }
+}
+
+function useLibrarySource(
+  client: MobileClient,
+  prefix: string,
+  data: ReturnType<typeof project>,
+  route: ReturnType<typeof useLaneSurface>['route'],
+  row: Lane | undefined,
+) {
+  const [expanded, setExpanded] = useState<string>(),
+    watchLibrary = useCallback((id: string) => {
+      setExpanded(id)
+      return () => setExpanded(undefined)
+    }, [])
+  const itemId = route?.pane === 'Artifacts' ? route.item : expanded
+  const artifact = data.library.Artifacts.find(
+    (a) => a.id === itemId && (route?.pane !== 'Artifacts' || a.laneKey === row?.key),
+  )
+  const skill = data.library.Skills.find((a) => a.id === expanded)
+  const source = useRead(artifact ? JSON.stringify([prefix, artifact.id]) : null, async () => {
+    const v = await client.resources.artifactPreview(artifact!.machineId!, artifact!.id)
+    return [{ id: `v${v.version}`, source: v.text }]
+  })
+  if (artifact?.artifact) {
+    artifact.artifact.versions = source?.value ?? []
+    if (row?.artifacts)
+      row.artifacts = row.artifacts.map((a) => (a.id === artifact.id ? artifact.artifact! : a))
+    if (source?.failed) artifact.detail += ' · Source unavailable.'
+  }
+  const skillText = useRead(skill ? JSON.stringify([prefix, skill.id]) : null, () =>
+    client.resources.skill(skill!.machineId!, skill!.title, 'SKILL.md'),
+  )
+  if (skill && skillText?.value && !skillText.value.binary)
+    skill.detail += '\n\n' + skillText.value.content
+  return watchLibrary
 }

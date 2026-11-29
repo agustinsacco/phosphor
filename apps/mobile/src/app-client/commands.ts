@@ -30,13 +30,13 @@ interface Commands {
     check: () => void,
   ) => Promise<void>
 }
-export function bindCommands(p: Commands) {
-  const { client, snapshot: s, data, runtime } = p
-  function host(id: string) {
-    const before = s.hosts.find((h) => h.id === id)?.view,
-      now = client.getSnapshot().hosts.find((h) => h.id === id)?.view
+class RenderedCommands {
+  constructor(private p: Commands) {}
+  host = (id: string) => {
+    const before = this.p.snapshot.hosts.find((h) => h.id === id)?.view,
+      now = this.p.client.getSnapshot().hosts.find((h) => h.id === id)?.view
     if (
-      !p.active() ||
+      !this.p.active() ||
       !before ||
       before.state !== 'ready' ||
       !now ||
@@ -47,12 +47,14 @@ export function bindCommands(p: Commands) {
       changed()
     return now
   }
-  function target(key: string, selected = true) {
+  target = (key: string, selected = true) => {
     const { hostId, laneId } = parseRemoteLaneKey(key) ?? changed(),
-      base = s.hosts.find((h) => h.id === hostId)?.view?.lanes.find((l) => l.laneId === laneId)
+      base = this.p.snapshot.hosts
+        .find((h) => h.id === hostId)
+        ?.view?.lanes.find((l) => l.laneId === laneId)
     const check = () => {
-      const l = host(hostId).lanes.find((l) => l.laneId === laneId),
-        watch = client.getSnapshot().lane
+      const l = this.host(hostId).lanes.find((l) => l.laneId === laneId),
+        watch = this.p.client.getSnapshot().lane
       if (
         !l ||
         !base ||
@@ -69,18 +71,18 @@ export function bindCommands(p: Commands) {
       check,
       hostId,
       laneId,
-      a: client.lane(hostId, laneId),
-      row: data.lanes.find((l) => l.key === key) ?? changed(),
+      a: this.p.client.lane(hostId, laneId),
+      row: this.p.data.lanes.find((l) => l.key === key) ?? changed(),
     }
   }
-  async function confirm(title: string, check: () => void) {
+  confirm = async (title: string, check: () => void) => {
     check()
-    if ((await runtime.approval.confirm(title)) !== 'approved')
+    if ((await this.p.runtime.approval.confirm(title)) !== 'approved')
       throw new MobileActionError('Device confirmation not completed.')
     check()
   }
-  async function lane(key: string, cmd: LaneCommand) {
-    const { check, row, a } = target(key)
+  lane = async (key: string, cmd: LaneCommand) => {
+    const { check, row, a } = this.target(key)
     if (!row.commands?.includes(cmd.type)) changed()
     switch (cmd.type) {
       case 'steer':
@@ -104,7 +106,9 @@ export function bindCommands(p: Commands) {
         return a.setThinking(level)
       }
       case 'review': {
-        const reviewed = s.lane?.approvals.find((x) => dialogKey(x.request) === cmd.reviewId)
+        const reviewed = this.p.snapshot.lane?.approvals.find(
+          (x) => dialogKey(x.request) === cmd.reviewId,
+        )
         if (
           !reviewed ||
           reviewed.request.method !== 'confirm' ||
@@ -114,18 +118,20 @@ export function bindCommands(p: Commands) {
         const validate = () => {
           check()
           if (
-            !client.getSnapshot().lane?.approvals.some((d) => d.request === reviewed.request) ||
+            !this.p.client
+              .getSnapshot()
+              .lane?.approvals.some((d) => d.request === reviewed.request) ||
             (reviewed.expiresAt !== null && reviewed.expiresAt <= Date.now())
           )
             changed()
         }
-        await confirm(reviewed.request.title, validate)
+        await this.confirm(reviewed.request.title, validate)
         await a.respond({
           type: 'extension_ui_response',
           id: reviewed.request.id,
           confirmed: cmd.decision === 'approve',
         })
-        runtime.haptic('approved')
+        this.p.runtime.haptic('approved')
         return
       }
       case 'saveFile': {
@@ -133,97 +139,97 @@ export function bindCommands(p: Commands) {
         try {
           await a.writeFile(cmd.id, cmd.text, cmd.revision)
         } finally {
-          p.reload()
+          this.p.reload()
         }
         return
       }
       case 'openTerminal':
       case 'terminalInput':
-        return p.terminal(key, cmd, check)
+        return this.p.terminal(key, cmd, check)
     }
   }
-  async function machineDecision(id: string, approve: boolean) {
-    for (const c of p.catalogs ?? []) {
-      const token = s.hosts.find((h) => h.id === c.id)?.view?.connectionToken
+  machineDecision = async (id: string, approve: boolean) => {
+    for (const c of this.p.catalogs ?? []) {
+      const token = this.p.snapshot.hosts.find((h) => h.id === c.id)?.view?.connectionToken
       if (!token) continue
       const r = c.approvals.find((r) => machineReviewKey(c.id, token, r.confirmId, r.digest) === id)
       if (!r) continue
       const check = () => {
         if (
-          !host(c.id).capabilities.includes('sessions.control') ||
+          !this.host(c.id).capabilities.includes('sessions.control') ||
           r.expiresAt <= Date.now() ||
           (approve && r.items.some((i) => i.confirmId))
         )
           changed()
       }
-      await confirm(r.title, check)
+      await this.confirm(r.title, check)
       try {
-        await client.resources.approvals.decide(c.id, r, approve)
+        await this.p.client.resources.approvals.decide(c.id, r, approve)
       } finally {
-        p.reload()
+        this.p.reload()
       }
       return
     }
     changed()
   }
-  async function markRead(id: string) {
-    const n = data.notices?.find((n) => n.id === id)
+  markRead = async (id: string) => {
+    const n = this.p.data.notices?.find((n) => n.id === id)
     if (!n?.laneKey || !n.unread) changed()
-    const { check, a } = target(n.laneKey, false)
-    const event = s.attention.find((e) => JSON.stringify([e.hostId, e.id]) === id)
+    const { check, a } = this.target(n.laneKey, false)
+    const event = this.p.snapshot.attention.find((e) => JSON.stringify([e.hostId, e.id]) === id)
     if (
       !event ||
       check().attention !==
-        s.hosts
+        this.p.snapshot.hosts
           .find((h) => h.id === event.hostId)
           ?.view?.lanes.find((l) => l.laneId === event.laneId)?.attention
     )
       changed()
     await a.markRead()
   }
-  async function payload(
+  payload = async (
     text: string,
     files: readonly Attachment[] | undefined,
     check: () => void,
     a: ReturnType<MobileClient['lane']>,
-  ) {
+  ) => {
     if (!files?.length) return text
-    const inputs = await p.picker.read(files, check)
+    const inputs = await this.p.picker.read(files, check)
     check()
     const paths = await a.upload(inputs)
     check()
     return `${text}\n\n<attached-files>\n${paths.join('\n')}\n</attached-files>`
   }
-  async function send(key: string, text: string, files?: readonly Attachment[]) {
-    const { a, row, check } = target(key)
+  send = async (key: string, text: string, files?: readonly Attachment[]) => {
+    const { a, row, check } = this.target(key)
     if (!row.canSend || row.streaming || (files?.length && !row.canAttach)) changed()
-    const msg = await payload(text, files, check, a)
+    const msg = await this.payload(text, files, check, a)
     check()
     await a.send(msg)
-    runtime.haptic('sent')
+    this.p.runtime.haptic('sent')
   }
-  async function create(input: StartLane) {
+  create = async (input: StartLane) => {
     const { machineId: id, folderId, prompt, attachments } = input
     const checkHost = () => {
       if (
-        !host(id).repositories.some((r) => r.id === folderId) ||
-        !host(id).capabilities.includes('sessions.control')
+        !this.host(id).repositories.some((r) => r.id === folderId) ||
+        !this.host(id).capabilities.includes('sessions.control')
       )
         changed()
     }
     checkHost()
-    const raw = attachments?.length ? await p.picker.read(attachments, checkHost) : []
+    const raw = attachments?.length ? await this.p.picker.read(attachments, checkHost) : []
     checkHost()
-    const laneId = await client.createLane(id, { repositoryId: folderId })
+    const laneId = await this.p.client.createLane(id, { repositoryId: folderId })
     try {
       checkHost()
-      const a = client.lane(id, laneId),
-        fence = host(id).lanes.find((l) => l.laneId === laneId)?.control.fence
+      const a = this.p.client.lane(id, laneId),
+        fence = this.host(id).lanes.find((l) => l.laneId === laneId)?.control.fence
       const check = () => {
-        const row = host(id).lanes.find((l) => l.laneId === laneId)
+        const row = this.host(id).lanes.find((l) => l.laneId === laneId)
         if (
           !row ||
-          row.control.controller?.clientId !== runtime.account.session()?.clientId ||
+          row.control.controller?.clientId !== this.p.runtime.account.session()?.clientId ||
           row.control.fence !== fence
         )
           changed()
@@ -242,5 +248,9 @@ export function bindCommands(p: Commands) {
       )
     }
   }
+}
+
+export function bindCommands(ports: Commands) {
+  const { lane, machineDecision, markRead, send, create } = new RenderedCommands(ports)
   return { lane, machineDecision, markRead, send, create }
 }

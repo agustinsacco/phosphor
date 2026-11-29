@@ -38,33 +38,13 @@ function laneRow(
     write = mine && control && !l.pause
   const live = l.activity !== 'stopped' && l.activity !== 'failed',
     streaming = !!pi?.state?.isStreaming || l.activity === 'working'
-  const commands: LaneCommand['type'][] = []
-  if (control && !l.pause) commands.push(mine ? 'releaseControl' : 'takeControl')
-  if (write && live) {
-    commands.push('review')
-    if (streaming) commands.push('steer', 'followUp', 'stop')
-    if (catalog?.models?.models.length) commands.push('model', 'thinking')
-  }
-  if (write && cap.includes('workspaces.write')) commands.push('saveFile')
-  if (cap.includes('terminal')) commands.push('openTerminal')
-  if (write && cap.includes('terminal')) commands.push('terminalInput')
+  const commands = laneCommands(host, l, write, live, streaming, mine, catalog)
   const model = pi?.state?.model ?? l.model,
     models = catalog?.models?.models ?? [],
     known = model && models.find((m) => modelKey(m) === modelKey(model))
   const widget = pi?.ui.find((r) => r.method === 'setWidget' && r.widgetKey === 'subagent-async')
   const fleet = widget?.method === 'setWidget' ? parseFleetWidget(widget.widgetLines) : null
-  const reviews = selected?.approvals.flatMap(({ request, review }) =>
-    request.method === 'confirm'
-      ? [
-          {
-            id: dialogKey(request),
-            title: request.title,
-            detail: review ? approvalDetail(review) : request.message,
-            canDecide: write && !review?.items.some((i) => i.confirmId),
-          },
-        ]
-      : [],
-  )
+  const reviews = laneReviews(selected, write)
   return {
     key,
     machineId: host.id,
@@ -152,6 +132,58 @@ export function project(
         )
       : [],
   )
+  const notices = projectNotices(s, catalogs)
+  const library = {
+    Skills: catalogs?.flatMap((c) => c.library.Skills.map((v) => ({ ...v }))) ?? [],
+    Routines: catalogs?.flatMap((c) => c.library.Routines) ?? [],
+    Artifacts:
+      catalogs?.flatMap((c) =>
+        c.library.Artifacts.map((v) => ({ ...v, artifact: v.artifact && { ...v.artifact } })),
+      ) ?? [],
+  }
+  return {
+    machines,
+    lanes,
+    notices,
+    library,
+    libraryStatus: Object.fromEntries(
+      (['Skills', 'Routines', 'Artifacts'] as const).map((p) => [
+        p,
+        !catalogs
+          ? 'Waiting for verified Host resources…'
+          : catalogs.some((c) => c.unavailable.has(p))
+            ? 'Unavailable on one or more machines.'
+            : undefined,
+      ]),
+    ),
+  }
+}
+
+function laneCommands(
+  host: Host,
+  l: Summary,
+  write: boolean,
+  live: boolean,
+  streaming: boolean,
+  mine: boolean,
+  catalog?: HostCatalog,
+) {
+  const cap = host.view!.capabilities,
+    control = cap.includes('sessions.control')
+  const commands: LaneCommand['type'][] = []
+  if (control && !l.pause) commands.push(mine ? 'releaseControl' : 'takeControl')
+  if (write && live) {
+    commands.push('review')
+    if (streaming) commands.push('steer', 'followUp', 'stop')
+    if (catalog?.models?.models.length) commands.push('model', 'thinking')
+  }
+  if (write && cap.includes('workspaces.write')) commands.push('saveFile')
+  if (cap.includes('terminal')) commands.push('openTerminal')
+  if (write && cap.includes('terminal')) commands.push('terminalInput')
+  return commands
+}
+
+function projectNotices(s: MobileSnapshot, catalogs: HostCatalog[] | undefined) {
   const notices: MobileNotice[] = s.attention.map((e) => {
     const laneKey = remoteLaneKey(e.hostId, e.laneId)
     const row = s.hosts
@@ -188,25 +220,20 @@ export function project(
       })
     }
   }
-  const library = {
-    Skills: catalogs?.flatMap((c) => c.library.Skills) ?? [],
-    Routines: catalogs?.flatMap((c) => c.library.Routines) ?? [],
-    Artifacts: catalogs?.flatMap((c) => c.library.Artifacts) ?? [],
-  }
-  return {
-    machines,
-    lanes,
-    notices,
-    library,
-    libraryStatus: Object.fromEntries(
-      (['Skills', 'Routines', 'Artifacts'] as const).map((p) => [
-        p,
-        !catalogs
-          ? 'Waiting for verified Host resources…'
-          : catalogs.some((c) => c.unavailable.has(p))
-            ? 'Unavailable on one or more machines.'
-            : undefined,
-      ]),
-    ),
-  }
+  return notices
+}
+
+function laneReviews(selected: MobileSnapshot['lane'], write: boolean) {
+  return selected?.approvals.flatMap(({ request, review }) =>
+    request.method === 'confirm'
+      ? [
+          {
+            id: dialogKey(request),
+            title: request.title,
+            detail: review ? approvalDetail(review) : request.message,
+            canDecide: write && !review?.items.some((i) => i.confirmId),
+          },
+        ]
+      : [],
+  )
 }

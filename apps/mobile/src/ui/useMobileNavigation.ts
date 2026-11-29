@@ -101,19 +101,7 @@ export function useMobileNavigation(data: MobileData, hint?: { home?: true; key?
       filter(data.lanes.find((l) => l.key === route.key)?.machineId)
     stack.pop()
   }
-  const handled = useRef<typeof hint>(undefined)
-  useEffect(() => {
-    if (!hint || handled.current === hint) return
-    if (hint.home) pick('Home')
-    else {
-      const lane = data.lanes.find(
-        (l) => l.key === hint.key && data.machines.some((m) => m.online && m.id === l.machineId),
-      )
-      if (!lane) return
-      open(lane)
-    }
-    handled.current = hint
-  }, [data, hint, open, pick])
+  useHint(hint, data, open, pick)
   useHardwareBack(route.to !== 'tabs', back)
   return {
     route,
@@ -142,3 +130,24 @@ export function useMobileNavigation(data: MobileData, hint?: { home?: true; key?
   }
 }
 export type Navigation = ReturnType<typeof useMobileNavigation>
+
+function useHint(
+  hint: { home?: true; key?: string } | null | undefined,
+  data: MobileData,
+  open: (lane: Lane) => void,
+  pick: (tab: Tab) => void,
+) {
+  const handled = useRef<typeof hint>(undefined)
+  useEffect(() => {
+    if (!hint || handled.current === hint) return
+    if (hint.home) pick('Home')
+    else {
+      const lane = data.lanes.find(
+        (l) => l.key === hint.key && data.machines.some((m) => m.online && m.id === l.machineId),
+      )
+      if (!lane) return
+      open(lane)
+    }
+    handled.current = hint
+  }, [data, hint, open, pick])
+}

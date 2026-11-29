@@ -6,14 +6,8 @@ import { changed } from './commands'
 export function useLaneSurface(client: MobileClient) {
   const [route, setRoute] = useState<{ key: string; pane: Pane; item?: string }>(),
     active = useRef<typeof route>(undefined)
-  const [term, setTerm] = useState<{
-    key: string
-    id: string
-    token: string
-    output: string
-    ended: boolean
-  }>()
-  const stop = useRef<() => void>(undefined)
+  const terminalSurface = useTerminalSurface(client, active)
+  const clear = useRef(terminalSurface.clear)
   const watch = useCallback(
     (key: string, pane: Pane, item?: string) => {
       const ids = parseRemoteLaneKey(key)
@@ -30,14 +24,27 @@ export function useLaneSurface(client: MobileClient) {
         queueMicrotask(() => {
           if (!active.current) {
             client.clearLane()
-            stop.current?.()
-            setTerm(undefined)
+            clear.current()
           }
         })
       }
     },
     [client],
   )
+  return { route, watch, ...terminalSurface }
+}
+function useTerminalSurface(
+  client: MobileClient,
+  active: React.RefObject<{ key: string; pane: Pane; item?: string } | undefined>,
+) {
+  const [term, setTerm] = useState<{
+    key: string
+    id: string
+    token: string
+    output: string
+    ended: boolean
+  }>()
+  const stop = useRef<() => void>(undefined)
   useEffect(
     () => () => {
       stop.current?.()
@@ -96,5 +103,12 @@ export function useLaneSurface(client: MobileClient) {
           },
         ]
       : undefined
-  return { route, watch, terminal, terminalRows }
+  return {
+    terminal,
+    terminalRows,
+    clear: () => {
+      stop.current?.()
+      setTerm(undefined)
+    },
+  }
 }

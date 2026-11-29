@@ -16,56 +16,56 @@ const text = (content: unknown): string =>
           .filter(Boolean)
           .join('\n')
       : ''
+function message(m: AgentMessage, id: string, put: (row: TranscriptRow) => void) {
+  if (m.role === 'user') put({ id, role: 'user', text: text(m.content) })
+  else if (m.role === 'assistant' && Array.isArray(m.content))
+    m.content.forEach((b, i) => {
+      const key = `${id}:${i}`
+      if (b.type === 'text') put({ id: key, role: 'assistant', text: b.text })
+      if (b.type === 'thinking')
+        put({
+          id: key,
+          role: 'thinking',
+          title: 'Thinking',
+          text: '',
+          detail: b.thinking || undefined,
+        })
+      if (b.type === 'toolCall')
+        put({
+          id: `tool:${b.id}`,
+          role: 'tool',
+          title: b.name,
+          text: '',
+          detail: JSON.stringify(b.arguments),
+        })
+    })
+  else if (m.role === 'toolResult')
+    put({
+      id: `tool:${m.toolCallId}`,
+      role: 'tool',
+      title: m.toolName,
+      status: m.isError ? 'Failed' : 'Result',
+      text: '',
+      detail: text(m.content),
+    })
+  else if (m.role === 'bashExecution')
+    put({ id, role: 'tool', title: 'Shell', text: m.command, detail: m.output })
+  else if (m.role === 'compactionSummary' || m.role === 'branchSummary')
+    put({ id, role: 'system', title: 'Summary', text: m.summary })
+  else if (
+    (m.role === 'custom' || m.role === 'customMessage') &&
+    m.display !== false &&
+    text(m.content)
+  )
+    put({ id, role: 'system', text: text(m.content) })
+}
+
 export function transcriptRows(view: MobileLaneView['projection']): TranscriptRow[] {
   if (!view) return []
   const rows = new Map<string, TranscriptRow>()
   let seq = 0
   function put(row: TranscriptRow) {
     rows.set(row.id, row)
-  }
-  function message(m: AgentMessage) {
-    const id = `m:${seq++}`
-    if (m.role === 'user') put({ id, role: 'user', text: text(m.content) })
-    else if (m.role === 'assistant' && Array.isArray(m.content))
-      m.content.forEach((b, i) => {
-        const key = `${id}:${i}`
-        if (b.type === 'text') put({ id: key, role: 'assistant', text: b.text })
-        if (b.type === 'thinking')
-          put({
-            id: key,
-            role: 'thinking',
-            title: 'Thinking',
-            text: '',
-            detail: b.thinking || undefined,
-          })
-        if (b.type === 'toolCall')
-          put({
-            id: `tool:${b.id}`,
-            role: 'tool',
-            title: b.name,
-            text: '',
-            detail: JSON.stringify(b.arguments),
-          })
-      })
-    else if (m.role === 'toolResult')
-      put({
-        id: `tool:${m.toolCallId}`,
-        role: 'tool',
-        title: m.toolName,
-        status: m.isError ? 'Failed' : 'Result',
-        text: '',
-        detail: text(m.content),
-      })
-    else if (m.role === 'bashExecution')
-      put({ id, role: 'tool', title: 'Shell', text: m.command, detail: m.output })
-    else if (m.role === 'compactionSummary' || m.role === 'branchSummary')
-      put({ id, role: 'system', title: 'Summary', text: m.summary })
-    else if (
-      (m.role === 'custom' || m.role === 'customMessage') &&
-      m.display !== false &&
-      text(m.content)
-    )
-      put({ id, role: 'system', text: text(m.content) })
   }
   const partial = new Set<string>()
   function delta(d: AssistantMessageEvent) {
@@ -81,13 +81,13 @@ export function transcriptRows(view: MobileLaneView['projection']): TranscriptRo
     if (d.type === 'toolcall_start')
       put({ id, role: 'tool', title: d.toolName ?? 'Tool', text: '' })
   }
-  for (const m of view.messages) message(m)
+  for (const m of view.messages) message(m, `m:${seq++}`, put)
   for (const e of view.pending) {
     if (e.type === 'message_update') delta(e.assistantMessageEvent)
     else if (e.type === 'message_end') {
       for (const id of partial) rows.delete(id)
       partial.clear()
-      message(e.message)
+      message(e.message, `m:${seq++}`, put)
     } else if (
       e.type === 'tool_execution_start' ||
       e.type === 'tool_execution_update' ||

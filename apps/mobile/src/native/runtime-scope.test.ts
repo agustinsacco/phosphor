@@ -34,11 +34,7 @@ it.each([true, false])(
         return impl(url, init)
       },
       random: nodeRandom,
-      secureStore: {
-        getItem: async () => null,
-        setItem: async () => {},
-        deleteItem: async () => {},
-      },
+      secureStore: emptyVault,
       openAuthSession: async (_, url) => ({ type: 'success', url: url + '&code=test' }),
       socket: async () => {
         throw Error()
@@ -89,3 +85,9 @@ it.each([true, false])(
     ).toHaveLength(0)
   },
 )
+
+const emptyVault = {
+  getItem: async () => null,
+  setItem: async () => {},
+  deleteItem: async () => {},
+}
