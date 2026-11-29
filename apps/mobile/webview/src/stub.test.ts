@@ -158,15 +158,19 @@ describe('createRealmStub', () => {
     expect(popped).toHaveBeenCalled()
   })
 
-  it('a revoked document fails every call and never forwards another', async () => {
-    const { native, api, options } = setup()
+  it('a revoked document fails every call and never forwards another, and offers no reload', async () => {
+    const { native, api, options, onStopped } = setup()
     native.ready()
+    const stopped = vi.fn()
+    onStopped(stopped)
     const pending = api.invoke('hosts:snapshot')
     native.send({ type: 'authority-changed' })
     await expect(pending).rejects.toThrow(BRIDGE_STOPPED)
     await expect(api.invoke('hosts:snapshot')).rejects.toThrow(BRIDGE_STOPPED)
     expect(options.authorityChanged).toHaveBeenCalledOnce()
     expect(native.of('invoke')).toHaveLength(1)
+    // The native app clears page storage and loads the next document; the page waits for it.
+    expect(stopped).not.toHaveBeenCalled()
   })
 
   it('a newer bridge version stops the page with the update message', async () => {
