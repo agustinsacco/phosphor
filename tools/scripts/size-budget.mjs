@@ -147,6 +147,32 @@ function sourceFiles(root) {
     .filter((file) => /\.(?:[cm]?[jt]s|[jt]sx)$/.test(file))
 }
 
+/** A transfer can only remove the Web allowance and cap one moved symbol once. */
+function checkRemoteMoves(root, budgets) {
+  const file = resolve(root, 'tools/budgets/remote-api-moves.json')
+  const source = budgets.web?.offenders ?? {}
+  const target = budgets['remote-api']?.offenders ?? {}
+  if (!existsSync(file) && Object.keys(target).length === 0) return []
+  const moves = JSON.parse(readFileSync(file, 'utf8'))
+  const remaining = new Set(Object.keys(target))
+  const errors = []
+  for (const [from, { to, ceiling }] of Object.entries(moves)) {
+    const name = to.replace(/^libs\/remote-api\//, '')
+    if (
+      !from.startsWith('apps/web/') ||
+      !to.startsWith('libs/remote-api/') ||
+      Object.hasOwn(source, from.slice('apps/web/'.length)) ||
+      !Number.isSafeInteger(ceiling) ||
+      ceiling < 1 ||
+      !remaining.delete(name) ||
+      target[name] > ceiling
+    )
+      errors.push(`remote-api: Invalid ceiling transfer: ${from} -> ${to}`)
+  }
+  for (const name of remaining) errors.push(`remote-api: Unmapped ceiling: ${name}`)
+  return errors
+}
+
 export function checkRepository(root, options = {}) {
   const errors = []
   const measurements = Object.fromEntries(Object.keys(PACKAGES).map((name) => [name, []]))
@@ -160,17 +186,24 @@ export function checkRepository(root, options = {}) {
       errors.push(`${name}: ${error.message}`)
     }
   }
-  const packages = {}
+  const packages = {},
+    budgets = {}
   for (const name of Object.keys(PACKAGES)) {
     try {
       const budget = JSON.parse(readFileSync(resolve(root, `tools/budgets/${name}.json`), 'utf8'))
       if (budget.package !== name) throw new Error(`Invalid baseline package: expected ${name}`)
       const result = evaluateBudget(measurements[name], budget, options)
+      budgets[name] = budget
       packages[name] = result.offenders
       errors.push(...result.errors.map((error) => `${name}: ${error}`))
     } catch (error) {
       errors.push(`${name}: ${error.message}`)
     }
+  }
+  try {
+    errors.push(...checkRemoteMoves(root, budgets))
+  } catch (error) {
+    errors.push(`remote-api: ${error.message}`)
   }
   return { errors, packages }
 }

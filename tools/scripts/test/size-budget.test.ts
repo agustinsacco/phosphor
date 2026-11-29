@@ -167,6 +167,35 @@ describe('size-budget per-package ratchet', () => {
     expect(readFileSync(join(root, 'tools/budgets/host.json'), 'utf8')).toBe(before)
   })
 
+  it('enforces remote ceiling moves without duplicated or increased budget', () => {
+    const root = repository()
+    const key = 'src/large.ts::file'
+    put(
+      root,
+      'tools/budgets/remote-api-moves.json',
+      JSON.stringify({
+        [`apps/web/${key}`]: { to: `libs/remote-api/${key}`, ceiling: 410 },
+      }),
+    )
+    const write = (pkg: string, offenders: object) =>
+      put(
+        root,
+        `tools/budgets/${pkg}.json`,
+        JSON.stringify({ ...baseline(offenders), package: pkg }),
+      )
+    write('remote-api', { [key]: 409 })
+    expect(checkRepository(root).errors).toEqual([])
+    write('remote-api', { [key]: 411 })
+    expect(checkRepository(root).errors).toContainEqual(
+      expect.stringContaining('Invalid ceiling transfer'),
+    )
+    write('remote-api', { [key]: 410 })
+    write('web', { [key]: 410 })
+    expect(checkRepository(root).errors).toContainEqual(
+      expect.stringContaining('Invalid ceiling transfer'),
+    )
+  })
+
   it.each([
     { name: 'new offender', lines: 401, command: 'check', status: 1, output: /shared:.*new/i },
     { name: 'within budget', lines: 400, command: 'check', status: 0, output: /PASS/ },

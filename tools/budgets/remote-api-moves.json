@@ -1,7 +1,22 @@
 {
-  "apps/web/src/platform/drafts.ts::createBrowserDrafts[1]": "libs/remote-api/src/drafts.ts::createBrowserDrafts[1]",
-  "apps/web/src/platform/handlers.ts::createBrowserHandlers[1]": "libs/remote-api/src/handlers.ts::createBrowserHandlers[1]",
-  "apps/web/src/platform/hosts.ts::createBrowserHosts[1]": "libs/remote-api/src/hosts.ts::createBrowserHosts[1]",
-  "apps/web/src/platform/index.ts::createBrowserApi[1]": "libs/remote-api/src/index.ts::createRemoteApi[1]",
-  "apps/web/src/platform/resources.ts::createBrowserResources[1]": "libs/remote-api/src/resources.ts::createBrowserResources[1]"
+  "apps/web/src/platform/drafts.ts::createBrowserDrafts[1]": {
+    "to": "libs/remote-api/src/drafts.ts::createBrowserDrafts[1]",
+    "ceiling": 130
+  },
+  "apps/web/src/platform/handlers.ts::createBrowserHandlers[1]": {
+    "to": "libs/remote-api/src/handlers.ts::createBrowserHandlers[1]",
+    "ceiling": 101
+  },
+  "apps/web/src/platform/hosts.ts::createBrowserHosts[1]": {
+    "to": "libs/remote-api/src/hosts.ts::createBrowserHosts[1]",
+    "ceiling": 224
+  },
+  "apps/web/src/platform/index.ts::createBrowserApi[1]": {
+    "to": "libs/remote-api/src/index.ts::createRemoteApi[1]",
+    "ceiling": 215
+  },
+  "apps/web/src/platform/resources.ts::createBrowserResources[1]": {
+    "to": "libs/remote-api/src/resources.ts::createBrowserResources[1]",
+    "ceiling": 103
+  }
 }
