@@ -22,7 +22,7 @@ import {
   setBarrier,
   setTail,
 } from './projection-pending'
-import type { ProjectionOptions, ProjectionState } from './projection-state'
+import type { ProjectedDialog, ProjectionOptions, ProjectionState } from './projection-state'
 
 export type LaneProjectionView = Pick<
   LaneSnapshot,
@@ -197,7 +197,7 @@ function applyUi(
   state: ProjectionState,
   options: ProjectionOptions,
   request: ExtensionUIRequest,
-  restored: boolean,
+  ageUnknown: boolean,
 ) {
   if (request.method === 'setStatus') {
     if (request.statusText === undefined) state.statuses.delete(request.statusKey)
@@ -225,16 +225,15 @@ function applyUi(
   ) {
     expireDialogs(state, options)
     if (state.dialogs.has(request.id) || state.dialogs.size < HOST_LIMITS.pendingEvents) {
-      const receivedAt = options.now()
-      state.dialogs.set(request.id, {
+      const entry: ProjectedDialog = {
         request,
         expires:
           'timeout' in request && request.timeout !== undefined
-            ? receivedAt + request.timeout
+            ? options.now() + request.timeout
             : undefined,
-        restored,
-        receivedAt,
-      })
+      }
+      if (ageUnknown) entry.ageUnknown = true
+      state.dialogs.set(request.id, entry)
     } else options.overflow()
   }
 }
@@ -243,7 +242,7 @@ function apply(
   state: ProjectionState,
   options: ProjectionOptions,
   push: LanePiPush,
-  restored = false,
+  ageUnknown = false,
 ) {
   if (push.kind === 'event') {
     if (state.discarding && push.event.type === 'message_update') return
@@ -253,7 +252,7 @@ function apply(
     if (state.barrier) state.barrier = appendEvent(state, 'barrier', state.barrier, event)
     checkBounds(state, options)
   } else if (push.kind === 'exit') applyExit(state, push)
-  else applyUi(state, options, push.request, restored)
+  else applyUi(state, options, push.request, ageUnknown)
 }
 
 function settle(
@@ -351,8 +350,8 @@ export function createLaneProjection(options: ProjectionOptions) {
     bytes: { tail: 0, barrier: 0 },
   }
   return {
-    /** `restored`: the push comes from a snapshot, not a live event. */
-    apply: (push: LanePiPush, restored?: boolean) => apply(state, options, push, restored),
+    /** `ageUnknown`: the push may predate its arrival (a snapshot or a resumed subscription). */
+    apply: (push: LanePiPush, ageUnknown?: boolean) => apply(state, options, push, ageUnknown),
     markSettle() {
       state.sinceMark = []
       state.read = undefined

@@ -309,18 +309,27 @@ class RemoteLaneClient {
     await this.mutate(h.hostId, h.laneId, { type: 'extension_ui_response', response }, pinned)
   }
   /** An open dialog on a lane this window opened, as the lane's current listing pins it. */
-  pendingDialog = (windowId: number, hostId: string, laneId: string, dialogId: string) => {
-    const h = [...this.handles.values()].find(
-      (h) => h.window.id === windowId && h.hostId === hostId && h.laneId === laneId,
+  pendingDialog = (windowId: number, hostId: string, laneId: string, dialogId: string) =>
+    this.dialogOn(
+      [...this.handles.values()].find(
+        (h) => h.window.id === windowId && h.hostId === hostId && h.laneId === laneId,
+      ),
+      dialogId,
     )
+  /** The same, by the lane's handle, without copying every open lane. */
+  handleDialog = (windowId: number, id: string, dialogId: string) => {
+    const h = this.handles.get(id)
+    return this.dialogOn(h?.window.id === windowId ? h : undefined, dialogId)
+  }
+  private dialogOn(h: Handle | undefined, dialogId: string) {
     const entry = h?.projection.dialog(dialogId)
-    const lane = h?.connection.snapshot().lanes.find((l) => l.laneId === laneId)
+    const lane = h?.connection.snapshot().lanes.find((l) => l.laneId === h.laneId)
     if (!h || !entry || !lane) return undefined
     return {
       ...entry,
       handle: h.info.sessionId,
-      hostId,
-      laneId,
+      hostId: h.hostId,
+      laneId: h.laneId,
       connection: h.connection,
       fence: lane.control.fence,
       controller: lane.control.controller?.clientId ?? null,

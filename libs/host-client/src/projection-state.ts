@@ -7,12 +7,14 @@ import type {
 import type { PendingSizes } from './projection-pending'
 
 export type ProjectionOptions = { now: () => number; overflow: () => void }
-/** `restored`: read from a snapshot, so a timeout's start is unknown. `receivedAt`: when stored. */
+/**
+ * `ageUnknown`: set only for a dialog read from a snapshot or a resumed subscription, whose
+ * timeout may have started before it arrived. `expires` is arrival plus timeout.
+ */
 export interface ProjectedDialog {
   request: ExtensionUIRequest
   expires?: number
-  restored: boolean
-  receivedAt: number
+  ageUnknown?: true
 }
 export interface ProjectionState {
   session: RpcSessionState | null

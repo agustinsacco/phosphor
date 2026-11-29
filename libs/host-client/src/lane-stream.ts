@@ -31,6 +31,8 @@ export type Handle = {
     timer: ReturnType<typeof setTimeout>
   }
   messageBytes: number
+  /** The connection generation whose snapshot this projection came from: later events are live. */
+  liveGeneration?: number
   lastState?: Record<string, unknown>
 }
 function push(h: Handle, value: SessionPush) {
@@ -120,13 +122,14 @@ function applyFrame(h: Handle, frame: LaneFrame) {
     for (const event of frame.snapshot.pending) h.projection.apply({ kind: 'event', event })
     for (const request of [...frame.snapshot.ui, ...frame.snapshot.dialogs])
       h.projection.apply({ kind: 'extension-ui', request }, true)
+    h.liveGeneration = h.connection.incarnation().generation
     h.messageBytes = utf8Length(JSON.stringify(frame.snapshot.messages))
     h.resolve()
     resync(h)
   } else {
     const event = frame.event
     if (event.kind === 'pi') {
-      h.projection.apply(event.push)
+      h.projection.apply(event.push, resumedTimedDialog(h, event.push))
       deliver(h, event.push)
       if (event.push.kind === 'event' && event.push.event.type === 'message_end') {
         h.messageBytes += utf8Length(JSON.stringify(event.push.event.message))
@@ -148,6 +151,20 @@ function applyFrame(h: Handle, frame: LaneFrame) {
     (frame.type === 'event' && (frame.event.kind === 'summary' || frame.event.kind === 'control'))
   )
     h.changed()
+}
+
+/**
+ * A resumed subscription replays retained events as ordinary frames, so a timed dialog seen
+ * on a connection that sent no snapshot this generation may be older than its arrival.
+ */
+function resumedTimedDialog(h: Handle, push: SessionPush): boolean {
+  if (push.kind !== 'extension-ui') return false
+  const { request } = push
+  return (
+    'timeout' in request &&
+    request.timeout !== undefined &&
+    h.liveGeneration !== h.connection.incarnation().generation
+  )
 }
 
 export function isStopped(activity: LaneSummary['activity'] | undefined) {
