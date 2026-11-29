@@ -1,0 +1,70 @@
+import { expect, it } from 'vitest'
+import { MACHINE } from '@/features/machines/__fixtures__/control'
+import { hostReachability } from './hostReachabilityView'
+
+const now = Date.parse('2026-10-01T00:00:00Z')
+const unpublished = {
+  ...MACHINE,
+  label: 'Studio',
+  platform: 'darwin' as const,
+  lastSeenAt: new Date(now).toISOString(),
+  state: 'running' as const,
+  readiness: { pi: 'ok' as const, claude: 'ok' as const, tailscale: 'ok' as const },
+  endpoint: null,
+}
+const published = { ...unpublished, endpoint: 'https://studio.tail123.ts.net:47615' }
+const ready = { state: 'ready' as const }
+const local = { state: 'ready' as const, local: true as const }
+
+it('says nothing until this client reaches the machine; the gate explains that', () => {
+  expect(hostReachability({ machine: published, connection: undefined, allowed: true, now })).toBe(
+    null,
+  )
+  expect(
+    hostReachability({
+      machine: published,
+      connection: { state: 'connecting' },
+      allowed: true,
+      now,
+    }),
+  ).toBe(null)
+  expect(hostReachability({ machine: undefined, connection: ready, allowed: true, now })).toBe(null)
+})
+
+it('judges the published address, not this computer’s own link', () => {
+  expect(hostReachability({ machine: published, connection: local, allowed: true, now })).toEqual({
+    reach: {
+      ok: true,
+      short: 'Reachable',
+      detail: 'Studio is reachable from your other devices.',
+    },
+    canMakeReachable: false,
+  })
+  const missing = hostReachability({ machine: unpublished, connection: local, allowed: true, now })
+  expect(missing?.reach).toMatchObject({ ok: false, short: 'Not reachable yet' })
+  expect(missing?.reach.command).toBeUndefined()
+  expect(missing?.canMakeReachable).toBe(true)
+})
+
+it('uses the Hosts’ wording and offers the action only where it can work', () => {
+  for (const tailscale of ['missing', 'stopped'] as const) {
+    const view = hostReachability({
+      machine: { ...unpublished, readiness: { ...unpublished.readiness, tailscale } },
+      connection: local,
+      allowed: true,
+      now,
+    })
+    expect(view?.reach.short).toBe(
+      tailscale === 'missing' ? 'Tailscale missing' : 'Tailscale stopped',
+    )
+    expect(view?.canMakeReachable).toBe(false)
+  }
+  expect(
+    hostReachability({ machine: unpublished, connection: local, allowed: false, now })
+      ?.canMakeReachable,
+  ).toBe(false)
+  // A Host this client reaches over the tailnet keeps its own fix command.
+  expect(
+    hostReachability({ machine: unpublished, connection: ready, allowed: true, now })?.reach,
+  ).toMatchObject({ short: 'Not reachable yet' })
+})
