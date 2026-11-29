@@ -134,7 +134,17 @@ A phone has four tabs (`shell/compact/BottomTabs.tsx`): **Home**, **Machines**,
 (`features/home/HomeBoard.tsx`, also Desktop's All machines home): every
 machine's lanes in Needs you, Working and Recent, each row the Host's
 `RemoteLaneRow` or This Mac's lane preview, labelled with its machine and
-folder. The Home tab badges lanes that need you. Machine chips under the title
+folder. Home's Needs you also lists each reachable Host's own asks (CLI and
+machine asks, not lane-bound ones, which show once as their lane needing input) as
+rows that open the same Review as Settings → Agent. Home and Settings → Agent read
+them through one query (`features/agent-control/approvalQuery.ts`): on focus, on the
+machine's approvals change, after a decision, on a reconnect (a new connection reads
+again and never shows the old connection's list) and every 30 s while Home or that
+Settings section is open. A failed read keeps the last list with a quiet "Could not
+refresh requests" marker. An ask past its expiry leaves the list; an open Review whose
+ask expires says "This request expired." and disables Approve. Over every machine's
+lanes, a Host that is not connected is named, since its lanes and asks cannot be
+read. The Home tab badges what Needs you counts: lanes that need you plus machine asks. Machine chips under the title
 scope the list to one machine's `/lanes/:machine` page, the same Host lane tree
 as the sidebar; they appear once there are two machines or one is chosen.
 Library is Skills, Routines and Artifacts behind one segmented switcher, and
@@ -288,7 +298,7 @@ no query it lists the twelve lanes to look at first, across every Host: needs yo
 working, then the most recently updated (`compareLaneUrgency`, next to `hostLaneUrgency`;
 not Home's sections, which cap Recent). A query searches every Host's lanes by title,
 machine and folder before rendering at most twelve matches. A lane row is its title,
-with machine · folder and a Needs you mark (`hostLanePaletteRow`). It also offers Home,
+with machine · folder and a Needs you mark (`hostLanePaletteRows`). It also offers Home,
 Machines, Skills, Routines, Artifacts, Settings, a new lane in each Host folder,
 Add folder on a writable Host and theme choices. Settings, Skills, Routines
 and Artifacts keep the machine in scope; Machines opens the account-wide list.
