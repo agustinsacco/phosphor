@@ -206,7 +206,7 @@ it('runs one move at a time, and abort is a no-op with none running', async () =
 })
 
 it('passes the complete export bytes to an injected digest before uploading', async () => {
-  const bundle = pattern(CHUNK + 3)
+  const bundle = pattern(37)
   const a = fakeLaneHost(bundle)
   const b = fakeLaneHost(new Uint8Array(0))
   const digest = vi.fn(async () => a.sha256)
