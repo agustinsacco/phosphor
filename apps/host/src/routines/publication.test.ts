@@ -25,7 +25,7 @@ it.each(['agent', 'ui'] as const)('publishes committed routine changes from %s',
     directory,
     uid: process.getuid?.(),
     store: { listRepositories: () => [{ id: repositoryId, path: directory, name: 'test' }] },
-    runtime: {} as HostRuntime,
+    runtime: { life: { takesReadsOnly: () => false } } as unknown as HostRuntime,
     changed: topic.routinesChanged,
     resourceChanged: topic.resourceChanged,
   })

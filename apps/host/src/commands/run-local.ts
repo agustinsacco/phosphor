@@ -113,21 +113,29 @@ export interface LocalDaemonPorts {
    * starts and a running pi takes reads and interrupts only. Returns the fence's lift.
    */
   fenceRelease?(): () => void
+  /** Whether the runtime takes work: once the owner lock is held, a release waits for it. */
+  runtimeReady?(): boolean
 }
 
 /** A release's view of run's runtime, as `run` wires it. */
 export function runtimeReleasePorts(
   parts: Pick<RunParts, 'runtime'>,
-): Pick<LocalDaemonPorts, 'liveLanes' | 'busyReservedLanes' | 'fenceRelease'> {
+): Pick<LocalDaemonPorts, 'liveLanes' | 'busyReservedLanes' | 'fenceRelease' | 'runtimeReady'> {
   return {
     liveLanes: () => parts.runtime?.liveLanes() ?? 0,
     busyReservedLanes: () => parts.runtime?.busyReservedLanes() ?? 0,
     fenceRelease: () => parts.runtime?.life.fenceRelease() ?? (() => {}),
+    runtimeReady: () => parts.runtime?.life.state() === 'ready',
   }
 }
 
 /** `machine.owner release` while lanes run. */
 export class ReleaseRefused extends Error {}
+
+export const RELEASE_NOT_READY =
+  'This service is starting or stopping its lanes. Try again shortly.'
+export const RELEASE_FAILED_RESTARTING =
+  'The release could not finish. This service restarts to recover; check its standby state before trying again.'
 
 /** Runs `step` before the release run already has, which always runs too. */
 function releaseFirst(parts: RunParts, step: () => Promise<void>) {
@@ -183,13 +191,16 @@ async function writeStandby(state: string, uid: number | undefined) {
 
 /**
  * A failed standby write leaves this daemon owning its lanes only once no marker remains: then
- * work may start again. A marker it cannot remove keeps the fence until the restart's drain.
+ * work may start again and the write's error is the answer. A marker it cannot prove removed keeps
+ * the fence, refuses with a fixed message and asks for the restart, whose drain stops every pi
+ * before the owner lock frees.
  */
-async function liftAfterFailedRelease(
+async function afterFailedRelease(
   state: string,
   lift: (() => void) | undefined,
-  owning: Pick<Owning, 'standby' | 'log'>,
-) {
+  owning: Pick<Owning, 'standby' | 'log' | 'restart'>,
+  error: unknown,
+): Promise<never> {
   const removed = await removeStandby(state).then(
     () => true,
     () => false,
@@ -197,7 +208,12 @@ async function liftAfterFailedRelease(
   if (removed && !owning.standby()) {
     lift?.()
     owning.log('owner.release_failed', { fenced: false })
-  } else owning.log('owner.release_failed', { fenced: true })
+    throw error
+  }
+  owning.log('owner.release_failed', { fenced: true })
+  // After this refusal is answered, as a release's success is.
+  setImmediate(owning.restart)
+  throw new ReleaseRefused(RELEASE_FAILED_RESTARTING)
 }
 
 async function syncFolder(state: string) {
@@ -211,6 +227,10 @@ async function syncFolder(state: string) {
 
 interface Owning {
   standby(): boolean
+  /** The owner lock is held: from then on a release waits for the runtime to be ready. */
+  locked: boolean
+  /** Asks run to drain and exit 75, the restart a release's answer leads to. */
+  restart(): void
   /** Resolves once `leaveStandby` has run. */
   left(): Promise<void>
   log(event: string, fields?: Record<string, unknown>): void
@@ -264,6 +284,8 @@ async function releaseOwner(
   ports: LocalDaemonPorts,
 ): Promise<boolean> {
   if (owning.standby()) return false
+  if (owning.locked && ports.runtimeReady && !ports.runtimeReady())
+    throw new ReleaseRefused(RELEASE_NOT_READY)
   const live = ports.liveLanes?.() ?? 0
   if (live > 0)
     throw new ReleaseRefused(
@@ -276,8 +298,7 @@ async function releaseOwner(
   try {
     await writeStandby(state, context.uid)
   } catch (error) {
-    await liftAfterFailedRelease(state, lift, owning)
-    throw error
+    await afterFailedRelease(state, lift, owning, error)
   }
   owning.log('owner.standby_entered')
   return true
@@ -298,6 +319,8 @@ export function createLocalDaemon(
     standby: () =>
       readSidecar(state, HOST_SIDECARS.standby, (raw) => raw, { uid: context.uid }).state !==
       'missing',
+    locked: false,
+    restart: () => restart(),
     left: () => new Promise<void>((resolve) => (leave = resolve)),
     log: (event, fields = {}) => context.log?.('host', event, fields),
   }
@@ -311,7 +334,7 @@ export function createLocalDaemon(
       leave()
     },
     release: () => releaseOwner(context, state, owning, ports),
-    restartInStandby: () => restart(),
+    restartInStandby: owning.restart,
     link: () => link,
     async beginEnrollment() {
       if (owning.standby()) throw new EnrollmentRefused('standby')
@@ -341,6 +364,7 @@ export function createLocalDaemon(
       const waited = owning.standby()
       const lock = await acquireWhenOwning(context, owning, ports, signal)
       releaseFirst(parts, () => lock.release())
+      owning.locked = true
       owning.log('owner.acquired')
       if (!waited) return { socket, config }
       const reloaded = await loadRunConfig(context, signal)
