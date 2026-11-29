@@ -150,8 +150,13 @@ grant-authenticated loopback API, exposed privately by Tailscale Serve.
 enrollment, machine directory, clients, grants and Host heartbeats over shared
 contracts and server-only SQL functions. Desktop main's `control:*` clients own
 directory operations; `hosts:*` and machine-scoped IPC route directly to the Host.
-The Desktop renderer has no network access. The responsive [Web client](web-client.md) uses the same `libs/client-ui` feature pages, page containers and remote creation view over a browser adapter: same-origin cookie account requests and direct, proof-verified Host connections. No Node/Electron/runtime code enters its production graph. [Remote access](remote-access.md) shows the
-end-to-end flow and [remote protocol](remote-protocol.md) defines the transport.
+The Desktop renderer has no network access. The responsive [Web client](web-client.md)
+uses the same `libs/client-ui` feature pages, page containers and remote creation view over
+`@phosphor/remote-api`. The adapter owns the remote IPC dispatch, Host pool, completion
+fences and projections. `apps/web/src/platform` supplies same-origin cookie Control,
+WebCrypto, lifecycle, storage, browser effects and Web Push. The adapter does not import
+apps, UI, Node or DOM code. [Remote access](remote-access.md) shows the end-to-end flow and
+[remote protocol](remote-protocol.md) defines the proof-verified Host transport.
 
 `apps/mobile` is an unreleased Expo app for iOS and Android, with its own install.
 It does not use `libs/client-ui`: its compact React Native shell imports only
