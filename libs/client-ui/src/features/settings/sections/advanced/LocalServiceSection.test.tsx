@@ -156,6 +156,23 @@ it('locks This Mac until its lanes move: says how many wait, why, and offers Ret
   expect(el.textContent).toContain('isn’t available for this computer')
 })
 
+it('over the limits: names the counts, the limits and what to archive or remove', async () => {
+  current = {
+    mode: 'in-app',
+    migration: 'failed',
+    failure: { step: 'plan', code: 'limits' },
+    notice: 'limits',
+    limits: { folders: 70, lanes: 1200, maxFolders: 64, maxLanes: 1000 },
+  }
+  await show()
+  expect(el.textContent).toContain('70 folders and 1200 lanes')
+  expect(el.textContent).toContain('at most 64 folders and 1000 lanes')
+  expect(el.textContent).toContain('Remove at least 6 folders from the sidebar')
+  expect(el.textContent).toContain('archive or delete at least 200 lanes')
+  expect(el.textContent).toContain('next time Phosphor starts')
+  expect(el.textContent).not.toContain('Couldn’t finish setting up')
+})
+
 it('offers Start service for a genuine outage, not a shutdown during an update', async () => {
   current = { ...ready, service: 'down' }
   await show()

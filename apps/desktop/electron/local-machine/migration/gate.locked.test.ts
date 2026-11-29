@@ -83,6 +83,30 @@ describe('launch gate, locked policy', () => {
     expect(status).toMatchObject({ mode: 'daemon', blocked: { reason: 'failed' } })
   })
 
+  it('over the limits: stays in-app with the counts, and moves on the launch after it gets under', async () => {
+    const w = gateWorld()
+    const scan = w.runner.ports.scan
+    const folders = Array.from({ length: 65 }, (_, i) => ({
+      path: `/r/${i}`,
+      name: `r${i}`,
+      sandbox: false,
+    }))
+    const over: GatePorts['runner']['scan'] = async (input) => ({ ...(await scan(input)), folders })
+    const gate = createLaunchGate({ ...w.ports, runner: { ...w.runner.ports, scan: over } })
+    expect(await gate.run()).toBe('in-app')
+    expect(w.decide).toHaveBeenCalledWith('in-app', expect.anything())
+    expect(gate.status()).toEqual({
+      mode: 'in-app',
+      migration: 'failed',
+      failure: { step: 'plan', code: 'limits' },
+      notice: 'limits',
+      limits: { folders: 65, lanes: 0, maxFolders: 64, maxLanes: 1000 },
+    })
+    const under = createLaunchGate(w.ports)
+    expect(await under.run()).toBe('daemon')
+    expect(under.status()).toEqual({ mode: 'daemon', migration: 'committed' })
+  })
+
   it('a break-glass revert keeps the in-app runtime for this release', async () => {
     const w = gateWorld()
     w.seed(journalIn('reverted'))
