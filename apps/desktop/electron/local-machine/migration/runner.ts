@@ -1,11 +1,11 @@
-import { rmSync } from 'node:fs'
+import { readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { OwnerCallError } from '@phosphor/host-client/owner'
 import { HOST_LIMITS } from '@phosphor/shared/host-protocol'
 import type { OwnerIndex, OwnerLaneRow } from '@phosphor/shared/host-protocol-owner'
 import type { LocalMachineLimits, LocalMachineRefusal } from '@phosphor/shared/ipc'
 import { canonicalJson, sha256Hex } from '@phosphor/session-runtime/ops/redact'
-import { BackupFailed, backupDirFor, backupUserData } from './backup'
+import { BackupFailed, backupDirFor, backupUserData, readBackupManifest } from './backup'
 import { rollForward, type CommitOutcome, type CommitPorts } from './commit'
 import {
   IMPORT_STEPS,
@@ -197,6 +197,7 @@ async function prepare(run: Run): Promise<void> {
   const machineId = run.journal.machineId ?? ''
   await step(run, 'preflight', async () => ({ value: undefined }))
   const manifest = await step(run, 'backup', async () => {
+    reclaimPartials(run)
     const made = backupUserData({
       userData: ports.userData,
       backupDir,
@@ -246,6 +247,29 @@ function draftsRefusal(run: Run, plan: MigrationPlan): 'reconcile-drafts' | unde
   const { config } = readMigrationBackup(backupDir, run.journal.migrationId, ports.routinesFile)
   const placed = rekeyDevice(config, plan, run.journal.machineId ?? '')
   return draftsAccounted(config, placed) ? undefined : 'reconcile-drafts'
+}
+
+/**
+ * Backups an earlier attempt left without a manifest (it stopped part-way);
+ * never the current attempt's. A complete backup (a committed or reverted
+ * one) always has its manifest, so it is never reclaimed here.
+ */
+function reclaimPartials(run: Run): void {
+  const { migrationDir } = run.ports
+  const current = `backup-${run.journal.migrationId}`
+  for (const name of listDir(migrationDir)) {
+    if (!name.startsWith('backup-') || name === current) continue
+    const dir = join(migrationDir, name)
+    if (!readBackupManifest(dir)) rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+const listDir = (dir: string): string[] => {
+  try {
+    return readdirSync(dir)
+  } catch {
+    return []
+  }
 }
 
 /** An aborted attempt's backup, once a newer one exists; nothing past `commit-requested` is aborted. */

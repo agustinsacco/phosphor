@@ -40,7 +40,7 @@ import { hasLegacyData } from './legacy-data'
 import { openOwnerChannel, type OwnerChannel } from './owner-channel'
 import type { PostCommitSteps } from './post-commit'
 import { scanPlanFacts } from './scan'
-import { recordedFeatures } from './service-record'
+import { recordedFeatures, writeServiceRecord } from './service-record'
 import { fileVerifyPorts } from './verify'
 
 /**
@@ -234,7 +234,9 @@ export function desktopGatePorts(postCommit: PostCommitSteps): GatePorts {
         scan,
         migrationDir: join(userData, MIGRATION_DIR),
         routinesFile: join(userData, routinesFileName()),
+        fingerprint: moveFingerprint(userData),
       }),
+    recordService: (installed) => writeServiceRecord(userData, installed, new Date().toISOString()),
     readLock,
     legacyKeys: () => legacyKeys(userData),
     localRuntime: () => !!prefs().get('localRuntime'),

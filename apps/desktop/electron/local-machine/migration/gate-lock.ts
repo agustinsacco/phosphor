@@ -1,6 +1,7 @@
 import { HOST_LIMITS } from '@phosphor/shared/host-protocol'
 import type { LocalMachineBlock, LocalMachineStatus, LocalRuntimeMode } from '@phosphor/shared/ipc'
 import type { LocalDaemonAccess } from '../mode'
+import { MIGRATION_BUDGET_MS } from './runner'
 
 /**
  * The locked policy (packaged builds): This Mac is locked only for blockers
@@ -8,7 +9,7 @@ import type { LocalDaemonAccess } from '../mode'
  * yet (install, network, service manager, keyring); the consent button clears
  * another service that owns lanes. Everything that needs the user to change
  * data (a refusal, a failed move, the limits) keeps in-app with a notice, and
- * the next launch tries again. Pure but for the ports.
+ * Pure but for the ports.
  */
 
 export interface LockPorts {
@@ -17,6 +18,27 @@ export interface LockPorts {
   readonly waitingLanes?: () => number
   /** Folders and lanes the move would take, from the scan alone; no service needed. */
   readonly inventory?: () => Promise<{ folders: number; lanes: number }>
+  /** The move's time budget; an inventory past it keeps This Mac in-app, never locked. */
+  readonly budgetMs?: number
+}
+
+const OVER_BUDGET: LocalMachineStatus = {
+  mode: 'in-app',
+  migration: 'failed',
+  failure: { step: 'plan', code: 'budget' },
+  refusal: { code: 'budget' },
+}
+
+/** The inventory's counts, null when it failed, or 'budget' when it ran out of time. */
+async function boundedInventory(ports: LockPorts) {
+  if (!ports.inventory) return null
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const over = new Promise<'budget'>((resolve) => {
+    timer = setTimeout(() => resolve('budget'), ports.budgetMs ?? MIGRATION_BUDGET_MS)
+    timer.unref?.()
+  })
+  const counts = ports.inventory().catch(() => null)
+  return Promise.race([counts, over]).finally(() => clearTimeout(timer))
 }
 
 /** Whether an in-app outcome locks This Mac: setup or consent, nothing the user must fix in-app. */
@@ -42,7 +64,8 @@ export async function holdThisMac(
   next: LocalMachineStatus,
 ): Promise<{ mode: LocalRuntimeMode; status: LocalMachineStatus }> {
   if (next.migration !== 'consent-needed') {
-    const counts = await ports.inventory?.().catch(() => null)
+    const counts = await boundedInventory(ports)
+    if (counts === 'budget') return { mode: 'in-app', status: OVER_BUDGET }
     const limits = counts && overLimits(counts)
     if (limits)
       return {

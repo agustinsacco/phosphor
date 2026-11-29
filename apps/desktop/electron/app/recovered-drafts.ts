@@ -21,6 +21,7 @@ export interface RecoveredDraftDeps {
   deleteBlobs: (ids: string[]) => Promise<void>
   /** `home:host:<machineId>/machine`, or null before This Mac has a machine id. */
   homeKey: () => string | null
+  now?: () => number
 }
 
 const identity = (d: RecoveredDraft) => `${d.key}\0${d.updatedAt ?? 0}\0${d.text}`
@@ -66,10 +67,26 @@ export function listRecoveredDrafts(deps: RecoveredDraftDeps): RecoveredDrafts {
   }
 }
 
-/** Restore moves the record (and its blob ids) into This Mac's empty home draft; discard drops it. */
+/** Whether the saved draft `saved` holds `draft`: its text and the same images. */
+function holds(saved: ComposerDraftRecord | undefined, draft: RecoveredDraft): boolean {
+  if (!saved || saved.text !== draft.text) return false
+  const want = blobIdsOf([draft])
+  const have = new Set(blobIdsOf([saved]))
+  return want.length === have.size && want.every((id) => have.has(id))
+}
+
+export type RecoveredDraftAction = 'restore' | 'finish-restore' | 'discard'
+
+/**
+ * `restore` saves a copy, stamped now so the draft cap keeps it, into This
+ * Mac's empty home draft and reads it back; the record stays. The composer
+ * then takes it and asks `finish-restore`, which drops the record only while
+ * the home draft still holds it. `discard` drops it with the images nothing
+ * else holds.
+ */
 export async function actOnRecoveredDraft(
   deps: RecoveredDraftDeps,
-  request: { id: string; action: 'restore' | 'discard' },
+  request: { id: string; action: RecoveredDraftAction },
 ): Promise<RecoveredDraftResult> {
   const list = deps.getRecovered()
   const draft = list.find((d) => idOf(d) === request.id)
@@ -84,13 +101,20 @@ export async function actOnRecoveredDraft(
   const key = deps.homeKey()
   if (!key) return { ok: false, message: 'This Mac’s home is not ready yet.' }
   const current = deps.getDrafts()[key]
-  if (current && (current.text.trim() || current.attachments.length))
-    return { ok: false, message: 'Clear the composer first.' }
+  if (request.action === 'finish-restore') {
+    if (!holds(current, draft))
+      return { ok: false, message: 'The composer no longer holds this draft, so it was kept.' }
+    deps.setRecovered(rest)
+    return { ok: true }
+  }
+  const empty = !current || (!current.text.trim() && !current.attachments.length)
+  if (!empty && !holds(current, draft)) return { ok: false, message: 'Clear the composer first.' }
   const { workspacePath: _, ...record } = draft
-  const placed = { ...record, key }
-  // The record leaves the list only after the home draft holds its blob ids.
+  const placed = { ...record, key, updatedAt: (deps.now ?? Date.now)() }
+  // Blobs the save pruned that the record still holds are not among these.
   const pruned = deps.setDraft(placed)
-  deps.setRecovered(rest)
   if (pruned.length) await deps.deleteBlobs(pruned)
+  if (!holds(deps.getDrafts()[key], draft))
+    return { ok: false, message: 'The draft could not be saved to the composer, so it was kept.' }
   return { ok: true, key, draft: placed }
 }

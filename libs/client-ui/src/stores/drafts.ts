@@ -3,7 +3,12 @@ import { ipcErrorText } from '@shared/errors'
 import type { ComposerDraftRecord, DraftAttachment } from '@shared/models'
 import { hostResourceKey, type HostTarget } from '@shared/remote-host'
 import type { PendingAttachment } from '@/features/chat/attachments'
-import { reclaimDraftUploads, saveDraftAttachment, writeDraftInOrder } from './draftWrites'
+import {
+  draftWriteBusy,
+  reclaimDraftUploads,
+  saveDraftAttachment,
+  writeDraftInOrder,
+} from './draftWrites'
 import { useExtensionUiStore } from './extensionUi'
 
 /**
@@ -355,15 +360,31 @@ async function toDraft(record: ComposerDraftRecord, generation: number): Promise
   }
 }
 
-/** Put a draft main already saved under `key` (a restored recovered draft) into the live store. */
-export async function adoptSavedDraft(key: DraftKey, record: ComposerDraftRecord): Promise<void> {
+/** `key`'s revision while its composer is empty with nothing waiting to save; else null. */
+export function quietDraftRevision(key: DraftKey): number | null {
+  const state = useDraftsStore.getState()
+  if (!isEmptyDraft(state.get(key)) || timers.has(key) || draftWriteBusy(key)) return null
+  return state.revisions[key] ?? 0
+}
+
+/**
+ * Put a draft main already saved under `key` (a restored recovered draft) into
+ * the live store, once its images have loaded, only if the composer is still
+ * empty, unedited since `revision` and has no write pending. False otherwise.
+ */
+export async function adoptSavedDraft(
+  key: DraftKey,
+  record: ComposerDraftRecord,
+  revision: number,
+): Promise<boolean> {
   const generation = memoryGeneration
   const draft = await toDraft(record, generation)
-  if (generation !== memoryGeneration) return
+  if (generation !== memoryGeneration || quietDraftRevision(key) !== revision) return false
   useDraftsStore.setState((s) => ({
     drafts: { ...s.drafts, [key]: draft },
-    revisions: { ...s.revisions, [key]: (s.revisions[key] ?? 0) + 1 },
+    revisions: { ...s.revisions, [key]: revision + 1 },
   }))
+  return true
 }
 
 /** Browser sign-out clears memory and pending writes without touching native saved drafts. */

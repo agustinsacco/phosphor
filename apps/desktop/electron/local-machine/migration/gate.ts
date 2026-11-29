@@ -15,7 +15,7 @@ import {
   type MigrationPermit,
 } from './journal'
 import type { OwnerChannel } from './owner-channel'
-import { runMigration, type RunnerPorts, type RunOutcome } from './runner'
+import { MIGRATION_BUDGET_MS, runMigration, type RunnerPorts, type RunOutcome } from './runner'
 import { holdThisMac, locksThisMac, type LockPorts } from './gate-lock'
 import { rememberedRefusal, writeRefusalMemo } from './refusal-memo'
 import { hasLocalServiceFeatures } from './service-record'
@@ -48,6 +48,8 @@ export interface GatePorts {
   readonly legacyKeys: () => boolean
   readonly localRuntime: () => boolean
   readonly recordedFeatures: () => readonly string[] | null
+  /** Writes Desktop's install record for an authenticated standby service (`service-record.ts`). */
+  readonly recordService?: (installed: { version: string; machineId: string }) => void
   /** How to reach This Mac's service, or null when this process cannot. */
   readonly access: LocalDaemonAccess | null
   /** Stands in for `access` when daemon mode must show a service it cannot reach. */
@@ -105,7 +107,8 @@ async function decide(
   next: LocalMachineStatus,
 ): Promise<LocalRuntimeMode> {
   if (mode === 'in-app' && gate.ports.locked && locksThisMac(next)) {
-    const held = await holdThisMac(gate.ports, next)
+    const budgetMs = gate.ports.runner.budgetMs ?? MIGRATION_BUDGET_MS
+    const held = await holdThisMac({ ...gate.ports, budgetMs }, next)
     publish(gate, held.status)
     gate.ports.decide(held.mode, gate.ports.unreachable)
     return held.mode
@@ -218,7 +221,14 @@ async function lockedRetry(gate: Gate): Promise<'relaunch' | 'setup'> {
     const local = await channel.call('machine.local', undefined)
     const lock = local.ownerLock
     const standby = lock?.standby === true && lock.holder !== 'daemon'
-    return standby && hasLocalServiceFeatures(local.features) ? 'relaunch' : 'setup'
+    if (!standby || !hasLocalServiceFeatures(local.features)) return 'setup'
+    // The next launch moves This Mac only with the install record; write it from what the
+    // authenticated service says, or the relaunch would land on the same lock.
+    if (!hasLocalServiceFeatures(gate.ports.recordedFeatures() ?? undefined)) {
+      if (!gate.ports.recordService) return 'setup'
+      gate.ports.recordService({ version: local.hostVersion, machineId: local.machineId })
+    }
+    return 'relaunch'
   } catch {
     return 'setup'
   } finally {
@@ -228,7 +238,8 @@ async function lockedRetry(gate: Gate): Promise<'relaunch' | 'setup'> {
 
 async function migrate(gate: Gate, plan: Extract<LaunchPlan, { kind: 'migrate' }>) {
   const fingerprint = gate.ports.fingerprint?.()
-  const remembered = rememberedRefusal(gate.ports.migrationDir, plan.previous, fingerprint)
+  const now = gate.ports.runner.now()
+  const remembered = rememberedRefusal(gate.ports.migrationDir, plan.previous, fingerprint, now)
   if (remembered) return decide(gate, 'in-app', remembered)
   const previous = interrupted(gate, plan.previous)
   const { access } = gate.ports
@@ -250,10 +261,13 @@ async function migrate(gate: Gate, plan: Extract<LaunchPlan, { kind: 'migrate' }
       machineId: local.machineId,
     })
     const mode = await afterRun(gate, outcome)
-    if (outcome.kind === 'aborted' && outcome.journal.failure?.step === 'plan' && fingerprint)
+    // Only a stable plan refusal is remembered; a transient failure (owner.index) is not.
+    const stable = outcome.kind === 'aborted' && (outcome.refusal || outcome.limits)
+    if (stable && outcome.journal.failure?.step === 'plan' && fingerprint)
       writeRefusalMemo(gate.ports.migrationDir, {
         migrationId: outcome.journal.migrationId,
         fingerprint,
+        at: now,
         status: gate.status,
       })
     return mode
@@ -262,27 +276,43 @@ async function migrate(gate: Gate, plan: Extract<LaunchPlan, { kind: 'migrate' }
   }
 }
 
-/**
- * A running service Desktop did not record, with nothing to move: under the
- * locked policy, adopted as This Mac's service when Desktop's owner key opens
- * it (no import); otherwise in-app with its notice, as before.
- */
-async function adopt(gate: Gate, status: LocalMachineStatus): Promise<LocalRuntimeMode> {
+/** Whether Desktop's owner key opens the running service's owner socket. */
+async function ownerKeyOpens(gate: Gate): Promise<boolean> {
   const { access } = gate.ports
   const channel =
     access && !gate.quitting.signal.aborted ? await gate.ports.openChannel(access) : null
-  if (!channel) return decide(gate, 'in-app', status)
-  channel.close()
+  channel?.close()
+  return !!channel
+}
+
+/** In-app with `status`, past the locked policy: the lock screen could not clear it. */
+function inAppUnlocked(gate: Gate, status: LocalMachineStatus): LocalRuntimeMode {
+  publish(gate, { ...status, mode: 'in-app' })
+  gate.ports.decide('in-app', gate.ports.access ?? gate.ports.unreachable)
+  return 'in-app'
+}
+
+/**
+ * Another running service, under the locked policy. Desktop's owner key must
+ * open it for either answer: with nothing to move it is adopted as This Mac's
+ * service (no import), and a pending merge locks for the consent. Otherwise
+ * Continue setup could not authenticate, so This Mac stays in-app with the
+ * other-service notice.
+ */
+async function otherService(gate: Gate, status: LocalMachineStatus): Promise<LocalRuntimeMode> {
+  if (!(await ownerKeyOpens(gate))) return inAppUnlocked(gate, status)
+  if (status.migration === 'consent-needed') return decide(gate, 'in-app', status)
   return decide(gate, 'daemon', { mode: 'daemon', migration: 'not-needed' })
 }
 
-const adoptable = (status: LocalMachineStatus) =>
-  status.notice === 'other-daemon' && status.migration === 'not-needed'
+const otherServiceStatus = (status: LocalMachineStatus) =>
+  status.notice === 'other-daemon' &&
+  (status.migration === 'not-needed' || status.migration === 'consent-needed')
 
 async function decideAndRun(gate: Gate): Promise<LocalRuntimeMode> {
   const plan = decideLaunch(await facts(gate.ports, readJournal(gate.ports.migrationDir)))
-  if (plan.kind === 'in-app' && gate.ports.locked && adoptable(plan.status))
-    return adopt(gate, plan.status)
+  if (plan.kind === 'in-app' && gate.ports.locked && otherServiceStatus(plan.status))
+    return otherService(gate, plan.status)
   if (plan.kind === 'in-app') return decide(gate, 'in-app', plan.status)
   if (plan.kind === 'daemon') return decide(gate, 'daemon', plan.status)
   if (plan.kind === 'resume') return resume(gate, plan.journal)
