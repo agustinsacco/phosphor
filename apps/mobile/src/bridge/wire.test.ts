@@ -17,6 +17,7 @@ function sink() {
     },
     post: (text) => void texts.push(text),
     onMessage: () => () => {},
+    onDocumentStart: () => () => {},
   }
   return { texts, endpoint }
 }

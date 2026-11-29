@@ -47,7 +47,6 @@ function directoryEntry(machine: { id: string; endpoint: string; keyFingerprint:
 
 type Lifecycle = { on: boolean; listeners: Set<() => void> }
 /** The real native runtime over fakes: no network, keychain, biometrics or push service. */
-type Vault = ReturnType<typeof memoryStore>
 function fixtureRuntime(
   vault: Vault,
   impl: typeof fetch,
@@ -95,6 +94,14 @@ function fixtureRuntime(
     clientLabel: 'Phosphor on iPhone',
     now: () => Date.now(),
   })
+}
+
+type Vault = ReturnType<typeof memoryStore>
+/** What a relaunch carries over from the previous world. */
+interface Relaunch {
+  vault: Vault
+  owner: { ownerId: string; sessionId: string }
+  clientId: string
 }
 
 /** What the fake Control serves; tests change it between calls. */
@@ -156,7 +163,7 @@ export function brokerWorld(
   options: {
     prefs?: ReturnType<typeof memoryPrefs>
     /** A previous world's vault, owner and client: this launch restores its session. */
-    relaunch?: Pick<World, 'vault' | 'owner' | 'clientId'>
+    relaunch?: Relaunch
   } = {},
 ) {
   const owner = options.relaunch?.owner ?? { ownerId: randomUUID(), sessionId: randomUUID() }
