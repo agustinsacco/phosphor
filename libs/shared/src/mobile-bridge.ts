@@ -300,7 +300,12 @@ export function createBridgeReassembler(direction: 'to-native' | 'to-realm') {
       merged.set(chunk, offset)
       offset += chunk.length
     }
-    const raw = new TextDecoder().decode(merged)
+    let raw: string
+    try {
+      raw = new TextDecoder('utf-8', { fatal: true }).decode(merged)
+    } catch {
+      return invalid
+    }
     const result = parse<RealmToNative | NativeToRealm>(
       raw,
       direction === 'to-native' ? realmMessage : nativeMessage,
