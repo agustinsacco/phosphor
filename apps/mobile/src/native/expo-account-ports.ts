@@ -3,7 +3,7 @@ import Constants from 'expo-constants'
 import * as Crypto from 'expo-crypto'
 import * as SecureStore from 'expo-secure-store'
 import * as WebBrowser from 'expo-web-browser'
-import { parseNativeConfig, type NativeConfig } from './config'
+import { AUTH_CALLBACK, parseNativeConfig, type NativeConfig } from './config'
 import type { RandomSource } from './identity-crypto'
 import { createNativeSocketOpener, type PhosphorSocketModule } from './native-socket'
 import type { SecureKeyValue } from './session-vault'
@@ -34,11 +34,10 @@ export const platformSecureStore: SecureKeyValue = {
 }
 
 /** ASWebAuthenticationSession (iOS) or a Custom Tab (Android): the system browser. */
-export async function openSystemAuthSession(
-  url: string,
-  redirectUrl: string,
-): Promise<AuthSessionResult> {
-  const result = await WebBrowser.openAuthSessionAsync(url, redirectUrl, {
+export async function openSystemAuthSession(url: string): Promise<AuthSessionResult> {
+  // Expo matches by prefix. Match the callback path, not the order of its query.
+  // runSignIn still requires this transaction's exact state before exchanging the code.
+  const result = await WebBrowser.openAuthSessionAsync(url, `${AUTH_CALLBACK}?`, {
     // Shares the browser's GitHub session so a signed-in person is not asked again.
     preferEphemeralSession: false,
     showInRecents: false,
