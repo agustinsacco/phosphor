@@ -1,6 +1,7 @@
 import { posix } from 'node:path'
 
 const aliases = [
+  ['@phosphor/remote-api/', 'libs/remote-api/src/'],
   ['@phosphor/host-client/', 'libs/host-client/src/'],
   ['@phosphor/client-ui/', 'libs/client-ui/src/'],
   ['@phosphor/session-runtime/', 'libs/session-runtime/src/'],
@@ -17,9 +18,11 @@ export function resolveImport(file, specifier, files) {
   const alias = aliases.find(([prefix]) => bare.startsWith(prefix))
   const path = alias
     ? alias[1] + bare.slice(alias[0].length)
-    : bare.startsWith('.')
-      ? posix.normalize(posix.join(posix.dirname(file), bare))
-      : undefined
+    : bare === '@phosphor/remote-api'
+      ? 'libs/remote-api/src/index.ts'
+      : bare.startsWith('.')
+        ? posix.normalize(posix.join(posix.dirname(file), bare))
+        : undefined
   if (!path) return undefined
   const base = path.replace(/\.[cm]?jsx?$/, '')
   return [

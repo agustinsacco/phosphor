@@ -5,8 +5,7 @@ import {
   hostEndpoint,
   type HostConnectionSnapshot,
 } from '@phosphor/host-client/connection'
-import { openHostSocket } from '@phosphor/host-client/socket'
-import { browserCrypto, type IdentityCrypto } from '@phosphor/host-client/crypto'
+import type { HashPort, IdentityCrypto } from '@phosphor/host-client/crypto'
 import {
   machineStatus,
   formatKeyFingerprint,
@@ -15,7 +14,7 @@ import {
 } from '@phosphor/shared/control-api'
 import { HOST_LIMITS, type FrameSocket, type AttentionEvent } from '@phosphor/shared/host-protocol'
 import type { HostsSnapshot } from '@phosphor/shared/ipc'
-import type { BrowserControl } from './control'
+import type { RemoteControl } from './control-port'
 
 type Connection = ReturnType<typeof createHostConnection>
 /** The adapter re-reads the machine directory this often while the page runs. */
@@ -40,9 +39,12 @@ function project(view: HostConnectionSnapshot, clientId: string | undefined) {
   }
 }
 export interface HostPorts {
-  control: BrowserControl
-  socket?: (url: string) => Promise<FrameSocket>
-  identity?: IdentityCrypto
+  control: Pick<RemoteControl, 'session' | 'generation' | 'grant' | 'machines'>
+  socket: (url: string) => Promise<FrameSocket>
+  identity: IdentityCrypto
+  hash: HashPort
+  /** Runtime-specific grant binding. Resolve only if admitted; reject otherwise. */
+  checkGrant?: (value: GrantIssueResponse, machine: MachineView) => Promise<void>
   changed: () => void
   resourceChanged?: (event: HostResourceChangedEvent) => void
   routinesChanged: (hostId: string) => void
@@ -58,13 +60,13 @@ function saveBrainRights(
   else choices.delete(id)
 }
 
-async function grantFingerprint(value: GrantIssueResponse) {
+async function grantFingerprint(value: GrantIssueResponse, hash: HashPort) {
   // Bind grant metadata to the exact directory entry, including enrolled key fingerprint.
   const raw = Uint8Array.from(
     atob(value.host.publicKey.replace(/-/g, '+').replace(/_/g, '/')),
     (c) => c.charCodeAt(0),
   )
-  return formatKeyFingerprint(new Uint8Array(await crypto.subtle.digest('SHA-256', raw)))
+  return formatKeyFingerprint(await hash(raw))
 }
 
 function checkGrantTarget(
@@ -78,8 +80,7 @@ function checkGrantTarget(
     value.host.id !== machine.id ||
     value.host.endpoint !== machine.endpoint ||
     fingerprint !== machine.keyFingerprint ||
-    remaining <= 0 ||
-    remaining > 330_000
+    !(remaining > 0 && remaining <= 330_000)
   )
     throw new Error('grant-refused')
 }
@@ -101,8 +102,8 @@ function refusedDirectory() {
 
 /** Directory, grants and connections belong to exactly one in-memory cookie generation. */
 export function createBrowserHosts(ports: HostPorts) {
-  const identity = ports.identity ?? browserCrypto,
-    now = ports.now ?? Date.now
+  const { identity, hash } = ports
+  const now = ports.now ?? Date.now
   const entries = new Map<
     string,
     { machine: MachineView; connection?: Connection; cached: HostConnectionSnapshot }
@@ -155,16 +156,21 @@ export function createBrowserHosts(ports: HostPorts) {
       const value = await (rights
         ? ports.control.grant(machine.id, rights)
         : ports.control.grant(machine.id))
-      const fingerprint = await grantFingerprint(value)
-      if (
-        stopped ||
-        epoch !== generation ||
-        owner !== ports.control.generation() ||
-        entries.get(machine.id)?.machine !== machine ||
-        flights.get(machine.id)?.token !== token
-      )
-        throw new Error('signed-out')
+      const fingerprint = await grantFingerprint(value, hash)
+      const current = () =>
+        !stopped &&
+        epoch === generation &&
+        owner === ports.control.generation() &&
+        entries.get(machine.id)?.machine === machine &&
+        flights.get(machine.id)?.token === token
+      if (!current()) throw new Error('signed-out')
       checkGrantTarget(value, machine, fingerprint, now())
+      if (ports.checkGrant) {
+        await ports.checkGrant(value, { ...machine })
+        // Owner/enrollment and expiry may have changed while the broker checked claims.
+        if (!current()) throw new Error('signed-out')
+        checkGrantTarget(value, machine, fingerprint, now())
+      }
       grants.set(machine.id, value)
       return value
     })()
@@ -192,7 +198,7 @@ export function createBrowserHosts(ports: HostPorts) {
           hostId,
           endpoint: entry.machine.endpoint,
           identity,
-          socket: ports.socket ?? openHostSocket,
+          socket: ports.socket,
           grant: () => grant(entry.machine),
           clearGrant: () => grants.delete(hostId),
           changed: () => {

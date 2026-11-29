@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
+import { browserEffects } from './browser-effects'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createBrowserHandlers } from './handlers'
+import { createBrowserHandlers } from '@phosphor/remote-api/handlers'
 
 /* Export of a Host skill: the page zips the bundle and downloads it; nothing native is asked. */
 function saveBundle() {
@@ -8,8 +9,8 @@ function saveBundle() {
   const handlers = createBrowserHandlers({
     ...{ control: proxy, hosts: proxy, resources: proxy, prefs: proxy, drafts: proxy },
     lanes: proxy,
-    window: () => proxy,
-    openExternal: () => {},
+    laneWindow: () => proxy,
+    effects: browserEffects,
     broadcastLogout: () => {},
     machinesChanged: () => {},
   } as never)

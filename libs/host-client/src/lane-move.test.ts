@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { LANE_TRANSFER_LIMITS } from '@phosphor/shared/host-protocol-lane-transfer'
 import {
   LANE_BUNDLE_DAMAGED,
@@ -203,4 +203,20 @@ it('runs one move at a time, and abort is a no-op with none running', async () =
   expect(await service.move(request())).toEqual({ blockers: [LANE_MOVE_BUSY] })
   release()
   expect(await first).toEqual({ machine: 'b', laneId: NEW_LANE_ID })
+})
+
+it('passes the complete export bytes to an injected digest before uploading', async () => {
+  const bundle = pattern(37)
+  const a = fakeLaneHost(bundle)
+  const b = fakeLaneHost(new Uint8Array(0))
+  const digest = vi.fn(async () => a.sha256)
+  const service = createHostLaneMoves({
+    connection: connectionTo({ a, b }),
+    label: (id) => id,
+    branchPrefix: () => '',
+    digest,
+  })
+  await expect(service.move(request())).resolves.toEqual({ machine: 'b', laneId: NEW_LANE_ID })
+  expect(digest).toHaveBeenCalledExactlyOnceWith(bundle)
+  expect(b.received().equals(Buffer.from(bundle))).toBe(true)
 })

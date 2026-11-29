@@ -19,6 +19,7 @@ const projects = {
   control: 'apps/control',
   runtime: 'libs/session-runtime',
   'host-client': 'libs/host-client',
+  'remote-api': 'libs/remote-api',
   shared: 'libs/shared',
   'pi-extensions': 'libs/pi-extensions',
   site: 'apps/site',
@@ -55,6 +56,10 @@ const commands = {
   'host-client': {
     typecheck: 'tsc --noEmit -p libs/host-client/tsconfig.json',
     test: 'vitest run libs/host-client',
+  },
+  'remote-api': {
+    typecheck: 'tsc --noEmit -p libs/remote-api/tsconfig.json',
+    test: 'vitest run libs/remote-api',
   },
   shared: { test: 'vitest run libs/shared' },
   'pi-extensions': { test: 'vitest run libs/pi-extensions' },
@@ -95,7 +100,7 @@ const dependencies = {
   'brain-runtime': ['shared', 'runtime', 'memory-engine', 'pi-extensions', 'brain-client'],
   'memory-engine': ['shared'],
   'client-ui': ['shared', 'pi-extensions'],
-  web: ['client-ui', 'host-client', 'shared', 'host', 'control'],
+  web: ['client-ui', 'host-client', 'remote-api', 'shared', 'host', 'control'],
   mobile: ['host-client', 'shared'],
   desktop: [
     'runtime',
@@ -111,6 +116,7 @@ const dependencies = {
   control: ['shared', 'desktop'],
   runtime: ['shared', 'host-client', 'pi-extensions'],
   'host-client': ['shared'],
+  'remote-api': ['shared', 'host-client'],
   shared: [],
   'pi-extensions': ['shared', 'brain-client'],
   site: [],
@@ -124,6 +130,7 @@ const dependencies = {
     'control',
     'runtime',
     'host-client',
+    'remote-api',
     'shared',
     'pi-extensions',
     'site',
@@ -143,10 +150,10 @@ const inputs: Record<string, Record<string, string[]>> = {
     test: ['default', '^default', 'rootUnitRunner'],
   },
   web: {
-    typecheck: ['default', '^default', 'rootInstall'],
-    test: ['default', '^default', 'rootUnitRunner'],
-    build: ['default', '^default', 'rootInstall'],
-    'test:e2e': ['default', '^default', 'rootInstall'],
+    typecheck: ['default', '^default', 'rootInstall', 'realm'],
+    test: ['default', '^default', 'rootUnitRunner', 'realm'],
+    build: ['default', '^default', 'rootInstall', 'realm'],
+    'test:e2e': ['default', '^default', 'rootInstall', 'realm'],
   },
   desktop: {
     build: ['default', '^default', 'rootInstall', 'release'],
@@ -164,6 +171,10 @@ const inputs: Record<string, Record<string, string[]>> = {
   },
   runtime: { '*': ['default', '^default', 'rootUnitRunner'] },
   'host-client': {
+    typecheck: ['default', '^default', 'rootInstall'],
+    test: ['default', '^default', 'rootUnitRunner'],
+  },
+  'remote-api': {
     typecheck: ['default', '^default', 'rootInstall'],
     test: ['default', '^default', 'rootUnitRunner'],
   },
@@ -420,6 +431,7 @@ describe('explicit Nx project contract', () => {
       'libs/brain-runtime/src',
       'libs/session-runtime/src',
       'libs/host-client/src',
+      'libs/remote-api/src',
       'libs/shared/src',
       'libs/pi-extensions/pi-ext',
       'libs/client-ui/src',

@@ -15,6 +15,8 @@
     "useDefineForClassFields": true,
     "noEmit": true,
     "paths": {
+      "@phosphor/remote-api": ["./libs/remote-api/src/index.ts"],
+      "@phosphor/remote-api/*": ["./libs/remote-api/src/*"],
       "@phosphor/host-client/*": ["./libs/host-client/src/*"],
       "@phosphor/session-runtime/*": ["./libs/session-runtime/src/*"],
       "@phosphor/memory-engine/*": ["./libs/memory-engine/src/*"],

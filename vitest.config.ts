@@ -3,16 +3,23 @@ import { resolve } from 'node:path'
 
 export default defineConfig({
   resolve: {
-    alias: {
-      '@shared': resolve(import.meta.dirname, 'libs/shared/src'),
-      '@phosphor/memory-engine': resolve(import.meta.dirname, 'libs/memory-engine/src'),
-      '@phosphor/brain-client': resolve(import.meta.dirname, 'libs/brain-client/src'),
-      '@phosphor/brain-runtime': resolve(import.meta.dirname, 'libs/brain-runtime/src'),
-      '@phosphor/shared': resolve(import.meta.dirname, 'libs/shared/src'),
-      '@phosphor/host-client': resolve(import.meta.dirname, 'libs/host-client/src'),
-      '@phosphor/session-runtime': resolve(import.meta.dirname, 'libs/session-runtime/src'),
-      '@': resolve(import.meta.dirname, 'libs/client-ui/src'),
-    },
+    alias: [
+      {
+        find: /^@phosphor\/remote-api$/,
+        replacement: resolve(import.meta.dirname, 'libs/remote-api/src/index.ts'),
+      },
+      ...Object.entries({
+        '@shared': resolve(import.meta.dirname, 'libs/shared/src'),
+        '@phosphor/memory-engine': resolve(import.meta.dirname, 'libs/memory-engine/src'),
+        '@phosphor/brain-client': resolve(import.meta.dirname, 'libs/brain-client/src'),
+        '@phosphor/brain-runtime': resolve(import.meta.dirname, 'libs/brain-runtime/src'),
+        '@phosphor/shared': resolve(import.meta.dirname, 'libs/shared/src'),
+        '@phosphor/remote-api': resolve(import.meta.dirname, 'libs/remote-api/src'),
+        '@phosphor/host-client': resolve(import.meta.dirname, 'libs/host-client/src'),
+        '@phosphor/session-runtime': resolve(import.meta.dirname, 'libs/session-runtime/src'),
+        '@': resolve(import.meta.dirname, 'libs/client-ui/src'),
+      }).map(([find, replacement]) => ({ find, replacement })),
+    ],
   },
   test: {
     // Several lanes often run the suite at once on one machine; the default (every
@@ -36,6 +43,7 @@ export default defineConfig({
       'libs/brain-runtime/src/**/*.test.ts',
       'libs/session-runtime/src/**/*.test.ts',
       'libs/host-client/src/**/*.test.ts',
+      'libs/remote-api/src/**/*.test.ts',
       'libs/shared/src/**/*.test.ts',
       // Keep adjacent bundled-extension tests discoverable during relocation.
       'libs/pi-extensions/pi-ext/**/*.test.ts',

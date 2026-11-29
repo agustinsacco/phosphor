@@ -10,6 +10,7 @@
     "control",
     "runtime",
     "host-client",
+    "remote-api",
     "shared",
     "pi-extensions",
     "site",

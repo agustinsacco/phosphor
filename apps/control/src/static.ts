@@ -27,7 +27,7 @@ const hidden = (path: string) => path.split(/[\\/]/).some((part) => part.startsW
 
 /**
  * The web app's document policy. Its blob: images and media are Host files the page itself
- * read into memory and typed by extension (apps/web/src/platform/file-bytes.ts); they never
+ * read into memory and typed by extension (libs/remote-api/src/file-bytes.ts); they never
  * load from the network.
  */
 const WEB_APP_POLICY =

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
+import { browserEffects } from './browser-effects'
 import { afterEach, expect, it, vi } from 'vitest'
 import { readBrowserImage, writeBrowserImage } from '@phosphor/shared/browser-image-clipboard'
-import { createBrowserHandlers } from './handlers'
+import { createBrowserHandlers } from '@phosphor/remote-api/handlers'
 
 vi.mock('@phosphor/shared/browser-image-clipboard', () => ({
   writeBrowserImage: vi.fn(async () => {}),
@@ -18,8 +19,8 @@ it('routes both image clipboard channels locally, without a Host connection', as
     prefs: proxy,
     drafts: proxy,
     lanes: proxy,
-    window: () => proxy,
-    openExternal: () => {},
+    laneWindow: () => proxy,
+    effects: browserEffects,
     broadcastLogout: () => {},
     machinesChanged: () => {},
   } as never)

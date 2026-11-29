@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { createBrowserHandlers, type BrowserHandlerPorts } from './handlers'
+import { createBrowserHandlers, type BrowserHandlerPorts } from '@phosphor/remote-api/handlers'
 
 // The bridge and host-client transport are real; only the selected connection is a port.
 function bridge(ops?: boolean) {
