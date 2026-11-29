@@ -110,3 +110,24 @@ it('shows the Host’s refusal and keeps the action', async () => {
   expect(container.textContent).toContain('Tailscale serve could not be changed.')
   expect(button()).toBeDefined()
 })
+
+it('offers the action again when the published address goes away while Settings is open', async () => {
+  await render()
+  const button = () =>
+    [...container.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Make reachable from other devices',
+    )
+  await act(async () => button()!.click())
+  expect(button()).toBeUndefined()
+  const setEndpoint = (endpoint: string | null) =>
+    act(() =>
+      useMachinesStore.setState((s) => ({
+        machines: s.machines.map((m) => ({ ...m, endpoint })),
+      })),
+    )
+  await setEndpoint('https://studio.tail123.ts.net:47615')
+  expect(container.textContent).toContain('Reachable')
+  await setEndpoint(null)
+  expect(button()).toBeDefined()
+  expect(container.textContent).not.toContain('Published.')
+})

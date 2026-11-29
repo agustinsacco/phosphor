@@ -75,3 +75,14 @@ it('uses the Hosts’ wording and offers the action only where it can work', () 
     hostReachability({ machine: unpublished, connection: ready, allowed: true, now })?.reach,
   ).toMatchObject({ short: 'Not reachable yet' })
 })
+
+it('keeps the Linux operator command for a local service; This Mac on macOS has none', () => {
+  const linux = { ...unpublished, platform: 'linux' as const }
+  expect(
+    hostReachability({ machine: linux, connection: local, allowed: true, now })?.reach,
+  ).toMatchObject({ short: 'Not reachable yet', command: 'sudo tailscale set --operator=$USER' })
+  expect(
+    hostReachability({ machine: unpublished, connection: local, allowed: true, now })?.reach
+      .command,
+  ).toBeUndefined()
+})

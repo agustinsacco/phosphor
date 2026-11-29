@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeMachine, type FakeMachine } from '../__fixtures__/machine'
 import type { ProbeResult } from '../machine/probe'
+import { acquireTailscaleLock } from '../control/lock'
 import { runTailscale } from './tailscale'
 
 let machine: FakeMachine
@@ -230,5 +231,40 @@ describe('phosphor tailscale', () => {
     expect(found.exitCode).toBe(code)
     expect(found.message).toContain(`Endpoint: ${endpoint}`)
     expect(found.message).not.toContain('private')
+  })
+})
+
+describe('the Host-wide Tailscale lock', () => {
+  it('refuses a change while another change holds it, without running tailscale', async () => {
+    const release = await acquireTailscaleLock(machine.configPath, process.getuid?.())
+    try {
+      for (const action of ['enable', 'disable'] as const) {
+        const ports = fake('{}', ours)
+        const found = await runTailscale(context(), action, ports)
+        expect(found).toMatchObject({ exitCode: 75 })
+        expect(found.message).toContain('Another Tailscale change is running')
+        expect(ports.probe).not.toHaveBeenCalled()
+      }
+      expect((await runTailscale(context(), 'status', fake(ours))).exitCode).toBe(0)
+    } finally {
+      await release()
+    }
+    expect((await runTailscale(context(), 'enable', fake('{}', ours))).exitCode).toBe(0)
+  })
+
+  it('changes the route of the port it is given, not api.port on disk', async () => {
+    const bound = 47999
+    const at = JSON.stringify({
+      TCP: { [bound]: { HTTPS: true } },
+      Web: { [`${name}:${bound}`]: { Handlers: { '/': { Proxy: `http://127.0.0.1:${bound}` } } } },
+    })
+    const ports = fake('{}', at)
+    expect((await runTailscale(context(), 'enable', ports, { port: bound })).exitCode).toBe(0)
+    expect(calls(ports)).toContainEqual([
+      'serve',
+      '--bg',
+      `--https=${bound}`,
+      `http://127.0.0.1:${bound}`,
+    ])
   })
 })
