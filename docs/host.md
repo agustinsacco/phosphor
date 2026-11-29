@@ -976,20 +976,6 @@ ports are left alone. `doctor` warns about an absent route and fails for Funnel
 or another route on this port. Guided `setup` runs the same `enable` operation
 after enrollment and service startup, with the same refusal and permission rules.
 
-A [local service](local-service.md) (the local-mode marker exists) gets the same
-route without `setup`. While enrolled, each readiness refresh that finds Tailscale
-running, a certified name and the Host's route absent runs the same `enable`
-operation, so the route appears after a sign-in enrollment and returns if it goes
-missing. Any other route, Funnel or an unverifiable state is left alone. Each
-attempt logs `tailscale.repair` with its outcome. A failed attempt waits 5 minutes,
-then twice as long after each further failure, up to an hour. Missing, stopped or
-signed-out Tailscale, or a refused change, never fails enrollment; the reason stays
-in the reported readiness and the null endpoint. On a local service, `disable` also
-writes `tailscale-off.json` beside the config, atomically and owner-only. While it
-exists, or cannot be read, the service never adds the route back; `enable` removes
-it. A headless Host never changes Tailscale outside `setup` and `tailscale enable`.
-Unenrolling or signing out never removes a route.
-
 At start and every five minutes, the readiness refresh verifies the running
 machine's certified `Self.DNSName` and serve config. Only an HTTPS route with
 one `/` handler proxying exactly to `http://127.0.0.1:<api.port>` and no Funnel

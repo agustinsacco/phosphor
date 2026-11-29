@@ -275,8 +275,6 @@ export const HOST_SIDECARS = {
   appServices: 'app-services.json',
   /** In the state folder: where Claude account metadata lives when it is not `<state>/claude-accounts`. */
   claudeAccounts: 'claude-accounts.json',
-  /** Beside the config, local mode only: `phosphor tailscale disable` holds the service's route repair back. */
-  tailscaleOff: 'tailscale-off.json',
 } as const
 
 /**

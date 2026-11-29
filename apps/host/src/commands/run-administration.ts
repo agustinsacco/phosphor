@@ -310,7 +310,7 @@ export function createRunControllerPresence(
 
 export function runReadiness(
   config: Parameters<typeof checkReadiness>[0],
-  context: Pick<RunContext, 'env' | 'platform' | 'heartbeat'>,
+  context: RunContext,
   accounts: HostClaudeAccounts | undefined,
   found: Parameters<typeof checkReadiness>[4],
 ) {

@@ -1,9 +1,6 @@
-import { existsSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeMachine, type FakeMachine } from '../__fixtures__/machine'
 import type { ProbeResult } from '../machine/probe'
-import { routeRepairAllowed } from '../machine/tailscale-repair'
 import { runTailscale } from './tailscale'
 
 let machine: FakeMachine
@@ -233,47 +230,5 @@ describe('phosphor tailscale', () => {
     expect(found.exitCode).toBe(code)
     expect(found.message).toContain(`Endpoint: ${endpoint}`)
     expect(found.message).not.toContain('private')
-  })
-})
-
-describe('the local service’s disable marker', () => {
-  const configFolder = () => dirname(machine.configPath)
-  const markLocal = () =>
-    writeFileSync(
-      join(configFolder(), 'local-mode.json'),
-      JSON.stringify({ version: 1, enabledAt: '2026-01-01T00:00:00.000Z', shellEnvironment: true }),
-      { mode: 0o600 },
-    )
-  const allowed = () => routeRepairAllowed(machine.configPath, process.getuid?.())
-
-  it('a local disable holds repair back until the next enable', async () => {
-    markLocal()
-    expect(allowed()).toBe(true)
-    expect((await runTailscale(context(), 'disable', fake(ours, '{}'))).exitCode).toBe(0)
-    expect(allowed()).toBe(false)
-    expect((await runTailscale(context(), 'disable', fake('{}'))).exitCode).toBe(0)
-    expect(allowed()).toBe(false)
-    expect((await runTailscale(context(), 'enable', fake('{}', ours))).exitCode).toBe(0)
-    expect(allowed()).toBe(true)
-  })
-
-  it('an already absent route still records a local disable', async () => {
-    markLocal()
-    expect((await runTailscale(context(), 'disable', fake('{}'))).exitCode).toBe(0)
-    expect(allowed()).toBe(false)
-  })
-
-  it('a failed disable records nothing; a headless Host never writes the marker', async () => {
-    markLocal()
-    expect((await runTailscale(context(), 'disable', fake(ours, ours, 1))).exitCode).toBe(75)
-    expect(allowed()).toBe(true)
-    rmSync(join(configFolder(), 'local-mode.json'))
-    expect((await runTailscale(context(), 'disable', fake(ours, '{}'))).exitCode).toBe(0)
-    expect(existsSync(join(configFolder(), 'tailscale-off.json'))).toBe(false)
-  })
-
-  it('an unreadable marker counts as disabled', () => {
-    writeFileSync(join(configFolder(), 'tailscale-off.json'), '{', { mode: 0o600 })
-    expect(allowed()).toBe(false)
   })
 })

@@ -18,8 +18,7 @@ import type { HostWebPush, WebPushOptions } from '../push/web-push'
 import { healthWriter } from '../update/health'
 import { HOST_VERSION } from '../version'
 import type { RunContext } from './run'
-import { startRunWebPush } from './run-administration'
-import { createRunReadiness } from './run-readiness'
+import { runReadiness, startRunWebPush } from './run-administration'
 import type { RunConfig } from './run-state'
 import type { RunParts } from './run-teardown'
 
@@ -107,16 +106,11 @@ export function createRunHeartbeat(
     config: RunConfig
     stateDirectory: string
     accounts: HostClaudeAccounts | undefined
-    /** The local-mode marker exists: the heartbeat also repairs this Host's Serve route. */
-    local: boolean
   },
 ) {
   const { control, config } = options
-  const readiness = createRunReadiness(context, {
-    config: config.config,
-    accounts: options.accounts,
-    local: options.local,
-  })
+  let endpoint: string | null = null
+  let routeState = ''
   const accepted = healthWriter(
     options.stateDirectory,
     context.uid,
@@ -124,7 +118,7 @@ export function createRunHeartbeat(
     context.now ?? Date.now,
   )
   return createHeartbeat({
-    endpoint: readiness.endpoint,
+    endpoint: () => endpoint,
     onAccepted: control.authority.accept,
     machineGrants: control.authority.machineGrants,
     onRemoved: control.authority.remove,
@@ -143,7 +137,16 @@ export function createRunHeartbeat(
         accepted()
       return answer
     },
-    readiness: context.heartbeat?.readiness ?? readiness.readiness,
+    readiness:
+      context.heartbeat?.readiness ??
+      (() =>
+        runReadiness(config.config, context, options.accounts, (found) => {
+          endpoint = found.endpoint
+          if (routeState !== found.state) {
+            routeState = found.state
+            context.log?.('host', 'tailscale.endpoint', { state: found.state })
+          }
+        })),
     seq:
       context.heartbeat?.seq ??
       createSequenceStore(control.directory, context.uid, control.identity.hostId),
@@ -212,13 +215,7 @@ export function createRunLink(
           peers: options.peers,
           ops: options.ops?.slot,
         })
-        return createRunHeartbeat(context, {
-          control,
-          config,
-          stateDirectory,
-          accounts,
-          local: options.local,
-        })
+        return createRunHeartbeat(context, { control, config, stateDirectory, accounts })
       },
       disconnect: async () => {
         if (options.ops) options.ops.enrolled.current = null
