@@ -5,9 +5,10 @@ import { blobIdsOf } from '../prefs-utils'
 
 /**
  * Drafts This Mac's move had no lane or folder for (`prefs.recoveredDrafts`):
- * each kept whole, with its images, until the user restores it into This
- * Mac's home composer or discards it. Their blobs count as referenced, so no
- * draft cleanup deletes them while a record holds them.
+ * each kept whole, with its images, until the user discards it or removes it
+ * from the list after restoring a copy into This Mac's home composer. Their
+ * blobs count as referenced, so no draft cleanup deletes them while a record
+ * holds them; once none does, the launch-time orphan sweep deletes them.
  */
 
 export type RecoveredDraft = ComposerDraftRecord
@@ -15,13 +16,8 @@ export type RecoveredDraft = ComposerDraftRecord
 export interface RecoveredDraftDeps {
   getRecovered: () => RecoveredDraft[]
   setRecovered: (list: RecoveredDraft[]) => void
-  getDrafts: () => Record<string, ComposerDraftRecord>
-  /** Saves one draft; returns the blob ids its prune dropped. */
-  setDraft: (draft: ComposerDraftRecord) => string[]
-  deleteBlobs: (ids: string[]) => Promise<void>
   /** `home:host:<machineId>/machine`, or null before This Mac has a machine id. */
   homeKey: () => string | null
-  now?: () => number
 }
 
 const identity = (d: RecoveredDraft) => `${d.key}\0${d.updatedAt ?? 0}\0${d.text}`
@@ -67,54 +63,27 @@ export function listRecoveredDrafts(deps: RecoveredDraftDeps): RecoveredDrafts {
   }
 }
 
-/** Whether the saved draft `saved` holds `draft`: its text and the same images. */
-function holds(saved: ComposerDraftRecord | undefined, draft: RecoveredDraft): boolean {
-  if (!saved || saved.text !== draft.text) return false
-  const want = blobIdsOf([draft])
-  const have = new Set(blobIdsOf([saved]))
-  return want.length === have.size && want.every((id) => have.has(id))
-}
-
-export type RecoveredDraftAction = 'restore' | 'finish-restore' | 'discard'
+export type RecoveredDraftAction = 'restore' | 'discard'
 
 /**
- * `restore` saves a copy, stamped now so the draft cap keeps it, into This
- * Mac's empty home draft and reads it back; the record stays. The composer
- * then takes it and asks `finish-restore`, which drops the record only while
- * the home draft still holds it. `discard` drops it with the images nothing
- * else holds.
+ * `restore` hands back a copy keyed to This Mac's home draft and changes
+ * nothing: the composer fills itself and its own save path owns the new
+ * draft. `discard` drops the record only; the launch-time orphan sweep
+ * deletes any image no draft or record still references.
  */
-export async function actOnRecoveredDraft(
+export function actOnRecoveredDraft(
   deps: RecoveredDraftDeps,
   request: { id: string; action: RecoveredDraftAction },
 ): Promise<RecoveredDraftResult> {
   const list = deps.getRecovered()
   const draft = list.find((d) => idOf(d) === request.id)
-  if (!draft) return { ok: false, message: 'That draft is no longer recovered.' }
-  const rest = list.filter((d) => d !== draft)
+  if (!draft) return Promise.resolve({ ok: false, message: 'That draft is no longer recovered.' })
   if (request.action === 'discard') {
-    deps.setRecovered(rest)
-    const held = new Set([...recoveredBlobIds(rest), ...blobIdsOf(Object.values(deps.getDrafts()))])
-    await deps.deleteBlobs(blobIdsOf([draft]).filter((id) => !held.has(id)))
-    return { ok: true }
+    deps.setRecovered(list.filter((d) => d !== draft))
+    return Promise.resolve({ ok: true })
   }
   const key = deps.homeKey()
-  if (!key) return { ok: false, message: 'This Mac’s home is not ready yet.' }
-  const current = deps.getDrafts()[key]
-  if (request.action === 'finish-restore') {
-    if (!holds(current, draft))
-      return { ok: false, message: 'The composer no longer holds this draft, so it was kept.' }
-    deps.setRecovered(rest)
-    return { ok: true }
-  }
-  const empty = !current || (!current.text.trim() && !current.attachments.length)
-  if (!empty && !holds(current, draft)) return { ok: false, message: 'Clear the composer first.' }
+  if (!key) return Promise.resolve({ ok: false, message: 'This Mac’s home is not ready yet.' })
   const { workspacePath: _, ...record } = draft
-  const placed = { ...record, key, updatedAt: (deps.now ?? Date.now)() }
-  // Blobs the save pruned that the record still holds are not among these.
-  const pruned = deps.setDraft(placed)
-  if (pruned.length) await deps.deleteBlobs(pruned)
-  if (!holds(deps.getDrafts()[key], draft))
-    return { ok: false, message: 'The draft could not be saved to the composer, so it was kept.' }
-  return { ok: true, key, draft: placed }
+  return Promise.resolve({ ok: true, key, draft: { ...record, key } })
 }

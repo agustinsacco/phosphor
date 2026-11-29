@@ -183,12 +183,12 @@ export function openServiceChannel(): Promise<OwnerChannel | null> {
 }
 
 /** The move's folders and lanes from the scan alone (`inventory.ts`). */
-function moveInventory(userData: string, scan: GatePorts['runner']['scan']) {
+function moveInventory(userData: string, scan: GatePorts['runner']['scan'], signal: AbortSignal) {
   return scanInventory({
     scan,
     migrationDir: join(userData, MIGRATION_DIR),
     routinesFile: join(userData, routinesFileName()),
-    fingerprint: moveFingerprint(userData),
+    signal,
   })
 }
 
@@ -239,7 +239,7 @@ export function desktopGatePorts(postCommit: PostCommitSteps): GatePorts {
     locked: lockedPolicy(),
     waitingLanes,
     fingerprint: () => moveFingerprint(userData),
-    inventory: () => moveInventory(userData, scan),
+    inventory: (signal) => moveInventory(userData, scan, signal),
     recordService: (installed) => writeServiceRecord(userData, installed, new Date().toISOString()),
     readLock,
     legacyKeys: () => legacyKeys(userData),

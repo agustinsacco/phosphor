@@ -368,11 +368,13 @@ export function quietDraftRevision(key: DraftKey): number | null {
 }
 
 /**
- * Put a draft main already saved under `key` (a restored recovered draft) into
- * the live store, once its images have loaded, only if the composer is still
- * empty, unedited since `revision` and has no write pending. False otherwise.
+ * Fill `key`'s composer with a copy of `record` (a recovered draft), once its
+ * images have loaded, only if the composer is still empty, unedited since
+ * `revision` and has no write pending. The images lose their blob ids, so the
+ * normal save path writes blobs of its own and owns the new draft. False when
+ * the composer changed meanwhile.
  */
-export async function adoptSavedDraft(
+export async function fillDraftCopy(
   key: DraftKey,
   record: ComposerDraftRecord,
   revision: number,
@@ -380,10 +382,12 @@ export async function adoptSavedDraft(
   const generation = memoryGeneration
   const draft = await toDraft(record, generation)
   if (generation !== memoryGeneration || quietDraftRevision(key) !== revision) return false
-  useDraftsStore.setState((s) => ({
-    drafts: { ...s.drafts, [key]: draft },
-    revisions: { ...s.revisions, [key]: revision + 1 },
-  }))
+  useDraftsStore.getState().patch(key, {
+    ...draft,
+    attachments: draft.attachments.map((a) =>
+      a.kind === 'image' ? { ...a, blobId: undefined } : a,
+    ),
+  })
   return true
 }
 

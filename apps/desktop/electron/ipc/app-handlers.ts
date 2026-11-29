@@ -267,9 +267,6 @@ function registerDraftHandlers(): void {
   const recovered = () => ({
     getRecovered: getRecoveredDrafts,
     setRecovered: setRecoveredDrafts,
-    getDrafts: () => getPrefs().drafts,
-    setDraft,
-    deleteBlobs: deleteDraftBlobs,
     homeKey: thisMacHomeDraftKey,
   })
   handle('app:setDraft', (_event, draft) => saveComposerDraft(deps(), draft))

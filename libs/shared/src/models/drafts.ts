@@ -53,7 +53,7 @@ export interface RecoveredDrafts {
 export interface RecoveredDraftResult {
   ok: boolean
   message?: string
-  /** Restore: the draft key now holding it, and the draft as saved there. */
+  /** Restore: This Mac's home draft key and a copy of the draft for it; nothing is saved. */
   key?: string
   draft?: ComposerDraftRecord
 }

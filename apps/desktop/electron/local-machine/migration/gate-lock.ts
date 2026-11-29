@@ -19,7 +19,7 @@ export interface LockPorts {
   /** Transcripts in Desktop's folders waiting to move; the locked status shows the count. */
   readonly waitingLanes?: () => number
   /** Folders and lanes the move would take, from the scan alone; no service needed. */
-  readonly inventory?: () => Promise<{ folders: number; lanes: number }>
+  readonly inventory?: (signal: AbortSignal) => Promise<{ folders: number; lanes: number }>
   /** The move's time budget; an inventory past it keeps This Mac in-app, never locked. */
   readonly budgetMs?: number
 }
@@ -31,15 +31,26 @@ const OVER_BUDGET: LocalMachineStatus = {
   refusal: { code: 'budget' },
 }
 
-/** The inventory's counts, null when it failed, or 'budget' when it ran out of time. */
+/**
+ * The inventory's counts, null when it failed, or 'budget' when it ran out of
+ * time. On 'budget' the scan's signal aborts and anything it returns later is
+ * dropped: an expired scan never decides or publishes.
+ */
 async function boundedInventory(ports: LockPorts) {
   if (!ports.inventory) return null
+  const expiry = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   const over = new Promise<'budget'>((resolve) => {
-    timer = setTimeout(() => resolve('budget'), ports.budgetMs ?? MIGRATION_BUDGET_MS)
+    timer = setTimeout(() => {
+      expiry.abort('budget')
+      resolve('budget')
+    }, ports.budgetMs ?? MIGRATION_BUDGET_MS)
     timer.unref?.()
   })
-  const counts = ports.inventory().catch(() => null)
+  const counts = ports.inventory(expiry.signal).then(
+    (value) => (expiry.signal.aborted ? ('budget' as const) : value),
+    () => (expiry.signal.aborted ? ('budget' as const) : null),
+  )
   return Promise.race([counts, over]).finally(() => clearTimeout(timer))
 }
 

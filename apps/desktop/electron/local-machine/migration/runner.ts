@@ -1,4 +1,4 @@
-import { readdirSync, rmSync } from 'node:fs'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { OwnerCallError } from '@phosphor/host-client/owner'
 import { HOST_LIMITS } from '@phosphor/shared/host-protocol'
@@ -197,7 +197,8 @@ async function prepare(run: Run): Promise<void> {
   const machineId = run.journal.machineId ?? ''
   await step(run, 'preflight', async () => ({ value: undefined }))
   const manifest = await step(run, 'backup', async () => {
-    reclaimPartials(run)
+    // A previous attempt whose own backup never finished has nothing worth keeping.
+    if (!previousBackupComplete(run)) pruneAborted(run)
     const made = backupUserData({
       userData: ports.userData,
       backupDir,
@@ -249,30 +250,17 @@ function draftsRefusal(run: Run, plan: MigrationPlan): 'reconcile-drafts' | unde
   return draftsAccounted(config, placed) ? undefined : 'reconcile-drafts'
 }
 
+const previousBackupComplete = (run: Run): boolean =>
+  !!run.previous &&
+  !!readBackupManifest(backupDirFor(run.ports.migrationDir, run.previous.migrationId))
+
 /**
- * Backups an earlier attempt left without a manifest (it stopped part-way);
- * never the current attempt's. A complete backup (a committed or reverted
- * one) always has its manifest, so it is never reclaimed here.
+ * The previous attempt's backup, deleted only when its journal proves that
+ * attempt aborted before `commit-requested` (an `aborted` journal never got
+ * past it). A complete one goes once this attempt's own backup is written; an
+ * incomplete one before it, so a backup that keeps failing leaves one partial.
+ * Nothing else is deleted: a backup no journal accounts for stays.
  */
-function reclaimPartials(run: Run): void {
-  const { migrationDir } = run.ports
-  const current = `backup-${run.journal.migrationId}`
-  for (const name of listDir(migrationDir)) {
-    if (!name.startsWith('backup-') || name === current) continue
-    const dir = join(migrationDir, name)
-    if (!readBackupManifest(dir)) rmSync(dir, { recursive: true, force: true })
-  }
-}
-
-const listDir = (dir: string): string[] => {
-  try {
-    return readdirSync(dir)
-  } catch {
-    return []
-  }
-}
-
-/** An aborted attempt's backup, once a newer one exists; nothing past `commit-requested` is aborted. */
 function pruneAborted(run: Run): void {
   const { previous, ports } = run
   if (previous?.state !== 'aborted' || previous.migrationId === run.journal.migrationId) return

@@ -17,27 +17,18 @@ const record = (key: string, text: string, blobId: string): ComposerDraftRecord 
 })
 
 let recovered: ComposerDraftRecord[]
-let drafts: Record<string, ComposerDraftRecord>
 let deps: RecoveredDraftDeps
 beforeEach(() => {
   recovered = [
     record('home:/Users/me/repo', 'first line\nmore', 'blob-aaaaaaaa'),
     record('session:/x.jsonl', 'other', 'blob-bbbbbbbb'),
   ]
-  drafts = {}
   deps = {
     getRecovered: () => recovered,
     setRecovered: (list) => {
       recovered = list
     },
-    getDrafts: () => drafts,
-    setDraft: (draft) => {
-      drafts = { ...drafts, [draft.key]: draft }
-      return []
-    },
-    deleteBlobs: vi.fn(async () => {}),
     homeKey: () => HOME,
-    now: () => 99,
   }
 })
 
@@ -52,7 +43,6 @@ it('lists each recovered draft by folder and first line, with This Mac’s home 
 })
 
 it('restore hands back a copy for This Mac’s home and changes nothing; the record stays', async () => {
-  const setDraft = vi.spyOn(deps, 'setDraft')
   const id = listRecoveredDrafts(deps).drafts[0]!.id
   const result = await actOnRecoveredDraft(deps, { id, action: 'restore' })
   expect(result).toMatchObject({
@@ -62,8 +52,6 @@ it('restore hands back a copy for This Mac’s home and changes nothing; the rec
   })
   expect(result.draft!.attachments[0]!.blobId).toBe('blob-aaaaaaaa')
   expect(result.draft!.workspacePath).toBeUndefined()
-  expect(setDraft).not.toHaveBeenCalled()
-  expect(drafts).toEqual({})
   expect(recovered).toHaveLength(2)
 })
 
@@ -71,7 +59,6 @@ it('discard only removes the record; the orphan sweep owns the images', async ()
   const id = listRecoveredDrafts(deps).drafts[0]!.id
   expect(await actOnRecoveredDraft(deps, { id, action: 'discard' })).toEqual({ ok: true })
   expect(recovered.map((d) => d.text)).toEqual(['other'])
-  expect(deps.deleteBlobs).not.toHaveBeenCalled()
 })
 
 it('an unknown id changes nothing', async () => {

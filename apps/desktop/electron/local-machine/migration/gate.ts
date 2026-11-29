@@ -248,13 +248,24 @@ async function migrate(gate: Gate, plan: Extract<LaunchPlan, { kind: 'migrate' }
   }
 }
 
-/** Whether Desktop's owner key opens the running service's owner socket. */
-async function ownerKeyOpens(gate: Gate): Promise<boolean> {
+/**
+ * Desktop's paired service, as its owner key sees it: `none` when the key does
+ * not open the owner socket, `holder` when that service itself holds the owner
+ * lock (out of standby), `standby` otherwise.
+ */
+async function pairedService(gate: Gate): Promise<'none' | 'standby' | 'holder'> {
   const { access } = gate.ports
   const channel =
     access && !gate.quitting.signal.aborted ? await gate.ports.openChannel(access) : null
-  channel?.close()
-  return !!channel
+  if (!channel) return 'none'
+  try {
+    const lock = (await channel.call('machine.local', undefined)).ownerLock
+    return lock?.held && lock.holder === 'daemon' && !lock.standby ? 'holder' : 'standby'
+  } catch {
+    return 'standby'
+  } finally {
+    channel.close()
+  }
 }
 
 /** In-app with `status`, past the locked policy: the lock screen could not clear it. */
@@ -265,16 +276,19 @@ function inAppUnlocked(gate: Gate, status: LocalMachineStatus): LocalRuntimeMode
 }
 
 /**
- * Another running service, under the locked policy. Desktop's owner key must
- * open it for either answer: with nothing to move it is adopted as This Mac's
- * service (no import), and a pending merge locks for the consent. Otherwise
- * Continue setup could not authenticate, so This Mac stays in-app with the
- * other-service notice.
+ * Another running service, under the locked policy. With nothing to move it
+ * is adopted as This Mac's service (no import) when Desktop's owner key opens
+ * it. A pending merge locks for the consent only when that authenticated
+ * service is the one holding the owner lock, since only then can Continue
+ * setup release it. Otherwise This Mac stays in-app with the other-service
+ * notice.
  */
 async function otherService(gate: Gate, status: LocalMachineStatus): Promise<LocalRuntimeMode> {
-  if (!(await ownerKeyOpens(gate))) return inAppUnlocked(gate, status)
-  if (status.migration === 'consent-needed') return decide(gate, 'in-app', status)
-  return decide(gate, 'daemon', { mode: 'daemon', migration: 'not-needed' })
+  const paired = await pairedService(gate)
+  if (paired === 'none') return inAppUnlocked(gate, status)
+  if (status.migration !== 'consent-needed')
+    return decide(gate, 'daemon', { mode: 'daemon', migration: 'not-needed' })
+  return paired === 'holder' ? decide(gate, 'in-app', status) : inAppUnlocked(gate, status)
 }
 
 const otherServiceStatus = (status: LocalMachineStatus) =>

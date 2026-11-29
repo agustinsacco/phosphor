@@ -154,7 +154,7 @@ export interface AppInvokeMap {
   'app:recoveredDrafts': { args: []; result: RecoveredDrafts }
 
   'app:recoveredDraftAction': {
-    args: [request: { id: string; action: 'restore' | 'finish-restore' | 'discard' }]
+    args: [request: { id: string; action: 'restore' | 'discard' }]
     result: RecoveredDraftResult
   }
   /** `awsProfile` lets error remedies suggest the right `aws sso login`. */
