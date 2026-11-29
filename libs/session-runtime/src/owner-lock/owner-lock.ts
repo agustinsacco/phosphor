@@ -74,10 +74,15 @@ export const ownerLockPorts: OwnerLockPorts = {
   timeNamespace: () => readTimeNamespace(),
 }
 
+/** The boot id of a Linux start (`linux:<boot>:<ticks>`), or null for any other shape. */
+const linuxBoot = (start: string | null | undefined) =>
+  start?.match(/^linux:([^:]+):\d+$/)?.[1] ?? null
+
 /**
  * The shared link-lock rule: a live pid with a different start time is stale.
- * A start read in another time namespace is not comparable, so liveness alone
- * decides; in every other case the rule is unchanged.
+ * Ticks read in another time namespace are not comparable, but the boot id is:
+ * a different boot is stale, anything else is decided by liveness alone. In
+ * every other case the rule is unchanged.
  */
 export async function isOwnerLockHolderLive(
   holder: OwnerLockRecord,
@@ -85,7 +90,12 @@ export async function isOwnerLockHolderLive(
 ): Promise<boolean> {
   if (holder.processStartTimeNs !== undefined && ports.timeNamespace) {
     const current = await ports.timeNamespace()
-    if (current !== null && current !== holder.processStartTimeNs) return ports.isAlive(holder.pid)
+    if (current !== null && current !== holder.processStartTimeNs) {
+      if (!ports.isAlive(holder.pid)) return false
+      const recordedBoot = linuxBoot(holder.processStart)
+      const currentBoot = recordedBoot && linuxBoot(await ports.processStart(holder.pid))
+      return !(recordedBoot && currentBoot && recordedBoot !== currentBoot)
+    }
   }
   return isLinkLockHolderLive(holder, ports)
 }
