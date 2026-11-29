@@ -126,6 +126,36 @@ it('says when the move committed but this Mac’s old settings still need repair
   expect(el.textContent).not.toContain('tries again the next time')
 })
 
+it('locks This Mac until its lanes move: says how many wait, why, and offers Retry', async () => {
+  current = {
+    mode: 'daemon',
+    migration: 'not-needed',
+    service: 'down',
+    blocked: { reason: 'setup', waitingLanes: 12 },
+    install: { state: 'failed', detail: 'systemctl --user: no user session' },
+  }
+  await show()
+  expect(el.textContent).toContain('This Mac’s lanes are moving to the Phosphor service')
+  expect(el.textContent).toContain('12 lanes are waiting to move. Nothing was deleted.')
+  expect(el.textContent).toContain('systemctl --user: no user session')
+  expect(el.textContent).not.toContain('Start service')
+  await click('Retry')
+  expect(action).toHaveBeenCalledWith('retry-migration')
+  push({ ...current, blocked: { reason: 'consent' }, migration: 'consent-needed' })
+  await click('Continue setup')
+  expect(action).toHaveBeenCalledWith('consent-migration')
+  push({
+    ...current,
+    migration: 'failed',
+    failure: { step: 'plan', code: 'limits' },
+    blocked: { reason: 'failed', waitingLanes: 1500 },
+  })
+  expect(el.textContent).toContain('more folders or lanes than the service can take')
+  expect(el.textContent).toContain('1500 lanes are waiting')
+  push({ ...current, blocked: { reason: 'unsupported' } })
+  expect(el.textContent).toContain('isn’t available for this computer')
+})
+
 it('offers Start service for a genuine outage, not a shutdown during an update', async () => {
   current = { ...ready, service: 'down' }
   await show()
