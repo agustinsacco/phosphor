@@ -7,7 +7,9 @@ import {
   selectLocalBrainOwner,
 } from '@phosphor/session-runtime/brain/local-owner'
 import type { LocalMachineStatus } from '@phosphor/shared/ipc'
+import type * as OwnerGate from '../../brain/owner-gate'
 import { writeBrainHandoverRecord } from '../../brain/owner-gate'
+import { migrationPermit } from '../migration/journal'
 import { settleBrainOwnerAtLaunch } from './launch'
 
 const fake = vi.hoisted(() => ({
@@ -19,7 +21,7 @@ const fake = vi.hoisted(() => ({
 }))
 vi.mock('electron', () => ({ app: { getPath: () => fake.userData, getVersion: () => '0.0.0' } }))
 vi.mock('../../brain/owner-gate', async (original) => ({
-  ...(await original<typeof import('../../brain/owner-gate')>()),
+  ...(await original<typeof OwnerGate>()),
   finishBrainOwnerLaunch: fake.finish,
 }))
 vi.mock('../../brain/app-service', () => ({ desktopBrainApp: { brainChanged: vi.fn() } }))
@@ -47,7 +49,8 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-const settle = () => settleBrainOwnerAtLaunch('in-app', { allowed: true })
+const settle = () =>
+  settleBrainOwnerAtLaunch('in-app', migrationPermit({ isPackaged: true, env: {} }))
 
 it('does not open a second channel after the read-only consent probe cannot prove ownership', async () => {
   await settle()
