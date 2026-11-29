@@ -258,6 +258,17 @@ describe('runMigration', () => {
     expect(existsSync(kept)).toBe(true)
   })
 
+  it('reclaims abandoned partial backups, never the current, a complete or a referenced one', async () => {
+    const w = world()
+    const partial = backupDirFor(w.ports.migrationDir, 'abandoned-partial')
+    mkdirSync(partial, { recursive: true })
+    writeFileSync(join(partial, 'config.json'), '{}')
+    const done = await runMigration(w.ports, { previous: null, machineId: MACHINE_ID })
+    expect(done.kind).toBe('committed')
+    expect(existsSync(partial)).toBe(false)
+    expect(existsSync(backupDirFor(w.ports.migrationDir, done.journal.migrationId))).toBe(true)
+  })
+
   it('a refused begin (another attempt staged) aborts with the service code', async () => {
     const v = world()
     v.service.states.set('00000000-0000-4000-8000-00000000ffff', 'staged')

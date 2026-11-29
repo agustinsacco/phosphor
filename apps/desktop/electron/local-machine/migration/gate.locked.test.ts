@@ -253,6 +253,83 @@ describe('launch gate, locked policy', () => {
     expect(scan).toHaveBeenCalledTimes(3)
   })
 
+  it('consent the owner key cannot give: in-app with the other-service notice, never locked', async () => {
+    const w = gateWorld({ readLock: async () => 'daemon', openChannel: async () => null })
+    const gate = createLaunchGate(w.ports)
+    expect(await gate.run()).toBe('in-app')
+    expect(gate.status()).toEqual({
+      mode: 'in-app',
+      migration: 'consent-needed',
+      notice: 'other-daemon',
+    })
+  })
+
+  it('Retry with an authenticated standby service but no install record: records it, then relaunches', async () => {
+    const recordService = vi.fn()
+    const w = gateWorld({ recordedFeatures: () => null, recordService })
+    expect(await createLaunchGate(w.ports).lockedRetry()).toBe('relaunch')
+    expect(recordService).toHaveBeenCalledWith(
+      expect.objectContaining({ machineId: w.service.channel.machineId }),
+    )
+    const unwritable = createLaunchGate({
+      ...w.ports,
+      recordService: () => {
+        throw new Error('EACCES')
+      },
+    })
+    expect(await unwritable.lockedRetry()).toBe('setup')
+  })
+
+  it('a transient plan failure is not remembered; a remembered refusal expires after a day', async () => {
+    const w = gateWorld()
+    const scan = vi.fn(async (input: Parameters<GatePorts['runner']['scan']>[0]) => ({
+      ...(await w.runner.ports.scan(input)),
+      duplicateFolders: ['/fixture/link-to-app'],
+    }))
+    let now = Date.parse('2026-11-28T00:00:00Z')
+    const flaky = {
+      ...w.service.channel,
+      call: ((method, params) =>
+        method === 'owner.index'
+          ? Promise.reject(new Error('timeout'))
+          : w.service.channel.call(method, params)) as typeof w.service.channel.call,
+    }
+    const runner = { ...w.runner.ports, scan, now: () => now }
+    const transient = {
+      ...w.ports,
+      fingerprint: () => 'f1',
+      runner,
+      openChannel: async () => flaky,
+    }
+    expect(await createLaunchGate(transient).run()).toBe('in-app')
+    expect(await createLaunchGate(transient).run()).toBe('in-app')
+    expect(scan).toHaveBeenCalledTimes(2)
+    const ports = { ...w.ports, fingerprint: () => 'f1', runner }
+    await createLaunchGate(ports).run()
+    await createLaunchGate(ports).run()
+    expect(scan).toHaveBeenCalledTimes(3)
+    now += 24 * 60 * 60 * 1000 + 1
+    await createLaunchGate(ports).run()
+    expect(scan).toHaveBeenCalledTimes(4)
+  })
+
+  it('an inventory that runs out of the move’s budget stays in-app with the budget notice', async () => {
+    const w = gateWorld()
+    const gate = createLaunchGate({
+      ...w.ports,
+      openChannel: async () => null,
+      inventory: () => new Promise(() => {}),
+      runner: { ...w.runner.ports, budgetMs: 20 },
+    })
+    expect(await gate.run()).toBe('in-app')
+    expect(gate.status()).toMatchObject({
+      mode: 'in-app',
+      migration: 'failed',
+      refusal: { code: 'budget' },
+    })
+    expect(gate.status().blocked).toBeUndefined()
+  })
+
   it('a break-glass revert keeps the in-app runtime for this release', async () => {
     const w = gateWorld()
     w.seed(journalIn('reverted'))

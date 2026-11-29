@@ -77,10 +77,13 @@ it('restore fills the home composer live, and refuses while it has text', async 
   expect(el.textContent).toContain('Clear the composer first')
   expect(action).not.toHaveBeenCalled()
   useDraftsStore.setState({ drafts: {} })
-  action.mockResolvedValue({ ok: true, key: HOME, draft: restored })
+  action.mockImplementation(async ({ action: kind }: { action: string }) =>
+    kind === 'restore' ? { ok: true, key: HOME, draft: restored } : { ok: true },
+  )
   list = { ...list, drafts: list.drafts.slice(1) }
   await act(async () => button('Restore').click())
   expect(action).toHaveBeenCalledWith({ id: 'a', action: 'restore' })
+  expect(action).toHaveBeenLastCalledWith({ id: 'a', action: 'finish-restore' })
   expect(useDraftsStore.getState().get(HOME).text).toBe('old idea')
   expect(el.textContent).toContain('Recovered drafts (1)')
 })
@@ -96,4 +99,18 @@ it('discard asks first, and the section goes once the list is empty', async () =
   await act(async () => usePromptStore.getState().dismiss(request, 'discard'))
   expect(action).toHaveBeenCalledWith({ id: 'a', action: 'discard' })
   expect(el.textContent).toBe('')
+})
+
+it('typing while Restore loads wins: refused, and the record is kept', async () => {
+  useDraftsStore.setState({ hydrated: true, drafts: {} })
+  action.mockImplementation(async ({ action: kind }: { action: string }) => {
+    if (kind !== 'restore') return { ok: true }
+    useDraftsStore.getState().setText(HOME, 'typed meanwhile')
+    return { ok: true, key: HOME, draft: restored }
+  })
+  await show()
+  await act(async () => button('Restore').click())
+  expect(useDraftsStore.getState().get(HOME).text).toBe('typed meanwhile')
+  expect(el.textContent).toContain('Clear the composer first')
+  expect(action).not.toHaveBeenCalledWith({ id: 'a', action: 'finish-restore' })
 })

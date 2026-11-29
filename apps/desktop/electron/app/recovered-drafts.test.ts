@@ -37,6 +37,7 @@ beforeEach(() => {
     },
     deleteBlobs: vi.fn(async () => {}),
     homeKey: () => HOME,
+    now: () => 99,
   }
 })
 
@@ -50,15 +51,32 @@ it('lists each recovered draft by folder and first line, with This Mac’s home 
   expect(new Set(list.drafts.map((d) => d.id)).size).toBe(2)
 })
 
-it('restore moves the draft and its blobs into This Mac’s empty home draft', async () => {
+it('restore copies the draft, stamped now, into This Mac’s empty home; finishing removes the record', async () => {
   const id = listRecoveredDrafts(deps).drafts[0]!.id
   const result = await actOnRecoveredDraft(deps, { id, action: 'restore' })
-  expect(result).toMatchObject({ ok: true, key: HOME })
-  expect(drafts[HOME]).toMatchObject({ key: HOME, text: 'first line\nmore' })
+  expect(result).toMatchObject({ ok: true, key: HOME, draft: { updatedAt: 99 } })
+  expect(drafts[HOME]).toMatchObject({ key: HOME, text: 'first line\nmore', updatedAt: 99 })
   expect(drafts[HOME]!.attachments[0]!.blobId).toBe('blob-aaaaaaaa')
   expect(drafts[HOME]!.workspacePath).toBeUndefined()
+  // The record stays until the composer has taken it.
+  expect(recovered).toHaveLength(2)
+  expect(await actOnRecoveredDraft(deps, { id, action: 'finish-restore' })).toEqual({ ok: true })
   expect(recovered).toHaveLength(1)
   expect(deps.deleteBlobs).not.toHaveBeenCalled()
+})
+
+it('a restore the saved drafts do not keep (pruned at the cap) fails and keeps the record', async () => {
+  deps.setDraft = (draft) => {
+    drafts = { ...drafts, [draft.key]: draft }
+    delete drafts[draft.key]
+    return []
+  }
+  const id = listRecoveredDrafts(deps).drafts[0]!.id
+  expect(await actOnRecoveredDraft(deps, { id, action: 'restore' })).toMatchObject({ ok: false })
+  expect(await actOnRecoveredDraft(deps, { id, action: 'finish-restore' })).toMatchObject({
+    ok: false,
+  })
+  expect(recovered).toHaveLength(2)
 })
 
 it('restore refuses while the home composer has text, and keeps the draft', async () => {
