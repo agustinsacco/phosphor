@@ -3,18 +3,9 @@ import { Text, TextInput, View } from 'react-native'
 import { AlertText, Button, Buttons, RequestButton, useRequest } from './actions'
 import type { Artifact, Lane, LaneFile, Pane } from './model'
 import type { LaneControls } from './LaneChat'
-import { ink, Label, mono, s } from './primitives'
+import { SourcePage } from './SourcePage'
+import { Label, mono, s } from './primitives'
 
-function Source({ text }: { text: string }) {
-  return (
-    <Text
-      selectable
-      style={[s.body, { fontFamily: mono, fontSize: 13, padding: 8, backgroundColor: ink.code }]}
-    >
-      {text}
-    </Text>
-  )
-}
 export function ArtifactSource({ artifact }: { artifact: Artifact }) {
   const [version, setVersion] = useState<string>()
   const selected =
@@ -37,7 +28,7 @@ export function ArtifactSource({ artifact }: { artifact: Artifact }) {
         ))}
       </Buttons>
       {selected ? (
-        <Source text={selected.source} />
+        <SourcePage key={selected.id} text={selected.source} />
       ) : (
         <Text style={s.secondary}>Source unavailable.</Text>
       )}
@@ -64,7 +55,7 @@ function FileView({ file, controls }: { file: LaneFile; controls: LaneControls }
           style={[s.entry, { fontFamily: mono }]}
         />
       ) : file.text !== undefined ? (
-        <Source text={file.text} />
+        <SourcePage text={file.text} />
       ) : (
         <Text style={s.secondary}>Text unavailable.</Text>
       )}
@@ -105,11 +96,16 @@ function TerminalView({ terminal, controls }: { terminal: Terminal; controls: La
   return (
     <View style={{ gap: 6 }}>
       <Label>{terminal.title}</Label>
-      <Source text={terminal.output} />
+      <SourcePage tail text={terminal.output} />
       <AlertText text={req.error} />
       {canInput ? (
         <>
+          <Text style={s.secondary}>
+            Line input · Visible on this device. Don’t enter secrets here.
+          </Text>
           <TextInput
+            autoComplete="off"
+            importantForAutofill="no"
             accessibilityLabel="Terminal input"
             value={line}
             onChangeText={setLine}
@@ -179,26 +175,7 @@ export function LaneResources({ lane, pane, item, open, controls }: ResourceProp
       return (
         <>
           <Label>{diff.path}</Label>
-          <Text
-            selectable
-            style={[s.body, { fontFamily: mono, backgroundColor: ink.code, padding: 8 }]}
-          >
-            {diff.patch.split('\n').map((line, i) => (
-              <Text
-                key={i}
-                style={{
-                  color: line.startsWith('+')
-                    ? ink.green
-                    : line.startsWith('-')
-                      ? ink.danger
-                      : ink.secondary,
-                }}
-              >
-                {i ? '\n' : ''}
-                {line}
-              </Text>
-            ))}
-          </Text>
+          <SourcePage patch text={diff.patch} />
         </>
       )
     if (pane === 'Artifacts' && art) return <ArtifactSource artifact={art} />
@@ -207,7 +184,7 @@ export function LaneResources({ lane, pane, item, open, controls }: ResourceProp
         <>
           <Label>{agent.title}</Label>
           <Text style={s.body}>{agent.status}</Text>
-          {agent.detail && <Source text={agent.detail} />}
+          {agent.detail && <SourcePage text={agent.detail} />}
         </>
       )
     if (pane === 'Terminal' && term) return <TerminalView terminal={term} controls={controls} />

@@ -92,6 +92,7 @@ export function InboxPage({ data, actions, nav }: Props) {
                 {n.detail}
               </Text>
               <Buttons>
+                {!lane && n.laneKey && <Text style={s.secondary}>Lane unavailable.</Text>}
                 {n.reviewId && lane ? (
                   <Button title="Review" onPress={() => nav.review(lane.key, n.reviewId!)} />
                 ) : (

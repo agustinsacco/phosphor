@@ -24,13 +24,15 @@ export function MobileShell({
   const { route } = nav
   const draft = useDrafts()
   const key = route.to === 'lane' || route.to === 'review' ? route.key : undefined
-  const lane = key === undefined ? undefined : data.lanes.find(l=>l.key===key)
-  const machine = lane && data.machines.find(m=>m.id===lane.machineId)
-  const watch = actions?.watchLane, online = !!machine?.online
-  const pane = route.to === 'lane' ? route.pane : 'Chat', item = route.to === 'lane' ? route.item : undefined
+  const lane = key === undefined ? undefined : data.lanes.find((l) => l.key === key)
+  const machine = lane && data.machines.find((m) => m.id === lane.machineId)
+  const watch = actions?.watchLane,
+    online = !!machine?.online
+  const pane = route.to === 'lane' ? route.pane : 'Chat',
+    item = route.to === 'lane' ? route.item : undefined
   useEffect(() => {
     if (online && key !== undefined) return watch?.(key, pane, item)
-  }, [online,key,pane,item,watch])
+  }, [online, key, pane, item, watch])
   return (
     <ScreenFrame bottom={route.to === 'tabs' ? 0 : insets.bottom}>
       {route.to === 'tabs' ? (

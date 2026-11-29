@@ -160,6 +160,7 @@ export function Choices({
         {options.map((o) => (
           <Tap
             key={o.id}
+            accessibilityLabel={o.name}
             onPress={() => pick(o.id)}
             accessibilityState={{ selected: o.id === value }}
             style={{ minHeight: 44, justifyContent: 'center' }}

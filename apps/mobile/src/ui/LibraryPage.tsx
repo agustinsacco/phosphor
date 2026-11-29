@@ -6,49 +6,98 @@ import { Icon } from './icons'
 import { libraryPages, type MobileData, type LibraryPage } from './model'
 import { Choices, Label, ink, s, Tap } from './primitives'
 import type { Navigation } from './useMobileNavigation'
-export function Library({
-  data,
-  value,
-  select,
-  nav,
-}: {
+function LibrarySwitcher({ value, pick }: { value: LibraryPage; pick: (p: LibraryPage) => void }) {
+  return (
+    <View
+      accessibilityRole="tablist"
+      style={{
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        alignSelf: 'center',
+        borderRadius: 8,
+        backgroundColor: ink.sidebar,
+        padding: 3,
+      }}
+    >
+      {libraryPages.map((p) => (
+        <Tap
+          key={p}
+          accessibilityRole="tab"
+          accessibilityLabel={p}
+          accessibilityState={{ selected: p === value }}
+          onPress={() => pick(p)}
+          style={{
+            minHeight: 44,
+            justifyContent: 'center',
+            paddingHorizontal: 8,
+            borderRadius: 6,
+            backgroundColor: p === value ? ink.raised : ink.sidebar,
+          }}
+        >
+          <Text style={p === value ? s.body : s.secondary}>{p}</Text>
+        </Tap>
+      ))}
+    </View>
+  )
+}
+interface LibraryProps {
   data: MobileData
   nav: Navigation
   value: LibraryPage
   select: (v: LibraryPage) => void
-}) {
+}
+export function Library({ data, value, select, nav }: LibraryProps) {
   const [expanded, setExpanded] = useState<string>()
+  const [scope, setScope] = useState<string>()
+  const all = data.library[value],
+    items = scope ? all.filter((item) => item.machineId === scope) : all
   return (
     <>
-      <Choices
-        label="Library"
-        options={libraryPages.map((id) => ({ id, name: id }))}
+      <LibrarySwitcher
         value={value}
-        pick={(id) => {
-          const page = libraryPages.find((p) => p === id)
-          if (page) {
-            select(page)
-            setExpanded(undefined)
-          }
+        pick={(p) => {
+          select(p)
+          setExpanded(undefined)
+          setScope(undefined)
         }}
       />
+      {all.some((item) => item.machineId) && (
+        <Choices
+          label="Library on"
+          value={scope ?? ''}
+          options={[{ id: '', name: 'All machines' }, ...data.machines]}
+          pick={(id) => {
+            setScope(id || undefined)
+            setExpanded(undefined)
+          }}
+        />
+      )}
       <Label>
-        {value} · {data.library[value].length}
+        {value} · {items.length}
       </Label>
       {!!data.libraryStatus?.[value] && (
         <Text style={s.secondary}>{data.libraryStatus[value]}</Text>
       )}
-      {!data.libraryStatus?.[value] && !data.library[value].length && (
+      {!data.libraryStatus?.[value] && !items.length && (
         <Text style={s.secondary}>No {value.toLowerCase()} to show.</Text>
       )}
-      {data.library[value].map((item) => (
+      {items.map((item) => (
         <View key={item.id}>
           <Tap
+            accessibilityLabel={item.title}
             accessibilityState={{ expanded: expanded === item.id }}
             style={s.listRow}
             onPress={() => setExpanded(expanded === item.id ? undefined : item.id)}
           >
-            <Text style={[s.body, s.flex]}>{item.title}</Text>
+            <View style={s.flex}>
+              <Text style={s.body}>{item.title}</Text>
+              {item.machineId && (
+                <Text style={s.secondary}>
+                  {data.machines.find((m) => m.id === item.machineId)?.name ??
+                    'Machine unavailable'}
+                </Text>
+              )}
+            </View>
             <Icon name="next" size={16} color={ink.secondary} />
           </Tap>
           {expanded === item.id && (

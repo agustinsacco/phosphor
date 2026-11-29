@@ -178,7 +178,7 @@ export function Composer({ lane, online, controls, draft, pick, send }: Composer
         <TextInput
           accessibilityLabel="Message"
           multiline
-          blurOnSubmit={false}
+          submitBehavior="newline"
           placeholder={streaming ? `${submitLabel}…` : 'Message…'}
           placeholderTextColor={ink.secondary}
           value={draft.text}

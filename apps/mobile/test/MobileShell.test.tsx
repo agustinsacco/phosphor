@@ -377,3 +377,51 @@ test('suspends the active read while offline and subscribes again when that mach
   expect(ui.watchLane).toHaveBeenLastCalledWith(lane.key, 'Chat', undefined)
   await ui.close()
 })
+
+test('Machines scopes its lane list and Library filters machine-owned items without losing page selection', async () => {
+  const ui = setup(),
+    data = {
+      ...ui.props.data,
+      machines: fixtureData.machines,
+      library: {
+        ...fixtureData.library,
+        Routines: [
+          { id: 's', machineId: machine.id, title: 'Studio routine', detail: 'Studio only' },
+          { id: 'b', machineId: 'bee', title: 'Bee routine', detail: 'Bee only' },
+        ],
+      },
+    }
+  await ui.render({ data })
+  await ui.press('Machines')
+  await ui.press(`${machine.name}, ${machine.status}, open lanes`)
+  expect(ui.text()).toContain(`${machine.name} · ${machine.status}`)
+  await ui.press('Library')
+  await ui.press('Routines')
+  await ui.press('Studio')
+  expect(ui.text()).toContain('Studio routine')
+  expect(ui.text()).not.toContain('Bee routine')
+  await ui.press('Studio routine')
+  expect(ui.text()).toContain('Studio only')
+  await ui.press('Machines')
+  await ui.press('Library')
+  expect(ui.find('Routines')?.props.accessibilityState.selected).toBe(true)
+  await ui.close()
+})
+
+test('large diff pages preserve the remaining source, including text that crosses the page boundary', async () => {
+  const ui = setup(),
+    patch = '+' + 'a'.repeat(8190) + '🌱\n+end'
+  await ui.render({
+    data: { ...ui.props.data, lanes: [{ ...lane, changes: [{ path: 'large', patch }] }] },
+  })
+  await ui.open()
+  await ui.press(`${lane.title}, lane details`)
+  await ui.press('Changes')
+  await ui.press('large')
+  expect(ui.text()).not.toContain('🌱')
+  expect(ui.text()).not.toContain('end')
+  await ui.press('Next page')
+  expect(ui.text()).toContain('🌱')
+  expect(ui.text()).toContain('+end')
+  await ui.close()
+})
