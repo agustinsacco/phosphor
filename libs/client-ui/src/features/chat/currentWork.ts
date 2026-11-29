@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { sharedProjection } from '@/lib/sharedProjection'
 import { useChatStore } from '@/stores/chat'
 import { useExtensionUiStore } from '@/stores/extensionUi'
 import type { ChatSessionState, ToolState } from './chatItems'
@@ -387,12 +387,10 @@ export function useCurrentWork(sessionId: string) {
   const chat = useChatStore((s) => s.sessions[sessionId])
   const lines = useExtensionUiStore((s) => s.widgets[sessionId]?.[SUBAGENT_ASYNC_WIDGET_KEY]?.lines)
   const remembered = useExtensionUiStore((s) => s.subagentSnapshots[sessionId])
-  return useMemo(
-    () => ({
-      ...currentWork(chat, parseFleetWidget(lines), remembered),
-      tools: chat?.tools ?? NO_TOOLS,
-      items: chat?.items ?? [],
-    }),
-    [chat, lines, remembered],
-  )
+  // Shared across consumers: the indicator, the badge and the lane row walk it once.
+  return sharedProjection(chat ?? NO_TOOLS, [chat, lines, remembered], () => ({
+    ...currentWork(chat, parseFleetWidget(lines), remembered),
+    tools: chat?.tools ?? NO_TOOLS,
+    items: chat?.items ?? [],
+  }))
 }
