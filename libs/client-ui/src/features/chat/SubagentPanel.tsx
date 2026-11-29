@@ -24,7 +24,7 @@ import { SubagentActions } from './SubagentActions'
 import { SubagentJournal } from './SubagentJournal'
 import { SubagentStop } from './SubagentStopControl'
 import { SubagentPreview } from './SubagentPreview'
-import { useCurrentWork, type WorkEntry } from './currentWork'
+import { useSubagentWork, type WorkEntry } from './subagentWork'
 import { SubagentDetail } from './tools/SubagentDetail'
 import {
   SubagentBatchGroup,
@@ -46,7 +46,7 @@ export function SubagentPanel({ sessionId }: { sessionId: string }): React.JSX.E
   const lines = useExtensionUiStore((s) => s.widgets[sessionId]?.[SUBAGENT_ASYNC_WIDGET_KEY]?.lines)
   // Up to 128 KB, and the pane re-renders every second while work runs.
   const fleet = useMemo(() => parseFleetWidget(lines), [lines])
-  const work = useCurrentWork(sessionId)
+  const work = useSubagentWork(sessionId)
   const [foregroundId, setForegroundId] = useState<string>()
   const foreground = foregroundId ? work.tools[foregroundId] : undefined
   const viewKey = useSubagentViewKey(sessionId)

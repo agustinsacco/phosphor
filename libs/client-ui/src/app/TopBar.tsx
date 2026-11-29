@@ -145,17 +145,23 @@ function MachineFilesButton({
  * height and gutters on the home screen, where there is no session to describe.
  */
 function ActiveSessionControls({ sessionId }: { sessionId: string }): React.JSX.Element {
-  const sessionName = useChatStore((s) => s.sessions[sessionId]?.meta?.sessionName)
-  // pi never auto-titles, so fall back to the thread's own first prompt — the
-  // same chain the sidebar uses (see lib/sessionTitle).
-  const firstUserText = useChatStore((s) => {
-    const first = s.sessions[sessionId]?.items.find((item) => item.kind === 'user')
-    return first?.kind === 'user' ? first.text : undefined
-  })
   // A listed Host lane reads as it does everywhere else (useRemoteLaneTitle).
   const hostLane = useSessionHostLane(sessionId)
   const hostTitle = useRemoteLaneTitle(hostLane?.lane, hostLane?.hostId, sessionId)
-  const title = hostTitle ?? sessionTitle({ explicitName: sessionName, firstUserText })
+  // pi never auto-titles, so fall back to the thread's own first prompt — the
+  // same chain the sidebar uses (see lib/sessionTitle). Not read for a listed Host lane.
+  const localTitle = useChatStore((s) => {
+    if (hostLane?.lane) return undefined
+    const chat = s.sessions[sessionId]
+    const explicitName = chat?.meta?.sessionName
+    if (explicitName?.trim()) return sessionTitle({ explicitName })
+    const first = chat?.items.find((item) => item.kind === 'user')
+    return sessionTitle({
+      explicitName,
+      firstUserText: first?.kind === 'user' ? first.text : undefined,
+    })
+  })
+  const title = hostTitle ?? localTitle
   const naming = useNameTransition(sessionId)
   const rightPane = useLayoutStore((s) => sessionPanes(s, sessionId).pane)
 

@@ -48,14 +48,14 @@ export function useRemoteLaneTitle(
   return useChatStore((s) => {
     if (!lane) return undefined
     const chat = found ? s.sessions[found] : undefined
-    const first = chat?.items.find((item) => item.kind === 'user')
-    return remoteLaneTitle(
+    const name =
       lane.activity === 'stopped' || lane.activity === 'failed'
         ? undefined
-        : chat?.meta?.sessionName,
-      lane.title,
-      first?.kind === 'user' ? first.text : undefined,
-    )
+        : chat?.meta?.sessionName
+    // The first prompt is the last resort: looked up only when nothing else names the lane.
+    if ((name?.trim() || lane.title)?.trim()) return remoteLaneTitle(name, lane.title)
+    const first = chat?.items.find((item) => item.kind === 'user')
+    return remoteLaneTitle(name, lane.title, first?.kind === 'user' ? first.text : undefined)
   })
 }
 

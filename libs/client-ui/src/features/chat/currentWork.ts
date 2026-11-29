@@ -1,7 +1,7 @@
 import { sharedProjection } from '@/lib/sharedProjection'
 import { useChatStore } from '@/stores/chat'
 import { useExtensionUiStore } from '@/stores/extensionUi'
-import type { ChatSessionState, ToolState } from './chatItems'
+import { workView, type WorkChat } from './workView'
 import {
   isFleetActive,
   parseFleetWidget,
@@ -147,7 +147,7 @@ export const WAITING_FOR_REPLY = 'waiting for reply'
  * Only a request received during the parent run observed now counts: a replayed
  * one must not restore liveness after a restart.
  */
-function unansweredRequests(chat: ChatSessionState | undefined): Set<string> {
+function unansweredRequests(chat: WorkChat | undefined): Set<string> {
   const since = chat?.agentStartedAt
   if (since == null) return new Set()
   const answered = new Set<string>()
@@ -174,7 +174,7 @@ function unansweredRequests(chat: ChatSessionState | undefined): Set<string> {
  * republishes it only when a parent turn starts or settles. pi compacts inside a
  * running turn, so for the rest of that turn no background status arrives.
  */
-function statusPausedByCompaction(chat: ChatSessionState | undefined): boolean {
+function statusPausedByCompaction(chat: WorkChat | undefined): boolean {
   if (!chat?.isStreaming) return false
   for (let i = chat.items.length - 1; i >= 0; i--) {
     const item = chat.items[i]!
@@ -207,7 +207,7 @@ function adoptLaunch(entry: WorkEntry, call: LaunchCall, requestedAt?: number): 
 }
 
 export function currentWork(
-  chat: ChatSessionState | undefined,
+  chat: WorkChat | undefined,
   fleet: FleetSnapshot | null,
   remembered?: { snapshot: FleetSnapshot; receivedAt: number },
 ): {
@@ -382,15 +382,17 @@ export function currentWork(
   }
 }
 
-const NO_TOOLS: Record<string, ToolState> = Object.freeze({})
+/**
+ * One lane's work, shared by its consumers (the composer's indicator, the Subagents badge,
+ * the lane row) and computed only when what it reads changes (`workView`): prose deltas
+ * run no projection.
+ */
 export function useCurrentWork(sessionId: string) {
-  const chat = useChatStore((s) => s.sessions[sessionId])
+  const view = useChatStore((s) => workView(s.sessions[sessionId]))
   const lines = useExtensionUiStore((s) => s.widgets[sessionId]?.[SUBAGENT_ASYNC_WIDGET_KEY]?.lines)
   const remembered = useExtensionUiStore((s) => s.subagentSnapshots[sessionId])
-  // Shared across consumers: the indicator, the badge and the lane row walk it once.
-  return sharedProjection(chat ?? NO_TOOLS, [chat, lines, remembered], () => ({
-    ...currentWork(chat, parseFleetWidget(lines), remembered),
-    tools: chat?.tools ?? NO_TOOLS,
-    items: chat?.items ?? [],
+  return sharedProjection(view, [lines, remembered], () => ({
+    ...currentWork(view, parseFleetWidget(lines), remembered),
+    tools: view.tools,
   }))
 }
