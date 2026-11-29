@@ -41,6 +41,12 @@ export const COMPACT_LANE_PANES = [
   'terminal',
 ] as const
 
+/** The lane panes this platform offers: Terminal only where it admits `terminal`. */
+export function useCompactLanePanes(): readonly LanePane[] {
+  const terminal = usePlatform().terminal
+  return terminal ? COMPACT_LANE_PANES : COMPACT_LANE_PANES.filter((id) => id !== 'terminal')
+}
+
 /**
  * A phone's lane header: Back, then the lane title as the one button that opens
  * the lane menu. Its second line names the Host and who controls the lane. The
@@ -217,6 +223,7 @@ function LaneSheet({
 }): React.JSX.Element {
   const control = useLaneControl(sessionId)
   const subagents = laneWorkSummary(useLaneWorkBadge(sessionId ?? ''))
+  const panes = useCompactLanePanes()
   return (
     <ActionSheet
       label="Lane menu"
@@ -230,7 +237,7 @@ function LaneSheet({
     >
       <nav aria-label="Lane panes" className="action-sheet-group">
         <p className="action-sheet-label">View</p>
-        {COMPACT_LANE_PANES.map((id) => {
+        {panes.map((id) => {
           const Icon = SCREENS[id].icon
           return (
             <ActionSheetItem

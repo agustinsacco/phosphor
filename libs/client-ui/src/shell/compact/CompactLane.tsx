@@ -19,7 +19,7 @@ import { LaneChangesPane } from '@/features/files/LaneChangesPane'
 import { SCREENS } from '@/navigation/screens'
 import { usePlatform } from '@/platform/Platform'
 import { laneTarget, useTerminalRefusal } from '@/stores/terminal'
-import { COMPACT_LANE_PANES } from './CompactLaneHeader'
+import { useCompactLanePanes } from './CompactLaneHeader'
 import { useRemoteLaneSession } from '@/features/sessions/useRemoteLaneActions'
 import { OpeningLane } from '@/features/sessions/OpeningLane'
 import { remoteLaneTitle } from '@/features/sessions/remoteLaneView'
@@ -139,11 +139,12 @@ function LanePanes({
   // A phone switches panes from the lane menu in its header (CompactLaneHeader), which
   // also carries the lane's controls; wider browsers keep tabs and Desktop's control row.
   const tabs = usePlatform().formFactor !== 'compact'
+  const panes = useCompactLanePanes()
   return (
     <div className="flex h-full min-h-0 flex-col">
       {tabs && (
         <nav className="compact-lane-tabs" aria-label="Lane panes">
-          {COMPACT_LANE_PANES.map((id) => (
+          {panes.map((id) => (
             <TooltipButton
               key={id}
               aria-current={pane === id ? 'page' : undefined}
@@ -192,7 +193,8 @@ function OtherPane({
   pane: LanePane
   session: { phosphorId: string; workspacePath: string }
 }): React.JSX.Element {
-  const terminalRefusal = useTerminalRefusal(session.phosphorId)
+  const hostRefusal = useTerminalRefusal(session.phosphorId)
+  const terminalRefusal = usePlatform().terminal ? hostRefusal : 'Terminals are not available here.'
   const terminalTarget = useMemo(
     () => laneTarget(session.phosphorId, session.workspacePath),
     [session.phosphorId, session.workspacePath],
