@@ -130,8 +130,6 @@ interface ApiOptions {
   ops?: OpsAdapterPorts
   key: KeyObject
   port?: number
-  /** Once the listener is bound: its actual port. */
-  onListening?(port: number): void
   fetch?: typeof fetch
   log?: ApiLog
   ports?: Pick<ConnectionPorts, 'onReady' | 'onClose'>
@@ -292,7 +290,6 @@ export function startApi(options: ApiOptions) {
       listening = true
       options.log?.('api.listening', { port })
       if (stopped) server.close()
-      else options.onListening?.(boundPort() ?? port)
     })
   }
   function boundPort(): number | null {

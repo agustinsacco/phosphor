@@ -1,15 +1,9 @@
-import { userInfo } from 'node:os'
 import { EXIT } from '../checks'
 import { loadHostConfig } from '../config/load'
-import {
-  inspectTailscale,
-  operatorFix,
-  tailscaleOperatorIs,
-  tailscalePorts,
-} from '../machine/tailscale'
+import { inspectTailscale, tailscalePorts } from '../machine/tailscale'
 import type { ReachOutcome } from '../ops/handlers'
 import type { RunContext } from './run'
-import { runTailscale } from './tailscale'
+import { runTailscale, type WriteOptions } from './tailscale'
 
 export type PublishContext = Pick<
   RunContext,
@@ -20,68 +14,69 @@ export type PublishContext = Pick<
 }
 
 /**
- * Setup's Tailscale step for the running Host: on Linux the operator check,
- * then `phosphor tailscale enable` for the listener's bound `port`, then the
- * route as it reads back. Used once after a sign-in enrollment and by `machine.reach`.
+ * `machine.reach`: setup's Tailscale step for the running Host's bound `port`
+ * (`phosphor tailscale enable`, with its lock and, on Linux, operator check),
+ * then the route as it reads back.
  */
-export async function publishRoute(context: PublishContext, port: number): Promise<ReachOutcome> {
+export async function publishRoute(
+  context: PublishContext,
+  port: number,
+  open?: WriteOptions['open'],
+): Promise<ReachOutcome> {
   const ports = context.heartbeat?.readinessPorts ?? tailscalePorts
+  const outcome = await runTailscale(context, 'enable', ports, { port, open, user: context.user })
   const loaded = await loadHostConfig(context.configPath, context.uid)
-  if (!loaded.ok)
-    return {
-      exitCode: EXIT.config,
-      message: 'Config is not usable. Run phosphor setup to check it.',
-      state: 'unknown',
-      endpoint: null,
-    }
+  if (!loaded.ok) return { ...outcome, state: 'unknown', endpoint: null }
   const config = { ...loaded.config, api: { ...loaded.config.api, port } }
-  const inspect = () => inspectTailscale(config, context.env, context.platform, ports)
-  const before = await inspect()
-  if (context.platform === 'linux' && before.executable && before.state === 'absent') {
-    const user = context.user ?? userInfo().username
-    const operator = await tailscaleOperatorIs(
-      before.executable,
-      user,
-      config,
-      context.env,
-      context.platform,
-      ports.probe,
-    )
-    if (!operator)
-      return {
-        exitCode: EXIT.tempfail,
-        message: operatorFix(user),
-        state: 'absent',
-        endpoint: null,
-      }
-  }
-  const outcome = await runTailscale(context, 'enable', ports, { port })
-  const after = await inspect()
+  const after = await inspectTailscale(config, context.env, context.platform, ports)
   return { ...outcome, state: after.state, endpoint: after.endpoint }
 }
 
 /**
- * Signing in is the consent `phosphor setup` is on a headless Host: after a
- * successful in-process enrollment, publish once, when the listener that
- * enrollment opens is bound, at its port. A Host that starts already enrolled
- * never publishes on its own.
+ * The listener with its publishes as in-flight work: `stop` refuses new ones,
+ * tells one not yet at its write that the listener is closing, and waits for
+ * one already writing before it closes the listener.
  */
-export function createEnrollPublish(publish: (port: number) => void) {
-  let pending = false
+export function guardPublishes<A extends { boundPort(): number | null; stop(): Promise<void> }>(
+  api: A,
+) {
+  let closing = false
+  const inFlight = new Set<Promise<unknown>>()
+  const open = () => !closing
   return {
-    enrolled(result: unknown) {
-      if (
-        typeof result === 'object' &&
-        result !== null &&
-        'exitCode' in result &&
-        result.exitCode === EXIT.ok
-      )
-        pending = true
+    ...api,
+    async publish(
+      work: (port: number, open: () => boolean) => Promise<ReachOutcome>,
+    ): Promise<ReachOutcome> {
+      if (closing)
+        return {
+          exitCode: EXIT.tempfail,
+          message: 'This machine is shutting down.',
+          state: 'unknown',
+          endpoint: null,
+        }
+      const port = api.boundPort()
+      if (port === null)
+        return {
+          exitCode: EXIT.unavailable,
+          message: 'This machine is not listening for other devices yet. Try again in a moment.',
+          state: 'unknown',
+          endpoint: null,
+          retry: true,
+        }
+      const running = work(port, open)
+      inFlight.add(running)
+      try {
+        return await running
+      } finally {
+        inFlight.delete(running)
+      }
     },
-    listening(port: number) {
-      if (!pending) return
-      pending = false
-      publish(port)
+    stop(): Promise<void> {
+      closing = true
+      // Synchronous when idle, so teardown's stops still start together.
+      if (inFlight.size === 0) return api.stop()
+      return Promise.allSettled([...inFlight]).then(() => api.stop())
     },
   }
 }

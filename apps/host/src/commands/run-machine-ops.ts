@@ -67,15 +67,15 @@ function runSandboxes(
 
 /** `machine.reach` publishes only the listener this Host has bound, at its actual port. */
 function reachBoundPort(context: RunContext, parts: RunParts) {
-  const port = parts.api?.boundPort()
-  if (!port)
+  if (!parts.api)
     return Promise.resolve({
       exitCode: 69,
-      message: 'This machine is not listening for other devices yet. Sign in to Phosphor first.',
+      message: 'This machine is not listening for other devices yet. Try again in a moment.',
       state: 'unknown' as const,
       endpoint: null,
+      retry: true as const,
     })
-  return publishRoute(context, port)
+  return parts.api.publish((port, open) => publishRoute(context, port, open))
 }
 
 /** Agent control over the started lane service, before routines can start a lane. */

@@ -6,6 +6,7 @@ import {
   rmdirSync,
   symlinkSync,
   utimesSync,
+  writeFileSync,
 } from 'node:fs'
 import { tmpdir, userInfo } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -309,19 +310,24 @@ describe('the write path', () => {
   })
 
   it('names the exact file a crashed change left behind', async () => {
-    const gate = join(dirname(machine.configPath), 'identity', '.tailscale-lock-recovery')
-    const release = await acquireTailscaleLock(machine.configPath, process.getuid?.())
+    const identity = join(dirname(machine.configPath), 'identity')
+    mkdirSync(identity, { recursive: true, mode: 0o700 })
+    // A holder whose process is gone, and the recovery gate its crash left.
+    writeFileSync(
+      join(identity, '.tailscale-lock'),
+      JSON.stringify({ pid: 2147483646, token: 'a'.repeat(64), startedAt: new Date(0) }) + '\n',
+      { mode: 0o600 },
+    )
+    const gate = join(identity, '.tailscale-lock-recovery')
     mkdirSync(gate)
     const old = new Date(Date.now() - 3_600_000)
     utimesSync(gate, old, old)
-    try {
-      const found = await runTailscale(context(), 'enable', fake('{}', ours))
-      expect(found).toMatchObject({ exitCode: 75 })
-      expect(found.message).toContain(gate)
-    } finally {
-      rmdirSync(gate)
-      await release()
-    }
+    const found = await runTailscale(context(), 'enable', fake('{}', ours))
+    expect(found).toMatchObject({ exitCode: 75 })
+    expect(found.message).toContain(`rmdir ${gate}`)
+    rmdirSync(gate)
+    // With the gate gone, the dead holder is reclaimed on its own.
+    expect((await runTailscale(context(), 'enable', fake('{}', ours))).exitCode).toBe(0)
   })
 
   it('refuses before the write once the caller has closed', async () => {

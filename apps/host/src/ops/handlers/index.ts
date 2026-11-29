@@ -49,6 +49,8 @@ export interface ReachOutcome {
   readonly message: string
   readonly state: ServeRoute
   readonly endpoint: string | null
+  /** The listener is not bound yet: refused `busy`, so a caller can try again. */
+  readonly retry?: true
 }
 
 export interface DaemonHandlerDeps extends LaneHandlerPorts {

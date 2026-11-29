@@ -91,7 +91,8 @@ export function machineHandlers(deps: DaemonHandlerDeps): Readonly<Record<string
       if (!deps.reach)
         throw new OpRefusal('unsupported', 'This machine’s route is set up with phosphor setup.')
       const outcome = await deps.reach()
-      if (outcome.exitCode !== 0) throw new OpRefusal('unavailable', outcome.message)
+      if (outcome.exitCode !== 0)
+        throw new OpRefusal(outcome.retry ? 'busy' : 'unavailable', outcome.message)
       return {
         text: outcome.message,
         data: { state: outcome.state, endpoint: outcome.endpoint },

@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises'
+import { mkdir, realpath } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { errnoIs } from '@phosphor/session-runtime/fs-safety'
@@ -49,13 +49,16 @@ export async function acquireIdentityLock(
 }
 
 /**
- * One Tailscale change at a time on this Host: `phosphor tailscale`, setup,
- * the publish after enrollment and `machine.reach` all inspect and write under it.
+ * One Tailscale change at a time per Serve target: `phosphor tailscale`, setup
+ * and `machine.reach` inspect and write under it. Keyed by the config's real
+ * folder, so a symlinked `--config` shares the lock. A holder whose process is
+ * gone is reclaimed, as for the identity lock.
  */
-export function acquireTailscaleLock(
+export async function acquireTailscaleLock(
   configPath: string,
   uid: number | undefined,
   ports?: LockPorts,
 ) {
-  return acquireIdentityLock(identityDirectory(configPath), uid, ports, '.tailscale-lock')
+  const real = await realpath(configPath).catch(() => configPath)
+  return acquireIdentityLock(identityDirectory(real), uid, ports, '.tailscale-lock')
 }

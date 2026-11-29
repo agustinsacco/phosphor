@@ -178,7 +178,7 @@ export async function runGuidedSetup(context: GuidedSetupContext): Promise<Setup
     }
     row('ok', 'Service', 'running')
     working('Publishing the address on Tailscale')
-    const enabled = await runTailscale(context, 'enable', context.tailscale)
+    const enabled = await runTailscale(context, 'enable', context.tailscale, { user })
     if (enabled.exitCode !== EXIT.ok) return stop(enabled.exitCode, enabled.message)
     tailscale = await inspect()
     if (!tailscale.endpoint) return stop(75, 'Run: phosphor tailscale enable')
