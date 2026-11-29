@@ -239,6 +239,25 @@ describe('scanPlanFacts', () => {
   })
 })
 
+describe('scanPlanFacts: routine folders', () => {
+  it('moves a folder a routine uses though the sidebar never listed it, and refuses nothing', async () => {
+    const ELSEWHERE = '/fx/elsewhere'
+    const path = join(root, 'routines.other.sqlite')
+    const { DatabaseSync } = loadSqlite()
+    const db = new DatabaseSync(path)
+    db.exec('CREATE TABLE routines(id TEXT PRIMARY KEY, data TEXT)')
+    db.exec('CREATE TABLE runs(id TEXT PRIMARY KEY, routine_id TEXT, data TEXT)')
+    db.prepare('INSERT INTO routines VALUES (?,?)').run(
+      'r',
+      JSON.stringify({ workspacePath: ELSEWHERE }),
+    )
+    db.close()
+    const facts = await scanPlanFacts(ports({ routinesCopy: path }))
+    expect(facts.folders).toContainEqual({ path: ELSEWHERE, name: 'elsewhere', sandbox: false })
+    expect(buildPlan(facts).refusals).toEqual([])
+  })
+})
+
 describe('scanPlanFacts: a complete inventory or none', () => {
   const record = (n: number) =>
     ({
