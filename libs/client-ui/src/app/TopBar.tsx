@@ -154,7 +154,7 @@ function ActiveSessionControls({ sessionId }: { sessionId: string }): React.JSX.
   })
   // A listed Host lane reads as it does everywhere else (useRemoteLaneTitle).
   const hostLane = useSessionHostLane(sessionId)
-  const hostTitle = useRemoteLaneTitle(hostLane?.lane, hostLane?.hostId)
+  const hostTitle = useRemoteLaneTitle(hostLane?.lane, hostLane?.hostId, sessionId)
   const title = hostTitle ?? sessionTitle({ explicitName: sessionName, firstUserText })
   const naming = useNameTransition(sessionId)
   const rightPane = useLayoutStore((s) => sessionPanes(s, sessionId).pane)
