@@ -23,7 +23,7 @@ export interface MoveTarget {
 export interface MoveCandidate {
   id: string
   label: string
-  usage?: MoveTarget['usage']
+  usage?: MoveTarget['usage'] | null
   /** `null`: the sign-in could not be checked, which is not "signed out". */
   signedIn: boolean | null
   cooldownUntil: number | null
