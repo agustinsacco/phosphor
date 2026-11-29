@@ -325,6 +325,39 @@ lane's newer attention replace its waiting one, retries a transport or 5xx failu
 once with the same reference, and pauses for an hour on `unconfigured` or a 404
 from a control without the route.
 
+### Native push deployment
+
+Native push is not live. The repository has the code and local tests; none of the
+steps below has been done or verified against the hosted stack:
+
+1. **Schema.** `20261129120000_control_native_push.sql` adds
+   `remote_client_push`, `remote_push_refs` and the four `control_native_push_*`
+   functions, and replaces `control_private.client_revoke` so revocation deletes
+   the token. It builds on `20261124120000_control_durable_auth.sql`
+   (`auth_session_alive`, `revocations_reset_at`). It is not in the
+   [known hosted mapping](#hosted-web-schema-verification); verify the hosted
+   ledger and apply it only through the reviewed migration process described there.
+2. **Image.** Any Control image from this source serves the routes. Without
+   credentials, notify answers `unconfigured` before touching the database, so an
+   image deployed ahead of the migration still answers every Host. Registration
+   and removal do need the migration: without it they fail as `unavailable`.
+   Shipped app builds have `nativePush: false` and never call them.
+3. **Credentials.** The pod receives none of the `CONTROL_APNS_*` or
+   `CONTROL_FCM_SERVICE_ACCOUNT` variables: `.infra/phosphor-site/base/deployment.yaml`,
+   the `phosphor-control` Secret template and the Deploy Site workflow carry only
+   the three keys in [Image and deployment](#image-and-deployment). Turning push on
+   needs those references and repository secrets added first. A malformed or
+   partial setting stops the server at startup, so the rollout would fail rather
+   than run without push.
+4. **Hosts and phones.** A Host notifies only from a release containing
+   `native-relay.ts`, and a phone registers only from a build with `nativePush: true`
+   and push entitlements ([apps/mobile/README.md](../apps/mobile/README.md#what-still-needs-deployment)).
+
+No test covers a real provider. `apps/control/src/push/*.test.ts` run the senders
+against a local HTTP/2 gateway and a fake Google token endpoint with generated keys.
+`supabase/tests/control_native_push.test.sql` and the push case in
+`npm run test:control-stack` use the isolated local stack with a recording sender.
+
 ## Configuration and local use
 
 | Variable                      | Default                          | Constraint                                                                              |

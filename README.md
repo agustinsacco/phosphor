@@ -429,6 +429,7 @@ Requires Node 22+ (pi itself needs ≥ 22.19) and `pi` on PATH for `npm run dev`
 ```bash
 npm ci
 npm ci --prefix apps/site
+npm ci --prefix apps/mobile   # needed by npm run typecheck and npm test
 npm run dev
 ```
 
@@ -674,6 +675,9 @@ docs/                living technical docs — one file per surface, each
 docs/img/            the screenshots above (assets, not documentation)
 apps/site/           phosphor.saccolabs.com — the Astro landing page, fixture
                      captures and browser checks; combined image in apps/control/Dockerfile (apps/site/README.md)
+apps/mobile/         the unreleased Expo app for iOS and Android, own install and
+                     lockfile; native push is off by default (apps/mobile/README.md)
+tools/mobile-e2e/    local Android acceptance of a network-incapable QA build
 .infra/phosphor-site/  the k3s manifests the Deploy Site workflow applies
 ```
 

@@ -1,10 +1,17 @@
 # Phosphor mobile (iOS and Android)
 
 An Expo app for iPhone and Android phones. It is **not released**: there is no
-store listing, production build profile, or submit configuration. The entry screen
-uses local preview data: lane creation, chat drafts and diffs do not contact a
-Host. The Host adapter has separate contract tests. It is not wired to sign-in
-or the preview screens.
+store listing, production build profile or submit configuration, and nothing here
+has been observed end to end on a physical phone (see
+[Real-device acceptance](#real-device-acceptance)).
+
+The default entry is the real client, not sample data. A build signs in with GitHub
+through Supabase, registers itself with Control, takes a grant and talks to the
+owner's enrolled Hosts directly over Tailscale, through the compact shell under
+`src/ui/`. A build without valid `expo.extra.phosphor` configuration shows "not
+configured" and contacts nothing. Fixture data (`src/ui/fixture.ts`, `test/*-fixture.ts`)
+appears only in tests and in the separate Android QA build
+([tools/mobile-e2e](../../tools/mobile-e2e/README.md)).
 
 | Piece           | Version                                                              | Source                           |
 | --------------- | -------------------------------------------------------------------- | -------------------------------- |
@@ -21,13 +28,16 @@ or the preview screens.
 ## Layout
 
 ```
-app/_layout.tsx    root layout: status bar + a headerless Stack
-app/index.tsx      `/`: renders the default export of src/ui/MobileApp
-src/ui/            the UI (owned separately; MobileApp.tsx is its entry)
-src/data/          data and Host access (owned separately)
-test/              Jest suites for this foundation (tests cannot live in app/:
-                   every file there is a route)
-metro.boundary.js  what Metro may bundle from the repository (below)
+app/_layout.tsx          root layout: status bar + a headerless Stack
+app/index.tsx            `/`: renders the default export of src/ui/MobileApp
+app/+native-intent.tsx   lands auth callbacks and phosphor:// links on `/`
+src/ui/                  the compact shell: Home, lanes, chat, inbox, review, library, settings
+src/app-client/          binds the shell to one signed-in session: links, reads, commands, review
+src/data/                the Host client: verified transport, lane projections, resources (src/data/README.md)
+src/native/              account, Control client, push, approvals, Live Activity, native ports
+modules/phosphor-socket/ local Expo module: an Origin-less WebSocket (iOS and Android)
+test/                    Jest suites (tests cannot live in app/: every file there is a route)
+metro.boundary.js        what Metro may bundle from the repository (below)
 ```
 
 Expo Router's own root (`ExpoRoot`) already mounts the one `SafeAreaProvider`, so
@@ -37,20 +47,26 @@ no layout or screen adds another; read insets with `useSafeAreaInsets()` or
 ## Setup
 
 The app has its own install and lockfile. The root `npm ci` and `postinstall` do
-not touch it.
+not touch it, but the root `npm run typecheck` and `npm test` need it
+([Testing](../../docs/testing.md#install-and-run)).
 
 ```bash
 npm ci --prefix apps/mobile
 npm run typecheck --prefix apps/mobile   # tsc for app + tests
 npm test --prefix apps/mobile            # Jest (jest-expo)
-npx vitest run apps/mobile/src           # from repo root: transport and model tests
+npx vitest run apps/mobile/src           # from repo root: account, transport, push and model tests
 npm run check:deps --prefix apps/mobile  # Expo SDK version check
 npm run bundle --prefix apps/mobile      # Metro + Hermes bundles for iOS and Android, no native tools
 ```
 
-`npm start` serves a **development build** (`expo-dev-client`), not Expo Go,
-because the crypto and transport work above will add native modules Expo Go
-does not have. Build one of two ways:
+CI runs the install, `npm test -- --runInBand`, `npm run bundle`, both tsc projects
+(through the root typecheck) and the Vitest files (through the root `npm test`).
+It builds no native app.
+
+`npm start` serves a **development build** (`expo-dev-client`), not Expo Go: the
+app needs native modules Expo Go does not have (`modules/phosphor-socket`,
+`expo-secure-store`, `expo-local-authentication`, `expo-widgets`). Build one of
+two ways:
 
 - **Locally.** iOS: macOS with Xcode and CocoaPods, then `npm run ios --prefix apps/mobile`
   (`--device` for a cable-connected iPhone, which also needs an Apple
@@ -71,6 +87,108 @@ the Metro port on your machine (same network, or `--tunnel`).
 Identifiers: `works.phosphor.mobile` on both platforms, URL scheme `phosphor`.
 There is no app icon yet; builds use Expo's default.
 
+## What the app does
+
+**Configuration.** `app.json` `expo.extra.phosphor` holds public values only: the
+Control origin, Supabase's URL and publishable key, and `nativePush` (`false`).
+`src/native/config.ts` refuses a secret key, a non-https origin or a malformed flag.
+
+**Sign-in.** GitHub through Supabase PKCE in the system browser
+(`expo-web-browser`: ASWebAuthenticationSession on iOS, a Custom Tab on Android),
+returning to `phosphor://auth/callback` (`src/native/sign-in.ts`, `gotrue.ts`). The
+refresh token is the one remembered secret, in `expo-secure-store` (Keychain,
+this device only; Android Keystore, excluded from backups). Access tokens stay in
+memory. Sign-out revokes this install's Control client and the Supabase session.
+
+**Control.** The phone sends its Supabase access token as Bearer
+([Control plane](../../docs/control-plane.md)). It registers one client per sign-in
+through `POST /api/v1/clients`, which Control records as `kind: desktop`, keeps the id
+with the session and registers again only when Control reports it revoked or
+unknown (`client-registration.ts`). Grants come from `POST /api/v1/grants`.
+
+**Host connection.** `src/data/` uses `@phosphor/host-client`'s connection with a
+mobile `IdentityCrypto`: randomness from `expo-crypto`, Ed25519 verification and
+SHA-256 from `@noble` (Hermes has no WebCrypto). The Host admits a WebSocket
+with no `Origin` or exactly the web app's origin
+(`apps/host/src/api/browser-origin.ts`), and React Native's own WebSocket always
+adds one. So the phone dials through `modules/phosphor-socket`
+(URLSessionWebSocketTask on iOS, OkHttp on Android), which sends no `Origin` and
+uses the platform's default TLS trust. `hostEndpoint` accepts only
+`https://*.ts.net`, so the phone must be on the tailnet (the Tailscale app with
+MagicDNS). Each Host session lives only while the app is in the foreground and
+online (`lifecycle.ts`, `src/data/host-transport.ts`): leaving either state closes
+it, and returning dials again with a fresh grant.
+
+**Shell.** Lanes across machines, chat with send, steer, follow-up and stop, the
+controller take-over, model and thinking changes, diffs, files with revision-checked
+writes, terminals, uploads, artifacts as inert text, the library, the inbox and
+reviews (`src/data/README.md` has the client's contract).
+
+**Approvals.** Approving needs the app in the foreground and a fresh system
+biometric or passcode prompt (`approval.ts`). A notification, a Live Activity or a
+link only opens the app; none of them approves anything.
+
+**Live Activity (iOS).** One activity with running and waiting counts only, started
+and updated locally while the app is in the foreground (`live-activity.ts`). There is
+no ActivityKit push (`expo-widgets` `enablePushNotifications: false`).
+
+## Native push
+
+The code path exists end to end and is **off**. Control relays: a phone registers its
+platform token on its own Control client, a Host tells Control "this owner has
+attention" with `{v, kind, ref}`, and Control sends a generic alert through APNs or
+FCM ([Control: Native push](../../docs/control-plane.md#native-push),
+[Host: Native push relay](../../docs/host.md#native-push-relay)).
+
+- `nativePush: false` in `app.json`, so the runtime has no `register`: Settings
+  says "Device push relay unavailable in this build" and nothing asks for
+  notification permission or reaches Control.
+- With `nativePush: true` the permission prompt appears only from the explicit
+  Settings opt-in. The phone then sends its platform token (APNs or FCM, never an
+  Expo push token) to `PUT /api/v1/clients/:id/push`. A build with no APNs
+  entitlement or Firebase configuration reports `unavailable` instead.
+- A notification is generic ("A lane needs your input.") with data `{v, kind, ref}`.
+  It names no lane, machine, title or content. Tapping it opens the current
+  account's Inbox, which fetches the requests this account may act on from its
+  Hosts. The tap approves nothing.
+
+## Tests: fixture or real
+
+Nothing below runs on a phone or against a deployed Control, Supabase, APNs or FCM.
+
+| Suite                                                                | Runs against                                                                                                                                                                                 |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/mobile/test/*` (Jest, jest-expo)                               | Mocked native modules. `MobileShell.test.tsx` renders fixture data; `live-entry` and `native-runtime` compose the real runtime from `app.json` with fake ports and no network                |
+| `apps/mobile/src/**/*.test.ts` (Vitest)                              | Pure logic with fake ports: account, sign-in, Control client, socket bounds, push opt-in, approval gate, transport against `@phosphor/shared` fake Hosts                                     |
+| `npm run bundle`                                                     | Real Metro and Hermes bundles for both platforms; no native build, nothing executed                                                                                                          |
+| `apps/control/src/push/*.test.ts`                                    | The real APNs and FCM senders against a local cleartext HTTP/2 gateway and a fake Google token endpoint, with generated keys; signatures verified                                            |
+| `apps/control/src/routes/native-push.test.ts`                        | Control's push routes with a fake database and sender                                                                                                                                        |
+| `apps/host/src/push/native-relay.test.ts`                            | The Host relay with a fake Control client                                                                                                                                                    |
+| `supabase/tests/control_native_push.test.sql` (`test:control-db`)    | The real migration on the isolated local `phosphor-control-test` Supabase stack                                                                                                              |
+| `apps/control/src/routes/stack.test.ts` (`test:control-stack`)       | Control with real local Supabase Auth and RPC, fake GitHub sign-in, signed Host requests and a **recording** push sender (no provider)                                                       |
+| [tools/mobile-e2e](../../tools/mobile-e2e/README.md) (manual, local) | A release APK of a separate QA package on an emulator, with an in-process fake Control and fake Host and no network. Not a real sign-in, WSS connection, push, biometric approval or iOS run |
+
+## What still needs deployment
+
+None of this is done or verified by the repository:
+
+1. **Sign-in redirect.** `phosphor://auth/callback` must be in the hosted Supabase
+   project's redirect allowlist for native sign-in to complete.
+2. **Control.** A Control image with the push routes, and the
+   `20261129120000_control_native_push.sql` migration applied to the hosted
+   project through the reviewed migration process
+   ([Control: hosted migrations](../../docs/control-plane.md#control-directory-schema)).
+   Push stays off until the provider credentials reach the pod, and the
+   `.infra/phosphor-site` manifests and the Deploy Site workflow do not pass them
+   yet ([Control: Native push deployment](../../docs/control-plane.md#native-push-deployment)).
+3. **Host.** A Host release that contains the relay. Older Hosts never notify.
+4. **App build.** `nativePush: true`, an APNs key for the `works.phosphor.mobile`
+   topic, an iOS provisioning profile with push, and for Android a Firebase project
+   whose `google-services.json` is set as `android.googleServicesFile` (`app.json`
+   has none).
+5. **Distribution.** A store or TestFlight / Play internal track configuration.
+   `eas.json` has development and preview profiles only.
+
 ## Code boundaries
 
 The mobile bundle may use repository code only from `@phosphor/shared` and
@@ -90,87 +208,22 @@ The mobile bundle may use repository code only from `@phosphor/shared` and
 - Metro watches only `libs/shared` and `libs/host-client`. Expo's `tsconfigPaths`
   is off, so Metro resolution has one owner: the boundary.
 
-## Account, crypto and reconnect: what exists and what mobile needs
-
-This section separates what the source says from what has been observed. **Nothing
-here has run on a phone yet.**
-
-**Sign-in.** Desktop's sign-in (`apps/desktop/electron/account/`) is GitHub
-through Supabase PKCE with a one-shot loopback redirect (`loopback.ts`, RFC 8252
-§7.3). The refresh token is stored encrypted by the OS keychain (`vault.ts`). It
-uses `node:crypto`, `node:http` and Electron, so none of it runs in React Native. The
-PWA's sign-in uses cookies plus CSRF on the app origin and cannot register clients.
-Mobile would need: PKCE through a system auth session (for example
-`expo-web-browser`) returning to a `phosphor://` or universal-link redirect; that
-redirect added to Supabase's allowlist (a Control deployment change, not made); and
-the refresh token in `expo-secure-store` (Keychain or Keystore). None of this is
-implemented.
-
-**Control.** A native caller sends a Supabase access token as Bearer
-(`docs/control-plane.md`). `POST /api/v1/clients {label}` registers a client and
-`POST /api/v1/grants {hostId, clientId}` returns a short-lived grant with the
-Host's endpoint and public key. The parsers and routes are pure
-(`@phosphor/shared/control-api`), so mobile can use them. Open question: client
-registration is documented as registering “a Desktop install”. Whether a phone
-needs its own client kind is for Control to decide.
-
-**Host connection.** `createHostConnection` (`@phosphor/host-client/connection`)
-takes `identity` (an `IdentityCrypto`) and `socket` as ports. The default
-`browserCrypto` uses `globalThis.crypto.randomUUID`, `getRandomValues` and
-`crypto.subtle` (Ed25519 verify, SHA-256). React Native and Hermes provide none of
-these by default, so mobile must pass its own `IdentityCrypto` (randomness from
-`expo-crypto`, plus a reviewed Ed25519 verifier). None is added yet.
-`hostEndpoint` accepts only `https://*.ts.net`, so the phone must be on the
-tailnet (the Tailscale app, with MagicDNS).
-
-**WebSocket Origin: a blocker.** The Host admits a connection with no `Origin`
-header, or with exactly the configured web-app origin
-(`apps/host/src/api/browser-origin.ts`). React Native's WebSocket always sends an
-`Origin` header:
-
-- Android: if the caller passes no `origin` header, `WebSocketModule.kt` adds
-  `origin: https://<host>[:port]`, built from the socket URL
-  (`node_modules/react-native/ReactAndroid/.../websocket/WebSocketModule.kt`,
-  `getDefaultOrigin`).
-- iOS: `RCTWebSocketModule.mm` hands the request to SocketRocket, which sets
-  `Origin` from the URL when none is given. This comes from upstream SocketRocket;
-  that pod is not in `node_modules`.
-
-So the Host should refuse a stock React Native socket. This is a source finding.
-It still has to be observed on a device. The Host's checks stay unchanged.
-Options to review:
-
-1. A native WebSocket transport (an Expo module) that sends no `Origin`, matching
-   how Desktop connects.
-2. A Host protocol change that admits native mobile clients through an explicit,
-   authenticated signal.
-
-Not acceptable: sending the PWA's origin, or widening the Host's allowed origins.
-
-**Reconnect.** `host-client` already retries with backoff and has `wake()`, which
-retries now or pings a socket that may have slept (`retry.ts`, `WAKE_PROBE_MS`).
-The PWA calls it on page lifecycle events. Mobile has to call `wake()` from
-`AppState` changes to `active`, since iOS and Android suspend sockets in the
-background.
-
-**Push.** The only push today is Web Push for the PWA. Mobile has no push
-service; native push (APNs/FCM) would be a new service. It is out of scope here.
-
 ## Real-device acceptance
 
-Run this on one physical iPhone and one physical Android phone, using a
-`development` build of the same commit. A gate passes only when it has been
-observed on both phones.
+None of these has been observed yet. Run them on one physical iPhone and one
+physical Android phone, using a `development` build of the same commit. A gate
+passes only when it has been observed on both phones.
 
-1. The app installs, launches and renders `MobileApp` at `/`.
+1. The app installs, launches and shows sign-in at `/`.
 2. Safe areas are correct around the notch or Dynamic Island, the home indicator,
    Android gesture navigation and edge-to-edge, in both light and dark mode.
-3. SVG content renders.
-4. Fast Refresh works against `npm start` on the LAN.
-5. `phosphor://` opens the app on its index route.
-6. **Blocking:** on the tailnet, a Host handshake reaches `ready`. Record the
-   Host's log line and the `Origin` the device sent. This is expected to fail
-   until the Origin decision above is made and built.
-7. App background → foreground reconnects through `wake()` once data wiring
-   exists.
-8. Sign-in is blocked: no native auth flow exists yet.
+3. GitHub sign-in completes through the system browser and returns to the app
+   (needs the redirect allowlist above).
+4. On the tailnet, a Host handshake reaches `ready` through `phosphor-socket`. Record
+   the Host's log line and confirm the request carried no `Origin`.
+5. Backgrounding the app or turning on airplane mode closes the Host session;
+   returning reconnects it.
+6. An approval succeeds only after the biometric or passcode prompt.
+7. With a push-enabled build and a configured Control: opting in registers the
+   device, a lane needing input shows the generic alert, and the tap opens the
+   Inbox without approving anything.

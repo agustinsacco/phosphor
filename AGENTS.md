@@ -33,7 +33,7 @@ npm run validate     # all of the above, quiet: PASS/FAIL summary + a log file
 npm run check:pr     # before a PR: CI's checks + unit tests + the e2e specs you changed
 ```
 
-Install with `npm ci` and `npm ci --prefix apps/site`. [Testing](docs/testing.md)
+Install with `npm ci`, `npm ci --prefix apps/site` and `npm ci --prefix apps/mobile`. [Testing](docs/testing.md)
 owns the commands, frozen-test rules, coverage evidence, size budgets and lint
 ratchets. CI always runs typecheck, lint, `prettier --check .`, unit tests and
 the size ratchet; on a PR it runs the e2e suites, Supabase and site only for the
