@@ -35,6 +35,7 @@ src/ui/                  the compact shell: Home, lanes, chat, inbox, review, li
 src/app-client/          binds the shell to one signed-in session: links, reads, commands, review
 src/data/                the Host client: verified transport, lane projections, resources (src/data/README.md)
 src/native/              account, Control client, push, approvals, Live Activity, native ports
+src/bridge/              the realm transport and the Hermes broker (src/bridge/STATE.md)
 modules/phosphor-socket/ local Expo module: an Origin-less WebSocket (iOS and Android)
 test/                    Jest suites (tests cannot live in app/: every file there is a route)
 metro.boundary.js        what Metro may bundle from the repository (below)
@@ -107,6 +108,15 @@ and frame before passing messages. The realm's own CSP must deny network access;
 the views also block non-bundle resource requests. Android Back crosses the typed
 transport and Android's file input opens the system document picker. See the
 [transport contract](src/bridge/STATE.md) for wire and lifecycle rules.
+
+`createBroker` (`src/bridge/broker.ts`) serves the realm from Hermes. It composes
+`@phosphor/remote-api` with the native account, Bearer Control and the Noble identity.
+`src/bridge/channels.ts` decides every IPC channel for the phone:
+
+- Terminal, file writes, machine configure, Brain and live HTML previews are refused.
+- Machine management (enroll approve, rename, reach, remove) goes to Control.
+
+Credentials and grants never cross the bridge.
 
 ## What the app does
 
@@ -229,6 +239,10 @@ The mobile bundle may use repository code only from `@phosphor/shared` and
   `test/shared-dependencies.test.ts` checks both.
 - Metro watches only `libs/shared` and `libs/host-client`. Expo's `tsconfigPaths`
   is off, so Metro resolution has one owner: the boundary.
+- The broker in `src/bridge/` also imports `@phosphor/remote-api`. tsc resolves it
+  through `tsconfig.json` `paths`; Vitest resolves it through the root alias. The
+  default RN entry does not reach the broker, so the boundary does not admit that
+  package yet.
 
 ## Real-device acceptance
 

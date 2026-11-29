@@ -54,3 +54,95 @@ The RN view exposes a typed `send(message)` which returns false when there is no
 usable endpoint. Its `onMessage` callback returns whether the broker admitted the
 fence; only an admitted, correlated `back.result` can exit the Android app. No
 reply after a second signals `stalled`; the broker can recover by remounting.
+
+## Broker
+
+`createBroker(deps)` in `broker.ts` is the Hermes side of this transport. It composes
+`@phosphor/remote-api` with the native account, Bearer Control (`bearer-control.ts`),
+the Noble identity, the `phosphor-socket` opener and the device effects. Tokens,
+refresh tokens, grants and the Host sessions stay in Hermes. The realm gets only the
+rows in `channels.ts` and the topics in `topics.ts`.
+
+### Seam
+
+- The realm side adapts its native view to `RealmEndpoint` (`wire.ts`):
+  `send(message)` and `onMessage(handler)`. The handler returns whether the broker
+  admitted the fence, which is the rule `RealmHost` uses for Back.
+- Three optional members:
+  - `post(text)`: takes the broker's own serialization, so no message is encoded twice.
+  - `clearStorage()` and `reload()`: partition page storage.
+- `connect(endpoint)` returns a disconnect function.
+- `backRequest()` stamps the next Android `back`.
+- `openLink(target, owner)` routes a push or link tap.
+- `remote()` exposes the trusted adapter to trusted native code only.
+- `deps.approvals` is the remote adapter's `ApprovalPort`. Its optional `review(ref)`
+  answers `approval.review`; without it the answer is `unavailable`.
+- `deps.opsGuard.admitInvoke(channel, args)` runs before every admitted invoke.
+  A refusal of `ops:run` is answered in band as an `OpsRunResult` denial.
+
+### Authority states
+
+`state.ts` derives the phase from the native account and the client registration:
+
+| Phase                      | Admits                                                                                                        |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `unconfigured`             | `account:get` and `account:signIn` answer signed-out with the configuration error; everything else is refused |
+| `restoring`                | Holds every reply until the vault read settles                                                                |
+| `signed-out`, `signing-in` | Rows marked `any`: account, theme, prefs read, open link, notify                                              |
+| `registering`              | Those, plus `control:machines`                                                                                |
+| `ready`                    | Every admitted row                                                                                            |
+
+The lifecycle overlay is `MobileLifecycle.active()` (foreground and connected).
+While inactive:
+
+- Only `app:` and `account:` rows run; every other invoke answers `not-sent`.
+- No grant is issued, so nothing new dials.
+
+`transition(prev, next)` is a pure table, tested row by row:
+
+| Change                               | Effects                                                                                                                 |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Restore settles                      | Release held replies                                                                                                    |
+| First owner                          | Fence, then compare the stored realm owner tag                                                                          |
+| Session or client change, same owner | Fence. A first registration is not fenced.                                                                              |
+| Sign-out or owner change             | Fence, send `authority-changed`, clear page storage, reload the document                                                |
+| Active ↔ inactive                    | Fence, then `lifecycle`, whose stamp installs the new epoch. Foreground then wakes connections and reads the directory. |
+
+The adapter invalidates its own lanes, Hosts, drafts and file bytes on the owner
+change (`ControlEvents.invalidate`).
+
+### Fencing and limits (`realm-link.ts`)
+
+- A message is dropped when its document is not the current document or its seq is
+  not the next one. Every part takes a seq; a reassembled message reuses its first
+  part's seq.
+- An invoke at a stale epoch answers `not-sent`.
+- On every fence, a call already handed to the adapter answers `unknown`
+  ("Not confirmed. Check the lane before retrying."). A queued call answers `not-sent`.
+  A late settlement is discarded, and nothing is resent.
+- More than 16 calls in flight answer `not-sent`.
+- A new `ready` fences the previous document. The broker replies to seq 1 with
+  `{platform, epoch}`.
+
+### Events and latency (`forward.ts`, `wire.ts`)
+
+- Each payload is JSON-encoded once, when it is enqueued. The envelope is built by
+  string concatenation and handed to `post` unchanged.
+- With fewer than two unacked batches, the queue flushes at the end of the current
+  task (`queueMicrotask`). No timer is used, so the first event after idle is never
+  delayed.
+- Coalescing happens only while the realm is behind. It acks right after dispatch.
+- Past 512 KiB queued while behind, the queue is dropped. Every open lane gets
+  `{kind:'resync'}` and rehydrates.
+- Envelopes over 64 KiB go out as one back-to-back part stream, up to 16 MiB.
+- Lane topics (`pi:event:<handle>`) are subscribed when `hosts:openLane`,
+  `hosts:createLane` or `pi:listLiveSessions` returns a handle, and dropped on
+  `pi:disposeSession`.
+
+### Page storage partition (`partition.ts`)
+
+- Broker storage holds `REALM_OWNER_KEY`, a SHA-256 tag of the owner of the realm's
+  page storage. The realm never sees it.
+- Sign-out and owner change clear page storage, reload, and store an empty tag.
+- The first owner of a launch whose tag differs from a non-empty stored tag clears
+  and reloads too. The same owner signing in again keeps page storage.
