@@ -227,4 +227,22 @@ describe('createRealmStub', () => {
     native.raw(JSON.stringify({ v: 1, document: 'doc', epoch: 1, seq: 9, type: 'back' }))
     expect(stopped).toHaveBeenCalledWith(BRIDGE_STOPPED)
   })
+
+  it("reuses the startup prefs read once for the shell's hydration, never after a write", async () => {
+    const { native, api, reuseNext } = setup()
+    native.ready()
+    reuseNext('app:getPrefs', { theme: 'dark' })
+    await expect(api.invoke('app:getPrefs')).resolves.toEqual({ theme: 'dark' })
+    expect(native.of('invoke')).toEqual([])
+    void api.invoke('app:getPrefs').catch(() => {})
+    expect(native.of('invoke')).toHaveLength(1)
+    reuseNext('app:getPrefs', { theme: 'dark' })
+    void api.invoke('app:setTheme', 'light').catch(() => {})
+    void api.invoke('app:getPrefs').catch(() => {})
+    expect(native.of('invoke').map((m) => m.channel)).toEqual([
+      'app:getPrefs',
+      'app:setTheme',
+      'app:getPrefs',
+    ])
+  })
 })
