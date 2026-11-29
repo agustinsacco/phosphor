@@ -51,3 +51,38 @@ it('keeps a list on its own connection only', async () => {
     act(() => root.unmount())
   }
 })
+
+it("forgets every list, and a read still in flight, when the client's owner changes", async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  let answer!: (value: unknown) => void
+  const invoke = vi
+    .fn()
+    .mockResolvedValueOnce(ok([ask]))
+    .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+  vi.stubGlobal('phosphor', { invoke })
+  const { clearCompactUi } = await import('@/shell/compact/compactLifecycle')
+  const { useRemoteLanesStore } = await import('@/stores/remoteLanes')
+  const { mockRemoteHosts, MOCK_HOST_ID } = await import('@/dev/mockRemoteLanes')
+  useRemoteLanesStore.setState({
+    hosts: { owned: { ...mockRemoteHosts[MOCK_HOST_ID]!, ops: true, connectionToken: 'first' } },
+  })
+  const sources = [{ machine: 'owned', connection: 'first' }]
+  const seen: HeldApprovals[][] = []
+  const Probe = () => {
+    seen.push(useHeldApprovals(sources))
+    return null
+  }
+  const root = createRoot(document.createElement('div'))
+  try {
+    await act(async () => root.render(<Probe />))
+    await act(async () => refreshPendingApprovals(sources[0]!))
+    expect(seen.at(-1)?.[0]?.asks).toHaveLength(1)
+    await act(async () => refreshPendingApprovals(sources[0]!))
+    act(() => clearCompactUi())
+    expect(seen.at(-1)?.[0]).toEqual({ asks: null, error: null })
+    await act(async () => answer(ok([ask])))
+    expect(seen.at(-1)?.[0]).toEqual({ asks: null, error: null })
+  } finally {
+    act(() => root.unmount())
+  }
+})
