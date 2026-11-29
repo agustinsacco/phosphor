@@ -40,6 +40,7 @@ describe('actual Nx affected measurements (per-app inputs)', () => {
     'runtime',
     'brain-runtime',
     'client-ui',
+    'mobile',
     'web',
     'site',
     'tooling',

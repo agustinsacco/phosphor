@@ -8,7 +8,14 @@ const expoPreset = require('jest-expo/jest-preset')
 /** @type {import('jest').Config} */
 module.exports = {
   preset: 'jest-expo',
-  testPathIgnorePatterns: ['/node_modules/', '/dist/', '/.expo/', '/ios/', '/android/'],
+  testPathIgnorePatterns: [
+    '/node_modules/',
+    '/dist/',
+    '/.expo/',
+    '/ios/',
+    '/android/',
+    '/webview/',
+  ],
   testMatch: ['<rootDir>/test/**/*.test.{ts,tsx,js}'],
   // Metro handles ESM dependencies; Jest must transform them.
   transformIgnorePatterns: expoPreset.transformIgnorePatterns.map((pattern) =>
@@ -37,5 +44,7 @@ module.exports = {
 
     '^@phosphor/shared/(.*)$': path.join(repoRoot, 'libs/shared/src/$1'),
     '^@phosphor/host-client/(.*)$': path.join(repoRoot, 'libs/host-client/src/$1'),
+    '^@phosphor/remote-api$': path.join(repoRoot, 'libs/remote-api/src/index.ts'),
+    '^@phosphor/remote-api/(.*)$': path.join(repoRoot, 'libs/remote-api/src/$1'),
   },
 }

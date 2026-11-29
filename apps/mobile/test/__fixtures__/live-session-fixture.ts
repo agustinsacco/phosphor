@@ -19,7 +19,7 @@ export async function liveSession() {
   const { impl, calls } = directoryFetch(t)
   const authenticate = vi.fn(async () => ({ success: true }))
   const runtime = composeNativeRuntime({
-    config: { supabase: TARGET, controlUrl: CONTROL, nativePush: false },
+    config: { supabase: TARGET, controlUrl: CONTROL, nativePush: false, shell: 'native' },
     random: nodeRandom,
     fetch: impl,
     secureStore: { getItem: async () => null, setItem: async () => {}, deleteItem: async () => {} },

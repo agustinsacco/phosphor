@@ -13,7 +13,10 @@ const repoRoot = path.resolve(appRoot, '../..')
 const SHARED_PACKAGES = Object.freeze({
   '@phosphor/shared': path.join(repoRoot, 'libs/shared'),
   '@phosphor/host-client': path.join(repoRoot, 'libs/host-client'),
+  '@phosphor/remote-api': path.join(repoRoot, 'libs/remote-api'),
 })
+/** The WebView realm: Vite bundles it into its own document; Metro never loads it. */
+const realmRoot = path.join(appRoot, 'webview')
 
 const NODE_BUILTINS = new Set(builtinModules.flatMap((name) => [name, `node:${name}`]))
 
@@ -65,11 +68,18 @@ function assertAllowedFile(filePath, moduleName, origin) {
   const allowed =
     inside(filePath, appRoot) ||
     Object.values(SHARED_PACKAGES).some((root) => inside(filePath, path.join(root, 'src')))
+  if (inside(filePath, realmRoot)) {
+    throw new MobileBoundaryError(
+      moduleName,
+      origin,
+      'the WebView realm is a separate bundle, reached only over the bridge',
+    )
+  }
   if (!allowed) {
     throw new MobileBoundaryError(
       moduleName,
       origin,
-      `resolves to ${path.relative(repoRoot, filePath)}, outside apps/mobile, libs/shared/src and libs/host-client/src`,
+      `resolves to ${path.relative(repoRoot, filePath)}, outside apps/mobile and the shared packages' src`,
     )
   }
   if (inside(filePath, appRoot) && filePath.includes(`${path.sep}node_modules${path.sep}`)) return
@@ -100,7 +110,7 @@ function resolveMobileRequest(context, moduleName, platform, resolve = context.r
     throw new MobileBoundaryError(
       moduleName,
       origin,
-      'only @phosphor/shared and @phosphor/host-client are shared with mobile',
+      'only @phosphor/shared, @phosphor/host-client and @phosphor/remote-api are shared with mobile',
     )
   }
   // A shared package's npm imports resolve from this app's install, never from
@@ -127,6 +137,7 @@ module.exports = {
   MobileBoundaryError,
   SHARED_PACKAGES,
   appRoot,
+  realmRoot,
   repoRoot,
   resolveMobileRequest,
   watchFolders,
