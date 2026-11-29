@@ -4,7 +4,11 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.webkit.CookieManager
 import android.webkit.ValueCallback
+import android.webkit.WebStorage
+import expo.modules.kotlin.Promise
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -18,6 +22,15 @@ class PhosphorWebViewModule : Module() {
     OnActivityResult { _, result ->
       if (result.requestCode == CHOOSE_REALM_FILE) chooser.finish(result.resultCode, result.data)
     }
+    // Owner change: the previous owner's page storage goes before the next document loads.
+    AsyncFunction("clearStorage") { promise: Promise ->
+      WebStorage.getInstance().deleteAllData()
+      val cookies = CookieManager.getInstance()
+      cookies.removeAllCookies {
+        cookies.flush()
+        promise.resolve(null)
+      }
+    }.runOnQueue(Queues.MAIN)
     View(PhosphorWebView::class) {
       Events("onRealmMessage", "onRealmState")
       OnViewDidUpdateProps { view: PhosphorWebView -> view.chooser = chooser }

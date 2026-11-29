@@ -4,6 +4,15 @@ import WebKit
 public class PhosphorWebViewModule: Module {
   public func definition() -> ModuleDefinition {
     Name("PhosphorWebView")
+    // Owner change: the previous owner's page storage goes before the next document loads.
+    AsyncFunction("clearStorage") { (promise: Promise) in
+      WKWebsiteDataStore.default().removeData(
+        ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
+        modifiedSince: Date(timeIntervalSince1970: 0)
+      ) {
+        promise.resolve(nil)
+      }
+    }.runOnQueue(.main)
     View(PhosphorWebView.self) {
       Events("onRealmMessage", "onRealmState")
       AsyncFunction("send") { (view: PhosphorWebView, text: String, promise: Promise) in

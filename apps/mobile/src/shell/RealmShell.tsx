@@ -1,77 +1,134 @@
 import { MOBILE_BRIDGE_UPDATE, type RealmToNative } from '@phosphor/shared/mobile-bridge'
 import { useEffect, useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { RealmHost, type RealmHostHandle } from '../bridge/RealmHost'
+import { clearRealmStorage, RealmHost, type RealmHostHandle } from '../bridge/RealmHost'
 import type { Broker, RealmEndpoint } from './realm-types'
 
-type Failure = 'update' | 'unavailable' | 'stopped'
+type Failure = 'update' | 'unavailable' | 'stopped' | 'uncleared'
 const FAILURE_TEXT: Record<Failure, string> = {
   update: MOBILE_BRIDGE_UPDATE,
   unavailable: 'This phone can’t show Phosphor’s screens.',
   stopped: 'Phosphor’s screens stopped.',
+  uncleared:
+    'Phosphor couldn’t clear the previous account’s data. Close Phosphor and open it again.',
 }
 
-/** One realm document's endpoint: what the view receives fans out to the broker's listeners. */
-function createEndpoint(view: { current: RealmHostHandle | null }) {
-  const listeners = new Set<(message: RealmToNative) => void>()
+/** What a document's endpoint asks of the shell that mounted it. */
+interface ShellControls {
+  view: { current: RealmHostHandle | null }
+  stopped(): void
+  clearStorage(): Promise<void>
+  reload(): void
+}
+
+/**
+ * One realm document's endpoint. Once `close` runs (the document went away) it reaches no view:
+ * a late send from the broker can never land in the next document.
+ */
+function createEndpoint(shell: ShellControls) {
+  const handlers = new Set<(message: RealmToNative) => boolean>()
+  let open = true
+  const deliver = (sending: Promise<boolean> | undefined) => {
+    void (sending ?? Promise.resolve(false)).then(
+      (sent) => {
+        if (!sent && open) shell.stopped()
+      },
+      () => {
+        if (open) shell.stopped()
+      },
+    )
+  }
   const endpoint: RealmEndpoint = {
     send(message) {
-      // An unusable endpoint answers false; the broker's own fencing decides what that means.
-      view.current?.send(message).catch(() => false)
+      if (open) deliver(shell.view.current?.send(message))
     },
-    onMessage(listener) {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
+    post(text) {
+      if (open) deliver(shell.view.current?.post(text))
     },
+    onMessage(handler) {
+      handlers.add(handler)
+      return () => handlers.delete(handler)
+    },
+    clearStorage: () => shell.clearStorage(),
+    reload: () => shell.reload(),
   }
-  return { endpoint, receive: (message: RealmToNative) => listeners.forEach((l) => l(message)) }
+  /** Whether any broker handler admitted the message (RealmHost's rule for Back replies). */
+  function receive(message: RealmToNative) {
+    let admitted = false
+    for (const handler of handlers) if (handler(message)) admitted = true
+    return open && admitted
+  }
+  return { endpoint, receive, close: () => (open = false) }
 }
 
 /**
  * The packaged WebView realm, full screen, connected to the broker for one document at a time.
- * A stopped or unavailable realm shows a recovery view; Reload mounts a new document.
+ * An owner change clears the page storage with no view mounted, then reloads; a failed clear
+ * keeps every document closed until the app restarts. A stopped realm offers Reload.
  */
 export function RealmShell({ broker }: { broker: Broker }) {
   const [document, setDocument] = useState(0)
   const [failure, setFailure] = useState<Failure>()
+  // No view while the store is cleared, until the broker asks for the next document.
+  const [held, setHeld] = useState(false)
+  const uncleared = useRef(false)
+  // Resolved once the held state has committed: the old view is unmounted by then.
+  const onHeld = useRef<(() => void)[]>([])
   const view = useRef<RealmHostHandle>(null)
   const wire = useRef<ReturnType<typeof createEndpoint>>(undefined)
-  // A stopped document disconnects at once, so the broker settles what it had in flight.
+  const controls = useRef<ShellControls>(undefined)
+  controls.current = {
+    view,
+    stopped: () => setFailure((current) => current ?? 'stopped'),
+    async clearStorage() {
+      await new Promise<void>((resolve) => {
+        onHeld.current.push(resolve)
+        setHeld(true)
+      })
+      try {
+        await clearRealmStorage()
+      } catch (error) {
+        uncleared.current = true
+        setFailure('uncleared')
+        throw error
+      }
+    },
+    reload() {
+      if (uncleared.current) return
+      setHeld(false)
+      setFailure(undefined)
+      setDocument((n) => n + 1)
+    },
+  }
   useEffect(() => {
-    if (failure) return
-    const current = createEndpoint(view)
+    if (held) for (const resolve of onHeld.current.splice(0)) resolve()
+  }, [held])
+  // A stopped or held document disconnects at once, so the broker settles what it had in flight.
+  useEffect(() => {
+    if (failure || held) return
+    const current = createEndpoint({
+      view,
+      stopped: () => controls.current!.stopped(),
+      clearStorage: () => controls.current!.clearStorage(),
+      reload: () => controls.current!.reload(),
+    })
     wire.current = current
-    return broker.connect(current.endpoint)
-  }, [broker, document, failure])
+    const disconnect = broker.connect(current.endpoint)
+    return () => {
+      current.close()
+      disconnect()
+    }
+  }, [broker, document, failure, held])
 
-  if (failure)
-    return (
-      <View style={styles.screen}>
-        <Text accessibilityRole="alert">{FAILURE_TEXT[failure]}</Text>
-        {failure === 'stopped' && (
-          <Pressable
-            accessibilityRole="button"
-            style={styles.button}
-            onPress={() => {
-              setFailure(undefined)
-              setDocument((n) => n + 1)
-            }}
-          >
-            <Text>Reload</Text>
-          </Pressable>
-        )}
-      </View>
-    )
+  if (failure) return <RealmFailure failure={failure} reload={() => controls.current!.reload()} />
+  if (held) return <View style={styles.realm} />
   return (
     <RealmHost
       key={document}
       ref={view}
       style={styles.realm}
-      // The view itself matches a Back reply to the request it sent (seq, document, epoch).
-      onMessage={(message) => {
-        wire.current?.receive(message)
-        return true
-      }}
+      // The view matches an admitted Back reply to the request it sent (seq, document, epoch).
+      onMessage={(message) => wire.current?.receive(message) ?? false}
       onWireError={(reason) => {
         if (reason === 'version') setFailure('update')
       }}
@@ -79,8 +136,21 @@ export function RealmShell({ broker }: { broker: Broker }) {
         if (state === 'unavailable') setFailure('unavailable')
         else if (state !== 'loading') setFailure('stopped')
       }}
-      onBackRequest={() => broker.back?.()}
+      onBackRequest={() => broker.backRequest()}
     />
+  )
+}
+
+function RealmFailure({ failure, reload }: { failure: Failure; reload(): void }) {
+  return (
+    <View style={styles.screen}>
+      <Text accessibilityRole="alert">{FAILURE_TEXT[failure]}</Text>
+      {failure === 'stopped' && (
+        <Pressable accessibilityRole="button" style={styles.button} onPress={reload}>
+          <Text>Reload</Text>
+        </Pressable>
+      )}
+    </View>
   )
 }
 
