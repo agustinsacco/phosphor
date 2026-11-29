@@ -5,13 +5,7 @@ import {
   hostEndpoint,
   type HostConnectionSnapshot,
 } from '@phosphor/host-client/connection'
-import { openHostSocket } from '@phosphor/host-client/socket'
-import {
-  browserCrypto,
-  browserHash,
-  type HashPort,
-  type IdentityCrypto,
-} from '@phosphor/host-client/crypto'
+import type { HashPort, IdentityCrypto } from '@phosphor/host-client/crypto'
 import {
   machineStatus,
   formatKeyFingerprint,
@@ -45,10 +39,10 @@ function project(view: HostConnectionSnapshot, clientId: string | undefined) {
   }
 }
 export interface HostPorts {
-  control: RemoteControl
-  socket?: (url: string) => Promise<FrameSocket>
-  identity?: IdentityCrypto
-  hash?: HashPort
+  control: Pick<RemoteControl, 'session' | 'generation' | 'grant' | 'machines'>
+  socket: (url: string) => Promise<FrameSocket>
+  identity: IdentityCrypto
+  hash: HashPort
   /** Runtime-specific grant binding. Resolve only if admitted; reject otherwise. */
   checkGrant?: (value: GrantIssueResponse, machine: MachineView) => Promise<void>
   changed: () => void
@@ -72,7 +66,7 @@ async function grantFingerprint(value: GrantIssueResponse, hash: HashPort) {
     atob(value.host.publicKey.replace(/-/g, '+').replace(/_/g, '/')),
     (c) => c.charCodeAt(0),
   )
-  return formatKeyFingerprint(new Uint8Array(await hash(raw)))
+  return formatKeyFingerprint(await hash(raw))
 }
 
 function checkGrantTarget(
@@ -108,9 +102,8 @@ function refusedDirectory() {
 
 /** Directory, grants and connections belong to exactly one in-memory cookie generation. */
 export function createBrowserHosts(ports: HostPorts) {
-  const identity = ports.identity ?? browserCrypto,
-    hash = ports.hash ?? browserHash,
-    now = ports.now ?? Date.now
+  const { identity, hash } = ports
+  const now = ports.now ?? Date.now
   const entries = new Map<
     string,
     { machine: MachineView; connection?: Connection; cached: HostConnectionSnapshot }
@@ -205,7 +198,7 @@ export function createBrowserHosts(ports: HostPorts) {
           hostId,
           endpoint: entry.machine.endpoint,
           identity,
-          socket: ports.socket ?? openHostSocket,
+          socket: ports.socket,
           grant: () => grant(entry.machine),
           clearGrant: () => grants.delete(hostId),
           changed: () => {

@@ -9,6 +9,7 @@ import fixtureConfig from './e2e/fixture.vite.config'
 // these names at another checkout; each build must compile this checkout's sources.
 const checkout = realpathSync(resolve(import.meta.dirname, '../..'))
 const ENTRIES = [
+  ['remote-api', ''],
   ['client-ui', 'compact'],
   ['client-ui', 'bootstrap'],
   ['client-ui', 'styles/index.css'],
@@ -22,7 +23,7 @@ function manifestTarget(pkg: string, subpath: string): string {
   const manifest = JSON.parse(readFileSync(resolve(dir, 'package.json'), 'utf8')) as {
     exports: Record<string, string | { default: string }>
   }
-  const target = manifest.exports[`./${subpath}`]!
+  const target = manifest.exports[subpath ? `./${subpath}` : '.']!
   return resolve(dir, typeof target === 'string' ? target : target.default)
 }
 
@@ -43,7 +44,7 @@ it.each([
 ])('the %s build resolves workspace package entries to this checkout', async (_, config) => {
   const resolveId = await resolver(config)
   for (const [pkg, subpath] of ENTRIES) {
-    const resolved = await resolveId(`@phosphor/${pkg}/${subpath}`)
+    const resolved = await resolveId(`@phosphor/${pkg}${subpath ? `/${subpath}` : ''}`)
     expect(resolved?.id).toBe(manifestTarget(pkg, subpath))
   }
 })
@@ -54,6 +55,7 @@ it.each([
 ])('the %s build refuses unlisted workspace package subpaths', async (_, config) => {
   const resolveId = await resolver(config)
   for (const id of [
+    '@phosphor/remote-api/hosts',
     '@phosphor/client-ui/src/stores/drafts.ts',
     '@phosphor/client-ui/desktop',
     '@phosphor/pi-extensions/pi-ext/brain.ts',

@@ -6,7 +6,6 @@ import {
   type MachineView,
 } from '@phosphor/shared/control-api'
 import { createBrowserHosts } from './hosts'
-import type { RemoteControl } from './control-port'
 
 const now = Date.parse('2026-10-20T10:00:00Z')
 const hostId = '11111111-1111-4111-8111-111111111111'
@@ -29,7 +28,7 @@ async function fixture(change: Partial<GrantIssueResponse>, checkGrant = vi.fn(a
     state: 'running',
     readiness: null,
     lanes: null,
-    keyFingerprint: formatKeyFingerprint(new Uint8Array(fingerprint)),
+    keyFingerprint: formatKeyFingerprint(fingerprint),
   }
   const grant = {
     grant: 'synthetic',
@@ -40,9 +39,9 @@ async function fixture(change: Partial<GrantIssueResponse>, checkGrant = vi.fn(a
   const control = {
     session: () => ({ clientId: 'fixture' }),
     generation: () => 1,
-    machines: async () => ({ ok: true, machines: [machine], serverTime: until(0) }),
+    machines: async () => ({ ok: true as const, machines: [machine], serverTime: until(0) }),
     grant: async () => grant,
-  } as RemoteControl
+  }
   const hosts = createBrowserHosts({
     control,
     checkGrant,

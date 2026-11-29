@@ -1,9 +1,8 @@
-import { createRemoteApi, type PreferenceStorage } from '@phosphor/remote-api'
-import { browserCrypto, type IdentityCrypto } from '@phosphor/host-client/crypto'
+import { createRemoteApi, DIRECTORY_POLL_MS, type PreferenceStorage } from '@phosphor/remote-api'
+import { browserCrypto, browserHash, type IdentityCrypto } from '@phosphor/host-client/crypto'
 import { openHostSocket } from '@phosphor/host-client/socket'
 import type { PhosphorApi } from '@phosphor/shared/ipc'
 import type { FrameSocket } from '@phosphor/shared/host-protocol'
-import { DIRECTORY_POLL_MS } from '@phosphor/remote-api/hosts'
 import { createBrowserControl } from './control'
 import {
   attachNotificationClicks,
@@ -104,6 +103,7 @@ export function createBrowserApi(options: BrowserApiOptions = {}) {
       }),
     socket: options.socket ?? openHostSocket,
     identity: options.identity ?? browserCrypto,
+    hash: browserHash,
     effects: options.openExternal
       ? { ...browserEffects, openExternal: options.openExternal }
       : browserEffects,

@@ -19,6 +19,7 @@ import type { RemoteApiOptions } from './options'
 import { createInvoke } from './invoke'
 import { browserSurface, tabWindow } from './surface'
 
+export { DIRECTORY_POLL_MS } from './hosts'
 export type { RemoteApiOptions } from './options'
 export type { RemoteControl, ControlEvents } from './control-port'
 export type { HashPort, IdentityCrypto, DeviceEffects, NotifySink, ApprovalPort } from './ports'
@@ -44,7 +45,7 @@ const browserLaneMoves = (
 export function createRemoteApi(options: RemoteApiOptions) {
   const isStopped = () => stopped
   const events = createBrowserEvents()
-  const digest: HexDigest = options.hash ? (bytes) => sha256Hex(bytes, options.hash) : sha256Hex
+  const digest: HexDigest = (bytes) => sha256Hex(bytes, options.hash)
   const prefs = createBrowserPreferences(options.storage, options.ownerChanged, digest)
   let stopped = false
   let refreshing: Promise<void> | undefined

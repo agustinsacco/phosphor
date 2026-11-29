@@ -1,4 +1,4 @@
-import { sha256Hex, type HexDigest } from '@phosphor/host-client/crypto'
+import type { HexDigest } from '@phosphor/host-client/crypto'
 import { effectUnavailable, type ApprovalPort, type DeviceEffects, type NotifySink } from './ports'
 import type { IpcInvokeChannel, IpcInvokeMap } from '@phosphor/shared/ipc'
 import type { WebSupportedChannel } from '@phosphor/shared/ipc-web'
@@ -227,7 +227,7 @@ export interface BrowserHandlerPorts {
   }
   effects: DeviceEffects
   notify: NotifySink['notify']
-  digest?: HexDigest
+  digest: HexDigest
   approvals?: ApprovalPort
   broadcastLogout: () => void
   machinesChanged: () => void
@@ -286,13 +286,7 @@ export function createBrowserHandlers(ports: BrowserHandlerPorts): BrowserHandle
     },
     'hosts:releaseControl': (host, lane) => lanes.action(host, lane, 'control.release'),
     'hosts:markRead': (host, lane) => lanes.action(host, lane, 'lane.markRead'),
-    ...laneHandlers(
-      lanes,
-      () => ports.fileBytes,
-      hosts.connection,
-      ports.digest ?? sha256Hex,
-      ports.approvals,
-    ),
+    ...laneHandlers(lanes, () => ports.fileBytes, hosts.connection, ports.digest, ports.approvals),
     ...laneMoveHandlers(() => ports.laneMoves),
     'hosts:setLaneMarks': marks.set,
     'hosts:deleteLane': (host, lane, options) => resources.folders.deleteLane(host, lane, options),

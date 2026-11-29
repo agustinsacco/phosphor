@@ -13,15 +13,16 @@ export interface IdentityCrypto {
 export const bytesToHex = (bytes: Uint8Array) =>
   Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 /** SHA-256 bytes from the runtime's crypto provider. */
-export type HashPort = (bytes: Uint8Array<ArrayBuffer>) => Promise<ArrayBuffer>
-export const browserHash: HashPort = (bytes) => globalThis.crypto.subtle.digest('SHA-256', bytes)
+export type HashPort = (bytes: Uint8Array<ArrayBuffer>) => Promise<Uint8Array>
+export const browserHash: HashPort = async (bytes) =>
+  new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes))
 export type HexDigest = (bytes: Uint8Array<ArrayBuffer>) => Promise<string>
 /** SHA-256 as lowercase hex, through platform crypto (Node ≥ 22 and secure browser contexts). */
 export async function sha256Hex(
   bytes: Uint8Array<ArrayBuffer>,
   hash: HashPort = browserHash,
 ): Promise<string> {
-  return bytesToHex(new Uint8Array(await hash(bytes)))
+  return bytesToHex(await hash(bytes))
 }
 /** No fallback: identity randomness and proof verification require platform crypto. */
 export const browserCrypto: IdentityCrypto = {

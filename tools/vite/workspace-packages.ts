@@ -4,7 +4,7 @@ import type { Alias } from 'vite'
 
 /** Public entries the browser bundle imports by workspace package name. */
 const BROWSER_ENTRIES = {
-  'remote-api': ['', 'hosts'],
+  'remote-api': [''],
   'client-ui': ['compact', 'bootstrap', 'styles/index.css'],
   'pi-extensions': ['subagent-snapshot', 'swarm', 'lane-reload'],
 } as const

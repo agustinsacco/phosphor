@@ -56,7 +56,7 @@ export async function compositionSmoke() {
       host.attach(pair.server)
       return pair.client
     },
-    hash: async (bytes) => (await identity.sha256(bytes)).buffer,
+    hash: identity.sha256,
     identity,
     notifications: { notify: async () => false, attention: async () => {} },
     effects: { save: unsupported, openExternal: unsupported },

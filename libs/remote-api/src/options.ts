@@ -8,9 +8,9 @@ export interface RemoteApiOptions {
   /** The factory must not publish until it has returned. */
   control(events: ControlEvents): RemoteControl
   platform: PhosphorApi['platform']
-  socket: NonNullable<HostPorts['socket']>
+  socket: HostPorts['socket']
   identity: IdentityCrypto
-  hash?: HashPort
+  hash: HashPort
   storage?: PreferenceStorage
   checkGrant?: HostPorts['checkGrant']
   effects: DeviceEffects
