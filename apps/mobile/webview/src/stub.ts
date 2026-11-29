@@ -71,6 +71,7 @@ export function createRealmStub(wire: RealmWire, options: RealmStubOptions) {
   })
   let started = false
   let stopped: string | undefined
+  let revokedStop = false
   const stoppedListeners = new Set<(message: string) => void>()
   let markReady: () => void = () => {}
   let failReady: (error: Error) => void = () => {}
@@ -80,14 +81,16 @@ export function createRealmStub(wire: RealmWire, options: RealmStubOptions) {
   })
   // The entry awaits it later; a failure before then is not an unhandled rejection.
   ready.catch(() => {})
-  const stop = (message: string) => {
+  /** `revoked`: the native app replaces this document itself, so the page offers no reload. */
+  const stop = (message: string, revoked = false) => {
     clearTimeout(deadline)
     calls.fence(false, message, message)
     previews.clear()
     failReady(new Error(message))
     if (stopped) return
     stopped = message
-    for (const listener of stoppedListeners) listener(message)
+    revokedStop = revoked
+    if (!revoked) for (const listener of stoppedListeners) listener(message)
   }
   const deadline = setTimeout(() => stop(BRIDGE_STOPPED), READY_DEADLINE_MS)
   /** Only a successful reply naming a platform starts the page; anything else stops it. */
@@ -123,7 +126,7 @@ export function createRealmStub(wire: RealmWire, options: RealmStubOptions) {
         // A new epoch fences every call: nothing is replayed, and a late answer is dropped.
         return calls.fence(message.state === 'foreground')
       case 'authority-changed':
-        stop(BRIDGE_STOPPED)
+        stop(BRIDGE_STOPPED, true)
         topics.clear()
         return options.authorityChanged()
     }
@@ -148,8 +151,8 @@ export function createRealmStub(wire: RealmWire, options: RealmStubOptions) {
   const api = realmSurface(invoke, topics, options.platform)
   /** The wire or the handshake stopped (now or earlier): the page shows a reload. */
   function onStopped(listener: (message: string) => void) {
-    if (stopped) return listener(stopped)
-    stoppedListeners.add(listener)
+    if (!stopped) stoppedListeners.add(listener)
+    else if (!revokedStop) listener(stopped)
   }
   /** The next `channel` read answers `value` without crossing, unless an `app:set*` comes first. */
   function reuseNext(channel: IpcInvokeChannel, value: unknown) {

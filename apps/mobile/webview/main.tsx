@@ -12,14 +12,14 @@ const START_FAILED = 'Phosphor could not start. Close the app and open it again.
 let dismissTopLayer = () => false
 let showStartup: ((error?: string) => void) | undefined
 
-/** Revoked: drop this owner's page storage and load a fresh document at Home. */
-function restartDocument() {
-  try {
-    localStorage.clear()
-    sessionStorage.clear()
-  } finally {
-    location.replace('/')
-  }
+/**
+ * Revoked: the native app unmounts this document, deletes the WebView's storage and loads the
+ * next one. Until then the page drops what it can reach and stays put (no navigation, so no
+ * second document starts under the old storage).
+ */
+function forgetOwner() {
+  localStorage.clear()
+  sessionStorage.clear()
 }
 
 async function boot(): Promise<void> {
@@ -27,7 +27,7 @@ async function boot(): Promise<void> {
   if (!relay) throw new Error('No native relay')
   const stub = createRealmStub(connectRealmWire(relay), {
     back: () => realmBack(() => dismissTopLayer()),
-    authorityChanged: restartDocument,
+    authorityChanged: forgetOwner,
     platform: /iPhone|iPad|Macintosh/.test(navigator.userAgent) ? 'darwin' : 'linux',
   })
   // The forwarding surface exists before any shared UI module is evaluated.
