@@ -48,7 +48,7 @@ Desktop's, on the same Settings page. A signed-in
 browser page holds configuration authority for a Host only after an explicit
 per-page opt-in: **Enable configuration access** in Settings, or **Switch account**
 in a Host lane's usage popover, confirmed in the same dialog, calls
-`hosts:settingsAccess`. The adapter (`apps/web/src/platform/settings.ts`) then asks
+`hosts:settingsAccess`. The adapter (`libs/remote-api/src/settings.ts`) then asks
 Control for that Host's grant with `configure: true`, checks that the signed grant
 carries it, and reconnects so the Host admits `machine.configure`. If Control does
 not sign it, the opt-in is rolled back and the existing lane access is unchanged.
@@ -420,8 +420,8 @@ A Host file's image, video and audio previews are Blob URLs too, which is why th
 app's CSP has `img-src … blob:` and `media-src blob:` and nothing more. The threat
 is Host-controlled bytes running in the app's origin. A blob URL inherits the
 page's origin, so the bytes are typed from a fixed table by extension, never by
-the Host or by sniffing (`apps/web/src/platform/file-bytes.ts`), and are only
-ever the source of an `<img>`, `<video>` or `<audio>` element, none of which runs
+the Host or by sniffing (`libs/remote-api/src/file-bytes.ts`). The Web effects in
+`apps/web/src/platform/browser-effects.ts` create the URLs. These are only ever the source of an `<img>`, `<video>` or `<audio>` element, none of which runs
 script. SVG stays on the sandboxed text path above, a PDF is never embedded (an
 unsandboxed same-origin frame would hold Host bytes), and a preview blob is never
 navigated to or opened in a window. Each is revoked when its file closes or
