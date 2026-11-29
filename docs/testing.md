@@ -13,6 +13,7 @@ Use Node 22.19+ and local dependency installations in this checkout:
 ```bash
 npm ci
 npm ci --prefix apps/site
+npm ci --prefix apps/mobile
 npm run typecheck
 npm run lint
 npx prettier --check .
@@ -23,7 +24,12 @@ node tools/scripts/size-budget.mjs check
 Root `npm ci` also installs Desktop, Control and Web through postinstall. The site is
 an independent dependency domain, not a root workspace. Both the comprehensive
 typecheck and the whole-repository typecheck-coverage unit test require its local
-TypeScript and Astro tools. A missing install fails, rather than falling back to
+TypeScript and Astro tools. The mobile app (`apps/mobile`) is another one, with its
+own lockfile: the comprehensive typecheck compiles its two projects with its own
+`tsc`, and `npm test` runs `apps/mobile/src/**/*.test.ts`, which resolve Expo's
+`tsconfig` and `@noble/*` from `apps/mobile/node_modules`. Its Jest suites and
+platform bundles are separate commands ([apps/mobile/README.md](../apps/mobile/README.md#setup)).
+A missing install fails, rather than falling back to
 an ancestor's tools or skipping a domain. The unit suite also needs `jq` on PATH:
 `site-deploy-policy.test.ts` runs the deploy workflow's own shell, and fails
 with "jq is required" without it.
@@ -303,12 +309,14 @@ Each job installs what it needs and runs each mandatory command exactly once:
   `control-schema`, `site`) the PR affects, from Nx
   (`tools/scripts/ci-scope.mjs`). Main pushes, workflow edits and any doubt run
   them all; `checks` and `unit` never wait on it.
-- `checks`: root and site installs, comprehensive typecheck (including the
-  all-file audit), `npm run lint` (ESLint, typed oxlint, dead mocks),
-  `npx prettier --check .`, then the size ratchet.
+- `checks`: root, site and mobile installs, the mobile Jest suites and both Expo
+  platform bundles (`npm test --prefix apps/mobile -- --runInBand && npm run bundle --prefix apps/mobile`),
+  comprehensive typecheck (including the all-file audit and both mobile projects),
+  `npm run lint` (ESLint, typed oxlint, dead mocks), `npx prettier --check .`,
+  then the size ratchet.
 - `unit`: `npm test -- --maxWorkers=8` (the Linux runners share one 32-core
   machine; one worker per core starved the jobs beside it), with the site installed too for the coverage audit's own
-  test. Its `TMPDIR` is a per-runner folder in `/dev/shm`, cleared at the start of each run: on the shared drive a small `fsync` waited seconds behind other
+  test and the mobile app installed for `apps/mobile/src` tests. Its `TMPDIR` is a per-runner folder in `/dev/shm`, cleared at the start of each run: on the shared drive a small `fsync` waited seconds behind other
   jobs' writeback and timed tests out. Desktop e2e keeps a disk `TMPDIR`,
   because `gio trash` refuses tmpfs.
 - `web-e2e`: the browser acceptance suite, one leg per engine (Chromium,

@@ -44,6 +44,7 @@ const jobCommands = {
 const documentedCommands = [
   'npm ci',
   'npm ci --prefix apps/site',
+  'npm ci --prefix apps/mobile',
   'npm run typecheck',
   'npm run lint',
   'npx prettier --check .',
