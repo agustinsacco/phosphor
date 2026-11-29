@@ -126,7 +126,15 @@ export function createRealmStub(wire: RealmWire, options: RealmStubOptions) {
     }
   })
 
+  let reused: { channel: string; value: unknown } | undefined
   const invoke = ((channel: IpcInvokeChannel, ...args: unknown[]) => {
+    if (reused?.channel === channel) {
+      const { value } = reused
+      reused = undefined
+      return Promise.resolve(structuredClone(value))
+    }
+    // A preference write may change what the reused read held.
+    if (channel.startsWith('app:set')) reused = undefined
     const local = REALM_CHANNELS[channel]
     if (local) return local(args)
     const review = approvals.intercept(channel, args)
@@ -141,5 +149,9 @@ export function createRealmStub(wire: RealmWire, options: RealmStubOptions) {
     if (stopped) return listener(stopped)
     stoppedListeners.add(listener)
   }
-  return { api, ready, onStopped }
+  /** The next `channel` read answers `value` without crossing, unless an `app:set*` comes first. */
+  function reuseNext(channel: IpcInvokeChannel, value: unknown) {
+    reused = { channel, value }
+  }
+  return { api, ready, onStopped, reuseNext }
 }

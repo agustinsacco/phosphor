@@ -32,6 +32,12 @@ async function boot(): Promise<void> {
   })
   // The forwarding surface exists before any shared UI module is evaluated.
   window.phosphor = stub.api
+  // The shell's chunks load while the broker answers ready.
+  const shell = Promise.all([
+    import('@phosphor/client-ui/compact'),
+    import('@phosphor/client-ui/platform'),
+  ])
+  shell.catch(() => {})
   const { LoadingScreen, TooltipProvider, applyTheme, resolveTheme } =
     await import('@phosphor/client-ui/bootstrap')
   const prefs = await stub.api.invoke('app:getPrefs')
@@ -49,14 +55,15 @@ async function boot(): Promise<void> {
     )
   showStartup()
   await stub.ready
-  const [{ CompactApp }, { EXPO_PLATFORM, EXPO_WIDE_PLATFORM }, modal] = await Promise.all([
-    import('@phosphor/client-ui/compact'),
-    import('@phosphor/client-ui/platform'),
-    import('@/components/Modal'),
-  ])
-  dismissTopLayer = modal.dismissTopLayer
+  const [compact, { EXPO_PLATFORM, EXPO_WIDE_PLATFORM }] = await shell
+  dismissTopLayer = compact.dismissTopLayer
+  // The shell's own hydration takes the read the startup screen just made.
+  stub.reuseNext('app:getPrefs', prefs)
   // No service worker and no Notification: the native app owns installation and push.
+  const { CompactApp } = compact
   root.render(<CompactApp platforms={{ compact: EXPO_PLATFORM, wide: EXPO_WIDE_PLATFORM }} />)
+  // A stop after mount replaces the shell with a reload; nothing pending is replayed.
+  stub.onStopped((message) => showStartup?.(message))
 }
 
 void boot().catch((error: unknown) => {
