@@ -269,14 +269,19 @@ the browser's Back button is not intercepted.
 **Search lanes and pages** in the browser header (wide, and on every phone tab
 beside the bell), phone Settings' title row, which stands in for that header, and
 the phone lane header opens the shared command palette. On a phone it fills the screen, with
-its focused input at the top and touch-sized results below. It searches every
-Host's lanes by title, machine and folder before rendering at most twelve
-matches, showing machine · folder and a Needs you mark. It also offers Home,
+its focused input at the top and touch-sized results below. It is a lane picker: with
+no query it lists the twelve lanes to look at first, across every Host: needs you, then
+working, then the most recently updated (`compareLaneUrgency`, next to `hostLaneUrgency`;
+not Home's sections, which cap Recent). A query searches every Host's lanes by title,
+machine and folder before rendering at most twelve matches. A lane row is its title,
+with machine · folder and a Needs you mark (`hostLanePaletteRow`). It also offers Home,
 Machines, Skills, Routines, Artifacts, Settings, a new lane in each Host folder,
 Add folder on a writable Host and theme choices. Settings, Skills, Routines
 and Artifacts keep the machine in scope; Machines opens the account-wide list.
 Native workspace, pane,
 feedback, rewind and keybinding commands require their Desktop capabilities.
+Desktop's palette keeps its own order, commands first, and names a Host's lanes
+"Open lane: …".
 
 Wide browsers take Cmd/Ctrl+K when the page receives the key event. Reserved
 accelerators that never reach the page remain browser-owned. Phones use the button.

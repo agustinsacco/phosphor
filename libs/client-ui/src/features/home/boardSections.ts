@@ -37,6 +37,16 @@ export function hostLaneUrgency(lane: HostLaneView, ready: boolean): LaneUrgency
   return lane.activity === 'working' ? 'working' : 'idle'
 }
 
+const URGENCY_ORDER: Record<LaneUrgency, number> = { 'needs-you': 0, working: 1, idle: 2 }
+
+/** Needs you, then working, then the newest: the order a person should look at lanes in. */
+export function compareLaneUrgency(
+  a: { urgency: LaneUrgency; updatedAt: number },
+  b: { urgency: LaneUrgency; updatedAt: number },
+): number {
+  return URGENCY_ORDER[a.urgency] - URGENCY_ORDER[b.urgency] || b.updatedAt - a.updatedAt
+}
+
 /** Parses an ISO time; an unknown time sorts last. */
 export function laneTime(iso: string | undefined): number {
   const parsed = iso ? Date.parse(iso) : NaN

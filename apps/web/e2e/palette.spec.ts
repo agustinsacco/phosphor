@@ -31,7 +31,7 @@ for (const width of [400, 1100]) {
     const input = palette.getByRole('textbox')
     await expect(input).toBeFocused()
     await input.fill('Synthetic acceptance lane')
-    const result = palette.getByRole('button', { name: /Open lane: Synthetic acceptance lane/ })
+    const result = palette.getByRole('button', { name: /^Synthetic acceptance lane/ })
     await expect(result).toContainText('Synthetic Host · repository')
     if (compact) {
       const bounds = await palette.boundingBox()
