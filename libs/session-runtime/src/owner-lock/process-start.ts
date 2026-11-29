@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
+import { readFile, readlink } from 'node:fs/promises'
 import { promisify } from 'node:util'
 
 /**
@@ -13,6 +13,7 @@ export interface ProcessStartPorts {
   readFile(path: string): Promise<string>
   /** stdout of `ps -o lstart= -p <pid>`. */
   ps(pid: number): Promise<string>
+  readLink(path: string): Promise<string>
 }
 
 const execFileAsync = promisify(execFile)
@@ -31,6 +32,7 @@ const nodePorts: ProcessStartPorts = {
         maxBuffer: 4_096,
       })
     ).stdout,
+  readLink: (path) => readlink(path),
 }
 
 /** `starttime` (field 22) of `/proc/<pid>/stat`, read after the command name's last `)`. */
@@ -65,4 +67,21 @@ export async function readProcessStart(
     /* A gone process or an unreadable table: unknown. */
   }
   return null
+}
+
+/**
+ * This process's time namespace (`/proc/self/ns/time`), or null off Linux or
+ * when unreadable (before Linux 5.6). Since 5.6, `/proc/<pid>/stat` starttime
+ * includes the reader's namespace boottime offset, so two start times of one
+ * process compare only when they were read in the same namespace.
+ */
+export async function readTimeNamespace(
+  ports: ProcessStartPorts = nodePorts,
+): Promise<string | null> {
+  if (ports.platform !== 'linux') return null
+  try {
+    return (await ports.readLink('/proc/self/ns/time')).trim() || null
+  } catch {
+    return null
+  }
 }

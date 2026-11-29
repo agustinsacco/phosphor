@@ -13,7 +13,7 @@ import {
   type LinkLockPorts,
   type LinkLockRefusal,
 } from './link-lock'
-import { readProcessStart } from './process-start'
+import { readProcessStart, readTimeNamespace } from './process-start'
 import {
   OwnerLockBusy,
   type OwnerLockHolder,
@@ -71,13 +71,32 @@ export const ownerLockPorts: OwnerLockPorts = {
     }
   },
   processStart: (pid) => readProcessStart(pid),
+  timeNamespace: () => readTimeNamespace(),
 }
 
-/** The shared link-lock rule: a live pid with a different start time is stale. */
-export function isOwnerLockHolderLive(
+/** The boot id of a Linux start (`linux:<boot>:<ticks>`), or null for any other shape. */
+const linuxBoot = (start: string | null | undefined) =>
+  start?.match(/^linux:([^:]+):\d+$/)?.[1] ?? null
+
+/**
+ * The shared link-lock rule: a live pid with a different start time is stale.
+ * Ticks read in another time namespace are not comparable, but the boot id is:
+ * a different boot is stale, anything else is decided by liveness alone. In
+ * every other case the rule is unchanged.
+ */
+export async function isOwnerLockHolderLive(
   holder: OwnerLockRecord,
   ports: OwnerLockPorts = ownerLockPorts,
 ): Promise<boolean> {
+  if (holder.processStartTimeNs !== undefined && ports.timeNamespace) {
+    const current = await ports.timeNamespace()
+    if (current !== null && current !== holder.processStartTimeNs) {
+      if (!ports.isAlive(holder.pid)) return false
+      const recordedBoot = linuxBoot(holder.processStart)
+      const currentBoot = recordedBoot && linuxBoot(await ports.processStart(holder.pid))
+      return !(recordedBoot && currentBoot && recordedBoot !== currentBoot)
+    }
+  }
   return isLinkLockHolderLive(holder, ports)
 }
 
@@ -101,6 +120,7 @@ export function parseOwnerLockRecord(text: string): OwnerLockRecord | null {
     v.pid <= 0 ||
     v.pid > 2147483647 ||
     (v.processStart !== null && !boundedText(v.processStart)) ||
+    (v.processStartTimeNs !== undefined && !boundedText(v.processStartTimeNs)) ||
     typeof v.token !== 'string' ||
     !/^[0-9a-f]{64}$/.test(v.token) ||
     !isIsoTime(v.startedAt) ||
@@ -112,6 +132,7 @@ export function parseOwnerLockRecord(text: string): OwnerLockRecord | null {
     owner: v.owner,
     pid: v.pid,
     processStart: v.processStart,
+    ...(v.processStartTimeNs === undefined ? {} : { processStartTimeNs: v.processStartTimeNs }),
     token: v.token,
     startedAt: v.startedAt,
     program: v.program,
@@ -220,12 +241,16 @@ export async function acquireOwnerLock(
   }
   // A start time the parser would refuse is recorded as unknown, never as a
   // lock that reads invalid and so could be reclaimed from a live holder.
-  const processStart = await ports.processStart(ports.pid)
+  const [processStart, timeNamespace] = await Promise.all([
+    ports.processStart(ports.pid),
+    ports.timeNamespace?.() ?? null,
+  ])
   const record: OwnerLockRecord = {
     version: 1,
     owner,
     pid: ports.pid,
     processStart: boundedText(processStart) ? processStart : null,
+    ...(boundedText(timeNamespace) ? { processStartTimeNs: timeNamespace } : {}),
     token,
     startedAt: new Date().toISOString(),
     program: program.slice(0, MAX_TEXT_LENGTH) || 'phosphor',

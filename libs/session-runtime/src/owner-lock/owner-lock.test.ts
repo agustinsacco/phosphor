@@ -21,17 +21,23 @@ import {
   isOwnerLockHolderLive,
   OwnerLockUnavailable,
   readOwnerLock,
+  parseOwnerLockRecord,
 } from './owner-lock'
+import {
+  isOwnerLockHolderLive5bc7943fa,
+  parseOwnerLockRecord5bc7943fa,
+} from './__fixtures__/owner-lock-reader-5bc7943fa'
 import { OwnerLockBusy, type OwnerLockPorts, type OwnerLockRecord } from './types'
 
 let agentDir: string
 let lockPath: string
 /** Fake processes: a pid is alive while it has a start time here. */
 let processes: Map<number, string>
-const portsFor = (pid: number): OwnerLockPorts => ({
+const portsFor = (pid: number, timeNamespace?: string | null): OwnerLockPorts => ({
   pid,
   isAlive: (other) => processes.has(other),
   processStart: async (other) => processes.get(other) ?? null,
+  ...(timeNamespace === undefined ? {} : { timeNamespace: async () => timeNamespace }),
 })
 const holder = (overrides: Partial<OwnerLockRecord> = {}): OwnerLockRecord => ({
   version: 1,
@@ -298,5 +304,93 @@ describe('reading the owner lock', () => {
     await writeHolder(holder())
     await chmod(lockPath, 0o644)
     expect(await readOwnerLock(agentDir)).toBeNull()
+  })
+})
+
+// Linux 5.6+ shifts /proc/<pid>/stat starttime by the reader's time namespace:
+// a live holder in another namespace reads a different start to the same pid.
+describe('start times read in another time namespace', () => {
+  const nsA = 'time:[4026531834]'
+  const nsB = 'time:[4026532999]'
+
+  it('records the writer time namespace, and omits it when unknown', async () => {
+    const lock = await acquireOwnerLock(agentDir, 'daemon', portsFor(100, nsA))
+    expect(lock.record).toMatchObject({ processStart: 'start-100', processStartTimeNs: nsA })
+    expect(JSON.parse(await readFile(lockPath, 'utf8'))).toEqual(lock.record)
+    expect(await readOwnerLock(agentDir)).toEqual(lock.record)
+    await lock.release()
+    for (const unknown of [null, '', 'x'.repeat(257)]) {
+      const other = await acquireOwnerLock(agentDir, 'daemon', portsFor(100, unknown))
+      expect(other.record).not.toHaveProperty('processStartTimeNs')
+      await other.release()
+    }
+    const old = await acquireOwnerLock(agentDir, 'daemon', portsFor(100))
+    expect(old.record).not.toHaveProperty('processStartTimeNs')
+    await old.release()
+  })
+
+  it('never steals from a live holder whose start was read in another namespace', async () => {
+    processes.set(456, 'start-456-shifted')
+    const recorded = holder({ processStartTimeNs: nsB })
+    await writeHolder(recorded)
+    expect(await isOwnerLockHolderLive(recorded, portsFor(100, nsA))).toBe(true)
+    await expect(acquireOwnerLock(agentDir, 'desktop', portsFor(100, nsA))).rejects.toMatchObject({
+      constructor: OwnerLockBusy,
+      holder: { pid: 456, processStartTimeNs: nsB },
+    })
+    processes.delete(456)
+    expect(await isOwnerLockHolderLive(recorded, portsFor(100, nsA))).toBe(false)
+  })
+
+  it('still reclaims a pid from an earlier boot when the namespaces differ', async () => {
+    // Ticks are not comparable across namespaces, but the boot id is.
+    const recorded = holder({ processStart: 'linux:boot-1:500', processStartTimeNs: nsB })
+    processes.set(456, 'linux:boot-2:900')
+    expect(await isOwnerLockHolderLive(recorded, portsFor(100, nsA))).toBe(false)
+    processes.set(456, 'linux:boot-1:900')
+    expect(await isOwnerLockHolderLive(recorded, portsFor(100, nsA))).toBe(true)
+    // A start this code cannot split keeps liveness alone.
+    processes.set(456, 'unparsed')
+    expect(await isOwnerLockHolderLive(recorded, portsFor(100, nsA))).toBe(true)
+    processes.delete(456)
+    expect(await isOwnerLockHolderLive(recorded, portsFor(100, nsA))).toBe(false)
+  })
+
+  it('reclaims a reused pid when both starts were read in the same namespace', async () => {
+    processes.set(456, 'start-456-again')
+    await writeHolder(holder({ processStartTimeNs: nsA }))
+    const lock = await acquireOwnerLock(agentDir, 'desktop', portsFor(100, nsA))
+    expect(lock.record.pid).toBe(100)
+    await lock.release()
+  })
+
+  it.each([
+    ['an old record without a namespace', undefined, nsA],
+    ['a reader that cannot name its namespace', nsB, null],
+    ['a reader without a namespace port', nsB, undefined],
+  ] as const)('compares start times as before for %s', async (_case, recordedNs, readerNs) => {
+    const recorded = holder(recordedNs ? { processStartTimeNs: recordedNs } : {})
+    processes.set(456, 'start-456-again')
+    expect(await isOwnerLockHolderLive(recorded, portsFor(100, readerNs))).toBe(false)
+    processes.set(456, 'start-456')
+    expect(await isOwnerLockHolderLive(recorded, portsFor(100, readerNs))).toBe(true)
+  })
+
+  it('rejects a namespace outside the bounds of a start time', () => {
+    const text = (ns: unknown) => JSON.stringify({ ...holder(), processStartTimeNs: ns })
+    for (const bad of ['', 'x'.repeat(257), 7, null])
+      expect(parseOwnerLockRecord(text(bad))).toBeNull()
+    expect(parseOwnerLockRecord(text(nsA))).toEqual(holder({ processStartTimeNs: nsA }))
+    expect(parseOwnerLockRecord(JSON.stringify(holder()))).toEqual(holder())
+  })
+
+  it('still reads as a live holder to the reader at 5bc7943fa', async () => {
+    const lock = await acquireOwnerLock(agentDir, 'daemon', portsFor(100, nsA))
+    const old = parseOwnerLockRecord5bc7943fa(await readFile(lockPath, 'utf8'))
+    expect(old).toEqual({ ...lock.record, processStartTimeNs: undefined })
+    expect(await isOwnerLockHolderLive5bc7943fa(old!, portsFor(200))).toBe(true)
+    processes.set(100, 'start-100-again')
+    expect(await isOwnerLockHolderLive5bc7943fa(old!, portsFor(200))).toBe(false)
+    await lock.release()
   })
 })
