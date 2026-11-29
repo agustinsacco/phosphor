@@ -24,7 +24,7 @@ export interface FakeBrokerControl {
   commands(): string[]
   /** Deliver a message out of sequence, as a broken bridge would. */
   breakSequence(): void
-  /** Stream `count` stamped text deltas into the open lane, one every `intervalMs`. */
+  /** Stream `count` stamped text deltas into the last opened lane, one every `intervalMs`. */
   stream(count: number, intervalMs: number): Promise<void>
 }
 
@@ -76,6 +76,32 @@ function forwardTopics(api: PhosphorApi, emit: (topic: string, args: unknown[]) 
 /** JSON has no `undefined`: a void result is `null` on the wire. */
 const json = (value: unknown) => (value === undefined ? null : structuredClone(value))
 
+/** A realm message, once whole (parts are reassembled first); undefined while a stream is open. */
+function wholeMessage(parts: ReturnType<typeof createBridgeReassembler>, text: string) {
+  const decoded = decodeRealmMessage(text)
+  if (!decoded.ok) throw new Error(`Realm sent ${decoded.reason}`)
+  if (decoded.message.type !== 'part') return decoded.message
+  const whole = parts.push(decoded.message)
+  return whole?.ok ? (whole.message as RealmToNative) : undefined
+}
+
+/** Each lane the page opens forwards its pushes; the last one opened is where a stream goes. */
+function watchLanes(api: PhosphorApi, emit: (topic: string, args: unknown[]) => void) {
+  const watched = new Set<string>()
+  let current: string | undefined
+  return {
+    adopt(value: unknown) {
+      const opened = (value as { sessionId?: unknown } | null)?.sessionId
+      if (typeof opened !== 'string') return
+      current = opened
+      if (watched.has(opened)) return
+      watched.add(opened)
+      api.onSessionPush(opened, (push) => emit(`pi:event:${opened}`, [push]))
+    },
+    current: () => current,
+  }
+}
+
 /**
  * A stand-in for the native broker inside the test page, behind the Android relay object
  * the realm entry looks for. It forwards admitted invokes to the trusted remote adapter
@@ -86,7 +112,6 @@ export function installFakeBroker(api: PhosphorApi): FakeBrokerControl {
   const parts = createBridgeReassembler('to-native')
   const asked: string[] = []
   const commands: string[] = []
-  const lanes = new Set<string>()
   let backs = new Map<number, (handled: boolean) => void>()
   let document = ''
   let epoch = 1
@@ -102,6 +127,7 @@ export function installFakeBroker(api: PhosphorApi): FakeBrokerControl {
   }
   const emit = (topic: string, args: unknown[]) =>
     document && send({ type: 'events', events: [{ topic, args: args.map(json) as never }] })
+  const lanes = watchLanes(api, emit)
 
   async function invoke(message: Extract<RealmToNative, { type: 'invoke' }>) {
     asked.push(message.channel)
@@ -110,11 +136,7 @@ export function installFakeBroker(api: PhosphorApi): FakeBrokerControl {
       const local = LOCAL[message.channel]
       const call = api.invoke as (channel: string, ...args: unknown[]) => Promise<unknown>
       const value = local ? local(message.args) : await call(message.channel, ...message.args)
-      const opened = (value as { sessionId?: unknown } | null)?.sessionId
-      if (typeof opened === 'string' && !lanes.has(opened)) {
-        lanes.add(opened)
-        api.onSessionPush(opened, (push) => emit(`pi:event:${opened}`, [push]))
-      }
+      lanes.adopt(value)
       send({ type: 'result', replyTo: message.seq, status: 'ok', value: json(value) as never })
     } catch (error) {
       const text = error instanceof Error ? error.message : 'Failed.'
@@ -123,19 +145,12 @@ export function installFakeBroker(api: PhosphorApi): FakeBrokerControl {
   }
 
   function receive(text: string) {
-    const decoded = decodeRealmMessage(text)
-    if (!decoded.ok) throw new Error(`Realm sent ${decoded.reason}`)
-    let message = decoded.message
-    if (message.type === 'part') {
-      const whole = parts.push(message)
-      if (!whole?.ok) return
-      message = whole.message as RealmToNative
-    }
-    if (message.type === 'ready') {
+    const message = wholeMessage(parts, text)
+    if (message?.type === 'ready') {
       ;[document, seq, backs] = [message.document, 0, new Map()]
       send({ type: 'result', replyTo: 1, status: 'ok', value: { platform: 'linux' } })
-    } else if (message.type === 'invoke') void invoke(message)
-    else if (message.type === 'back.result') backs.get(message.replyTo)?.(message.handled)
+    } else if (message?.type === 'invoke') void invoke(message)
+    else if (message?.type === 'back.result') backs.get(message.replyTo)?.(message.handled)
   }
 
   forwardTopics(api, emit)
@@ -157,7 +172,7 @@ export function installFakeBroker(api: PhosphorApi): FakeBrokerControl {
       send({ type: 'back' })
     },
     stream(count, intervalMs) {
-      const [lane] = lanes
+      const lane = lanes.current()
       if (!lane) return Promise.reject(new Error('No open lane'))
       return streamStampedTurn((event) => emit(`pi:event:${lane}`, [{ kind: 'event', event }]), {
         count,

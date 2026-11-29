@@ -6,14 +6,14 @@
 export interface BenchSamples {
   /** Stamped delta `⟦n@t⟧` (t: stream wall clock) to its first painted frame. */
   events: number[]
-  /** Composer keydown to its next frame. */
+  /** Composer keydown to the frame after its input changed the composer. */
   keys: number[]
-  /** Lane row pointerup to the frame that shows the lane's `ready` text. */
+  /** Lane row pointerup to the first frame on that lane's route showing its header and text. */
   opens: number[]
 }
 declare global {
   interface Window {
-    bench?: BenchSamples & { armOpen(text: string): void }
+    bench?: BenchSamples & { armOpen(text: string, lane: string): void }
   }
 }
 
@@ -34,25 +34,46 @@ export function installProbes(): void {
       if (record.type === 'characterData') scan(record.target.textContent)
       else record.addedNodes.forEach((node) => scan(node.textContent))
   }).observe(document.documentElement, { subtree: true, childList: true, characterData: true })
+  // A key counts only once its input changed the composer: keydown time to the next frame.
+  let keyDown: number | undefined
   document.addEventListener(
     'keydown',
     (event) => {
-      if (!(event.target instanceof HTMLTextAreaElement)) return
-      const start = event.timeStamp
+      if (event.target instanceof HTMLTextAreaElement) keyDown = event.timeStamp
+    },
+    true,
+  )
+  document.addEventListener(
+    'input',
+    (event) => {
+      const start = keyDown
+      keyDown = undefined
+      if (start === undefined || !(event.target instanceof HTMLTextAreaElement)) return
       requestAnimationFrame((ts) => samples.keys.push(ts - start))
     },
     true,
   )
-  let ready: string | undefined
+  let ready: { text: string; lane: string } | undefined
+  /** The open lane's header names it (`Lane menu, <name>`), which the lane list never does. */
+  const showsLane = (lane: string) =>
+    Array.from(document.querySelectorAll('[aria-label]')).some((node) =>
+      node.getAttribute('aria-label')?.startsWith(`Lane menu, ${lane}`),
+    )
   document.addEventListener(
     'pointerup',
     (event) => {
-      const text = ready
-      if (!text) return
+      const target = ready
+      if (!target) return
       ready = undefined
       const start = event.timeStamp
+      // That lane, on a lane route, with its transcript: never the list or the previous lane.
       const check = (ts: number) => {
-        if (document.body.textContent?.includes(text)) samples.opens.push(ts - start)
+        if (
+          location.pathname.startsWith('/lanes/') &&
+          showsLane(target.lane) &&
+          document.body.textContent?.includes(target.text)
+        )
+          samples.opens.push(ts - start)
         else requestAnimationFrame(check)
       }
       requestAnimationFrame(check)
@@ -60,5 +81,5 @@ export function installProbes(): void {
     true,
   )
   // The arrays are shared: the driver reads `window.bench.events` and the rest.
-  window.bench = { ...samples, armOpen: (text) => (ready = text) }
+  window.bench = { ...samples, armOpen: (text, lane) => (ready = { text, lane }) }
 }

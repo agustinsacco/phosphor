@@ -15,12 +15,15 @@ while ((await remote.api.invoke('hosts:snapshot'))[HOST]?.state !== 'ready') {
   if (Date.now() > deadline) throw new Error('Fake Host did not reach ready')
   await new Promise((resolve) => setTimeout(resolve, 20))
 }
-// One lane with a finished turn, closed again so the page opens it from the list.
-const seeded = await remote.api.invoke('hosts:createLane', HOST, {
-  repositoryId: REPOSITORY,
-  name: 'Seeded lane',
-})
-await remote.api.piCommand(seeded.sessionId, { type: 'prompt', message: 'Say hello' })
-await remote.api.invoke('pi:disposeSession', seeded.sessionId)
+// Two lanes with a finished turn each, closed again so the page opens them from the list
+// (the latency bench alternates between them).
+for (const name of ['Seeded lane', 'Second lane']) {
+  const seeded = await remote.api.invoke('hosts:createLane', HOST, {
+    repositoryId: REPOSITORY,
+    name,
+  })
+  await remote.api.piCommand(seeded.sessionId, { type: 'prompt', message: 'Say hello' })
+  await remote.api.invoke('pi:disposeSession', seeded.sessionId)
+}
 window.fakeBroker = installFakeBroker(remote.api)
 await import('../../main')

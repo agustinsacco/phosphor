@@ -18,7 +18,8 @@ const { values: args } = parseArgs({
     'stream-seconds': { type: 'string', default: '60' },
     opens: { type: 'string', default: '20' },
     keys: { type: 'string', default: '200' },
-    lane: { type: 'string', default: 'Seeded lane' },
+    // Opened alternately; each lane is ready when its header names it and `ready-text` shows.
+    lanes: { type: 'string', default: 'Seeded lane,Second lane' },
     'ready-text': { type: 'string', default: 'Scripted reply' },
   },
 })
@@ -34,6 +35,24 @@ function target(spec: string | undefined): Target {
   throw new Error(`A target is chrome:<url> or webview:<package>, not ${spec}`)
 }
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+const LANES = args.lanes!.split(',').filter(Boolean)
+if (LANES.length < 2) throw new Error('Lane opens alternate between at least two --lanes')
+/** Every sample the run expects, or the run fails: a slow tail is never dropped. */
+const SAMPLE_TIMEOUT_MS = 30_000
+async function expectSamples(page: Page, kind: keyof BenchSamples, count: number) {
+  await page
+    .waitForFunction(
+      ([kind, count]) => window.bench![kind].length >= count,
+      [kind, count] as const,
+      {
+        timeout: SAMPLE_TIMEOUT_MS,
+      },
+    )
+    .catch(async () => {
+      const have = (await read(page))[kind].length
+      throw new Error(`Only ${have} of ${count} ${kind} samples arrived`)
+    })
+}
 
 /** Only the named device: never another emulator on the same adb server. */
 async function ownedDevice(serial: string): Promise<AndroidDevice> {
@@ -82,20 +101,24 @@ const read = (page: Page): Promise<BenchSamples> =>
     return { events: [...events], keys: [...keys], opens: [...opens] }
   })
 
-/** First open after load, then re-opens: tap the row, wait for the lane, go back. */
+/** First open after load, then re-opens alternating between lanes: tap, wait, go back. */
 async function laneOpens(page: Page, count: number) {
-  const row = page.getByRole('button', { name: new RegExp(`^${args.lane}`) }).first()
   for (let n = 0; n < count; n++) {
+    const lane = LANES[n % LANES.length]!
+    const row = page.getByRole('button', { name: new RegExp(`^${lane}`) }).first()
     const before = (await read(page)).opens.length
-    await page.evaluate((text) => window.bench!.armOpen(text), args['ready-text']!)
+    await page.evaluate(([text, lane]) => window.bench!.armOpen(text, lane), [
+      args['ready-text']!,
+      lane,
+    ] as const)
     await row.click()
-    await page.waitForFunction((n) => window.bench!.opens.length > n, before)
+    await expectSamples(page, 'opens', before + 1)
     if (n < count - 1) await page.getByRole('button', { name: 'Back to lanes' }).click()
   }
   return (await read(page)).opens
 }
 
-/** Composer keys through adb, one every 100 ms; `stream` runs alongside when given. */
+/** Composer keys through adb, one every 100 ms; every one must change the composer. */
 async function keys(device: AndroidDevice, page: Page, count: number) {
   await page.getByRole('textbox', { name: 'Chat message', exact: true }).click()
   const before = (await read(page)).keys.length
@@ -103,8 +126,22 @@ async function keys(device: AndroidDevice, page: Page, count: number) {
     await device.shell('input keyevent 29')
     await pause(100)
   }
+  await expectSamples(page, 'keys', before + count)
   await page.getByRole('textbox', { name: 'Chat message', exact: true }).fill('')
-  return (await read(page)).keys.slice(before)
+  return (await read(page)).keys.slice(before, before + count)
+}
+
+/** Stamped deltas into the open lane: today only the realm test page's in-page fake broker. */
+function stream(page: Page, count: number) {
+  return page.evaluate(
+    ([count, ms]) => {
+      const source = (window as { fakeBroker?: { stream(c: number, ms: number): Promise<void> } })
+        .fakeBroker
+      if (!source) throw new Error('This target has no stamped stream source (README).')
+      return source.stream(count, ms)
+    },
+    [count, STREAM_INTERVAL_MS] as const,
+  )
 }
 
 async function trial(device: AndroidDevice, t: Target) {
@@ -114,16 +151,11 @@ async function trial(device: AndroidDevice, t: Target) {
     const opens = await laneOpens(page, Number(args.opens))
     const idleKeys = await keys(device, page, Number(args.keys))
     const deltas = (Number(args['stream-seconds']) * 1000) / STREAM_INTERVAL_MS
-    // The in-page fake broker streams stamped deltas; a Host fixture does with FAKE_PI_STREAM_STAMP.
-    const streaming = page.evaluate(
-      ([count, ms]) =>
-        (
-          window as unknown as { fakeBroker: { stream(c: number, ms: number): Promise<void> } }
-        ).fakeBroker.stream(count, ms),
-      [deltas, STREAM_INTERVAL_MS] as const,
-    )
+    const streaming = stream(page, deltas)
     const busyKeys = await keys(device, page, Math.min(Number(args.keys), deltas / 5))
     await streaming
+    // Every marker must paint before the trial is read: the slowest are the tail that counts.
+    await expectSamples(page, 'events', deltas)
     const { events } = await read(page)
     return {
       'event-to-paint': trialValue('event-to-paint', events, WARMUP),

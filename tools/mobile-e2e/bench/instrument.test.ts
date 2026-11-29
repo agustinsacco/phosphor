@@ -26,13 +26,17 @@ describe('bench probes', () => {
     expect(window.bench!.keys).toHaveLength(1)
   })
 
-  it("ends a lane open only on a lane route that shows that lane's own text", async () => {
-    window.bench!.armOpen('Say goodbye')
+  it('ends a lane open only on that lane, on its route, with its text', async () => {
+    window.bench!.armOpen('Scripted reply', 'Second lane')
     document.body.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
-    document.body.append('Say goodbye')
+    document.body.append('Scripted reply')
+    await frames()
+    history.pushState(null, '', '/lanes/host/lane/chat')
+    const header = document.body.appendChild(document.createElement('button'))
+    header.setAttribute('aria-label', 'Lane menu, Seeded lane')
     await frames()
     expect(window.bench!.opens).toEqual([])
-    history.pushState(null, '', '/lanes/host/lane/chat')
+    header.setAttribute('aria-label', 'Lane menu, Second lane')
     await frames()
     expect(window.bench!.opens).toHaveLength(1)
   })
