@@ -142,6 +142,24 @@ describe('scanPlanFacts', () => {
     })
   })
 
+  it('stops between steps once its signal aborts, and rejects', async () => {
+    const budget = new AbortController()
+    const listed: string[] = []
+    const base = ports()
+    const scan = scanPlanFacts(
+      ports({
+        signal: budget.signal,
+        listSessions: async (dir) => {
+          listed.push(dir)
+          budget.abort('budget')
+          return base.listSessions(dir)
+        },
+      }),
+    )
+    await expect(scan).rejects.toThrow()
+    expect(listed).toHaveLength(1)
+  })
+
   it('a lane whose worktree folder is gone survives into the plan', async () => {
     const plan = buildPlan(await scanPlanFacts(ports()))
     const lane = plan.sections.lanes!.items.find((i) => i.cwd === GONE)

@@ -16,6 +16,8 @@ const HOME = 'home:host:mac/machine'
 const restored: ComposerDraftRecord = { key: HOME, text: 'old idea', attachments: [], updatedAt: 1 }
 let list: RecoveredList
 const action = vi.fn()
+const setDraft = vi.fn()
+const writeBlob = vi.fn()
 let restore: () => void
 let fake: ReturnType<typeof createFakePhosphor>
 let root: ReturnType<typeof createRoot>
@@ -30,9 +32,14 @@ beforeEach(() => {
     ],
   }
   action.mockReset()
+  setDraft.mockReset().mockResolvedValue(undefined)
+  writeBlob.mockReset().mockResolvedValue(true)
   fake = createFakePhosphor({
     'app:recoveredDrafts': () => list,
     'app:recoveredDraftAction': action,
+    'app:setDraft': setDraft,
+    'app:writeDraftBlob': writeBlob,
+    'app:readDraftBlob': async () => 'aGVsbG8=',
   })
   restore = installFakePhosphor(fake)
   el = document.createElement('div')
@@ -115,4 +122,39 @@ it('typing while Restore loads wins: refused, and the record is kept', async () 
   expect(useDraftsStore.getState().get(HOME).text).toBe('typed meanwhile')
   expect(el.textContent).toContain('Clear the composer first')
   expect(el.textContent).not.toContain('Restored')
+})
+
+const withImage: ComposerDraftRecord = {
+  ...restored,
+  attachments: [{ kind: 'image', name: 'a.png', size: 5, blobId: 'blob-aaaaaaaa' }],
+}
+
+it('Remove from list appears only once the copy saved with every image', async () => {
+  useDraftsStore.setState({ hydrated: true, drafts: {} })
+  action.mockResolvedValue({ ok: true, key: HOME, draft: withImage })
+  let saved: () => void = () => {}
+  setDraft.mockImplementation(() => new Promise<void>((resolve) => (saved = resolve)))
+  await show()
+  await act(async () => button('Restore').click())
+  expect(el.textContent).toContain('Restored')
+  expect(el.textContent).not.toContain('Remove from list')
+  await act(async () => saved())
+  expect(setDraft).toHaveBeenCalledWith(
+    expect.objectContaining({
+      key: HOME,
+      attachments: [expect.objectContaining({ kind: 'image' })],
+    }),
+  )
+  expect(el.textContent).toContain('Remove from list')
+})
+
+it('a copy whose image the blob cap refuses offers Restore again, not Remove', async () => {
+  useDraftsStore.setState({ hydrated: true, drafts: {} })
+  action.mockResolvedValue({ ok: true, key: HOME, draft: withImage })
+  writeBlob.mockResolvedValue(false)
+  await show()
+  await act(async () => button('Restore').click())
+  expect(el.textContent).not.toContain('Remove from list')
+  expect(el.textContent).not.toContain('Restored')
+  expect(button('Restore')).toBeTruthy()
 })

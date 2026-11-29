@@ -105,16 +105,15 @@ describe('launch gate, locked policy', () => {
     expect(gate.status()).toMatchObject({ refusal: { code: 'budget' } })
   })
 
-  it('another service owns lanes: locked until the user answers the consent', async () => {
+  it('another service owns lanes: consent stays in-app with its notice, never locked', async () => {
     const owning = fakeService({ standby: false })
-    const { status } = await lockedRun({
-      readLock: async () => 'daemon',
-      openChannel: async () => owning.channel,
-    })
-    expect(status).toMatchObject({
+    const w = gateWorld({ readLock: async () => 'daemon', openChannel: async () => owning.channel })
+    const gate = createLaunchGate(w.ports)
+    expect(await gate.run()).toBe('in-app')
+    expect(gate.status()).toEqual({
+      mode: 'in-app',
       migration: 'consent-needed',
       notice: 'other-daemon',
-      blocked: { reason: 'consent' },
     })
   })
 

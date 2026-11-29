@@ -74,6 +74,13 @@ it('shows a refusal the user must fix with what to change', async () => {
   expect(el.textContent).toContain('/Users/me/a.jsonl')
 })
 
+it('in-app consent: names the other service and where to continue setup', async () => {
+  current = { mode: 'in-app', migration: 'consent-needed', notice: 'other-daemon' }
+  await show()
+  expect(el.textContent).toContain('Another Phosphor service already runs lanes on this Mac')
+  expect(el.textContent).toContain('Continue setup')
+})
+
 it('shows nothing for a healthy Mac or on the PWA', async () => {
   current = { mode: 'daemon', migration: 'committed', service: 'ready' }
   await show()

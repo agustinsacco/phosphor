@@ -1,4 +1,12 @@
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -80,5 +88,26 @@ it('an expired scan does not start, and leaves nothing behind', async () => {
     }),
   ).rejects.toThrow()
   expect(scan).not.toHaveBeenCalled()
+  expect(readdirSync(root)).toEqual([])
+})
+
+it('hands the scan its signal and clears a scratch folder a quit left behind', async () => {
+  mkdirSync(join(root, 'inventory'), { recursive: true })
+  writeFileSync(join(root, 'inventory', 'stale.sqlite'), 'x')
+  const budget = new AbortController()
+  let seen: AbortSignal | undefined
+  let stale = true
+  await scanInventory({
+    migrationDir: root,
+    routinesFile: join(root, 'r.sqlite'),
+    signal: budget.signal,
+    scan: async (input) => {
+      seen = input.signal
+      stale = existsSync(join(root, 'inventory', 'stale.sqlite'))
+      return planFacts()
+    },
+  })
+  expect(seen).toBe(budget.signal)
+  expect(stale).toBe(false)
   expect(readdirSync(root)).toEqual([])
 })
