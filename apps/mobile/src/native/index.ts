@@ -4,6 +4,7 @@
  * entry only; everything below it is either pure (tested under Vitest) or a thin
  * adapter over one native module.
  */
+import { fetch as expoFetch } from 'expo/fetch'
 import {
   dismissSystemAuthSession,
   nativeConfig,
@@ -49,7 +50,7 @@ export function createNativeRuntime(): NativeRuntimeHandle {
   const lifecycle = createNativeLifecycle({ appState: appStateSignal, connected })
   const runtime = composeNativeRuntime({
     config,
-    fetch: (input, init) => globalThis.fetch(input, init),
+    fetch: expoFetch,
     random: platformRandom,
     secureStore: platformSecureStore,
     openAuthSession: openSystemAuthSession,

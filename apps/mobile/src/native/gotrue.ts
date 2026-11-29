@@ -1,6 +1,6 @@
 import { decodeBase64url } from '@phosphor/shared/host-grant'
 import { isUuid } from '@phosphor/shared/control-api'
-import { HttpUnavailable, requestJson } from './http'
+import { HttpUnavailable, requestJson, type NativeFetch } from './http'
 
 /**
  * The four Supabase Auth (GoTrue) calls the phone's sign-in needs, like
@@ -110,7 +110,7 @@ function parseSession(body: unknown, now: number): AuthSession {
 
 export function createGoTrue(
   target: SupabaseTarget,
-  fetchImpl: typeof fetch,
+  fetchImpl: NativeFetch,
   now: () => number = Date.now,
 ): GoTrue {
   async function post(path: string, body?: unknown, bearer?: string): Promise<unknown> {
