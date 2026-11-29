@@ -169,7 +169,8 @@ Below 900px a lane has one header bar: Back to its Host's lanes, then the lane
 title with "Host · Controlled by you" under it while this browser holds the lane,
 "Host · Connected" while it reads it (and the pane, when not Chat). The title
 opens the lane menu, a bottom sheet (`ActionSheet`) that switches Chat, Files,
-Changes, Artifacts, Subagents and Terminal, then the lane's Session options (the same
+Changes, Artifacts, Subagents (with the active count and any attention or unknown
+status, as Desktop's Subagents button badges it) and Terminal, then the lane's Session options (the same
 list as Desktop's top bar, [chat](chat.md)), then its shared actions, the same
 list as every Host lane row's menu without Open (see below), then New lane on
 that Host. Beside the title, a lane with a PR shows the shared [PR status button](lanes.md#active-lane-header)
@@ -191,7 +192,7 @@ on its latest turn, and another lane does not inherit the place
 (`apps/web/e2e/scroll-memory.spec.ts`).
 There are no tabs, machine filter or pane tab strip inside a lane. A
 reader sees the locked composer at both widths, as on Desktop ([chat](chat.md#remote-lanes)).
-Wider browsers keep the pane tabs, which end with the Session options button, and the control row
+Wider browsers keep the pane tabs, whose Subagents tab carries Desktop's badge and which end with the Session options button, and the control row
 above the transcript (the machine chip only, for a reader); their header reads Back, the machine chip, the lane's
 read-only branch, the title and its PR links, as Desktop's top bar does
 ([UI shell](ui-shell.md#top-bar)). The branch menu is Desktop's, on This Mac's

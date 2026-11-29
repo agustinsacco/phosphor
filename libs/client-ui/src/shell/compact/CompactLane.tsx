@@ -13,6 +13,7 @@ import {
 } from '@/stores/remoteLanes'
 import { ChatView } from '@/features/chat/ChatView'
 import { requestChatFind } from '@/features/chat/useChatFind'
+import { useLaneWorkBadge } from '@/features/chat/workBadge'
 import { SessionMenu } from '@/features/chat/SessionMenu'
 import { LaneChangesPane } from '@/features/files/LaneChangesPane'
 import { SCREENS } from '@/navigation/screens'
@@ -149,6 +150,7 @@ function LanePanes({
               onClick={() => navigate({ ...location, pane: id })}
             >
               {SCREENS[id].title}
+              {id === 'subagents' && <SubagentsTabBadge sessionId={session.phosphorId} />}
             </TooltipButton>
           ))}
           <SessionMenu
@@ -223,5 +225,27 @@ function OtherPane({
         <p className="p-4">This pane is unavailable.</p>
       )}
     </Suspense>
+  )
+}
+
+/** The Subagents tab's count and mark, as Desktop's Subagents button shows them. */
+function SubagentsTabBadge({ sessionId }: { sessionId: string }): React.JSX.Element | null {
+  const { count, mark, markTitle } = useLaneWorkBadge(sessionId)
+  return (
+    <>
+      {count > 0 && (
+        <span
+          data-tooltip={`${count} subagents active`}
+          className="bg-accent-soft text-accent ml-1 rounded-full px-1 text-2xs font-bold"
+        >
+          {count > 9 ? '9+' : count}
+        </span>
+      )}
+      {mark && (
+        <span data-tooltip={markTitle ?? undefined} className="text-warning ml-0.5 text-xs">
+          {mark}
+        </span>
+      )}
+    </>
   )
 }

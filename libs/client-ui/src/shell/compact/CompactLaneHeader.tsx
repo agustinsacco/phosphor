@@ -1,6 +1,7 @@
 import { useAgentChangesItem } from '@/features/agent-control/LaneAgentChanges'
 import { PaletteButton } from '@/components/PaletteButton'
 import { requestChatFind } from '@/features/chat/useChatFind'
+import { laneWorkSummary, useLaneWorkBadge } from '@/features/chat/workBadge'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { HostLaneView } from '@shared/ipc'
 import { ActionSheet, ActionSheetItem } from '@/components/ActionSheet'
@@ -215,6 +216,7 @@ function LaneSheet({
   onClose: () => void
 }): React.JSX.Element {
   const control = useLaneControl(sessionId)
+  const subagents = laneWorkSummary(useLaneWorkBadge(sessionId ?? ''))
   return (
     <ActionSheet
       label="Lane menu"
@@ -235,6 +237,7 @@ function LaneSheet({
               key={id}
               icon={<Icon size={16} />}
               current={pane === id}
+              hint={id === 'subagents' ? subagents : undefined}
               onClick={() => {
                 onClose()
                 onPane(id)
