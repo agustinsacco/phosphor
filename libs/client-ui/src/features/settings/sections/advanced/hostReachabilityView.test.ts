@@ -44,7 +44,7 @@ it('judges the published address, not this computer’s own link', () => {
   expect(missing?.reach).toMatchObject({
     ok: false,
     short: 'Not reachable yet',
-    detail: 'Studio is enrolled but not reachable.',
+    detail: 'Your other devices can’t reach this Mac yet.',
   })
   expect(missing?.reach.command).toBeUndefined()
   expect(missing?.canMakeReachable).toBe(true)
@@ -85,4 +85,10 @@ it('keeps the Linux operator command for a local service; This Mac on macOS has 
     hostReachability({ machine: unpublished, connection: local, allowed: true, now })?.reach
       .command,
   ).toBeUndefined()
+})
+
+it('tells This Mac in one line that other devices cannot reach it yet', () => {
+  const view = hostReachability({ machine: unpublished, connection: local, allowed: true, now })
+  expect(view?.reach.detail).toBe('Your other devices can’t reach this Mac yet.')
+  expect(view?.canMakeReachable).toBe(true)
 })

@@ -346,3 +346,17 @@ describe('the write path', () => {
     expect((await runTailscale(context(), 'enable', already, { user: 'ada' })).exitCode).toBe(0)
   })
 })
+
+it('refuses the write when shutdown begins during the Linux operator probe', async () => {
+  let open = true
+  const ports = fake('{}', ours)
+  const probe = ports.probe.getMockImplementation()!
+  ports.probe.mockImplementation(async (file, args, options) => {
+    // A 410 closes the listener while the operator probe runs.
+    if (args[0] === 'debug') open = false
+    return probe(file, args, options)
+  })
+  const found = await runTailscale(context(), 'enable', ports, { open: () => open })
+  expect(found.message).toContain('shutting down')
+  expect(calls(ports).some((args) => args.includes('--bg'))).toBe(false)
+})
