@@ -248,7 +248,9 @@ On a Host it needs lane control, asks for settings access if the client lacks it
 reads the Host's accounts for its targets when opened (and again after the
 reconnect that grant causes, or on Retry), and sends the same `claude.account`
 move. With access already held it also shows This Mac's one-account gate and
-cooldown summary, from a providers read kept a minute per Host connection. Losing lane
+cooldown summary, from a providers read kept a minute per Host connection. Each switch
+target shows its cached usage windows, reset countdowns and reading age. An absent
+reading says “No cached usage”; opening the target list does not start a usage probe. Losing lane
 control while picking hides the list until control returns.
 Its selected account also feeds readiness and `doctor`; inspection never advances
 the routing cursor. Claude CLI default sign-in and a private selected account are

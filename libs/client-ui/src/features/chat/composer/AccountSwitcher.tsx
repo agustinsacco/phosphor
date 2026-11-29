@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import clsx from 'clsx'
 import { TooltipButton } from '@/components/Tooltip'
+import { compactReset, windowShortTitle } from '@/lib/claudeUsage'
 import { Spinner } from '@/components/icons'
 import type { MoveTarget } from '@/lib/claudeGateway'
 import type { ClaudeSessionAccount } from '@shared/models'
@@ -93,6 +94,28 @@ export function AccountSwitcher(props: {
   )
 }
 
+function TargetUsage({ usage }: { usage: MoveTarget['usage'] }) {
+  if (!usage?.windows.length)
+    return <span className="text-text-tertiary block text-2xs">No cached usage</span>
+  const age = Math.max(0, Math.floor((Date.now() - usage.fetchedAt) / 60_000))
+  return (
+    <span className="text-text-secondary block text-2xs">
+      {usage.windows.map((w, i) => {
+        const reset = compactReset(w.resetsAt)
+        return (
+          <span key={i} className="block">
+            {windowShortTitle(w)}: {w.percentUsed}% used{reset ? ` · resets in ${reset}` : ''}
+          </span>
+        )
+      })}
+      <span className="text-text-tertiary">
+        {usage.stale ? 'Last known · ' : ''}
+        {age ? `Checked ${age} min ago` : 'Checked this minute'}
+      </span>
+    </span>
+  )
+}
+
 type Loaded = { targets: MoveTarget[] } | { failed: string }
 
 function TargetList(props: {
@@ -139,7 +162,10 @@ function TargetList(props: {
               <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center">
                 {moving === target.id && <Spinner className="text-accent" />}
               </span>
-              <span className="text-text flex-1 truncate">{target.label}</span>
+              <span className="min-w-0 flex-1">
+                <span className="text-text block truncate">{target.label}</span>
+                <TargetUsage usage={target.usage} />
+              </span>
               {target.held && <span className="text-warning shrink-0 text-2xs">held</span>}
               {nextId === target.id && !target.held && (
                 <span className="text-text-tertiary shrink-0 text-2xs">next in routing</span>
