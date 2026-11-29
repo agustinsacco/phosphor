@@ -10,6 +10,7 @@ import type { HostMachine } from '../session/runtime'
 import { daemonLanePorts } from '../ops/lane-ports'
 import { startRunOps } from '../ops/service'
 import type { RunContext } from './run'
+import { runReach } from './run-readiness'
 import type { createRunAdministration } from './run-administration'
 import type { createMachineCommands, HostLog, RunMachinePorts, StartedRuntime } from './run-machine'
 import type { RunParts } from './run-teardown'
@@ -114,6 +115,7 @@ export async function bindRunOps(
     live,
     command: started.laneCommand,
     shellEnvironment: started.machine.shellEnvironment ?? null,
+    ...(ports.local ? { reach: () => runReach(context) } : {}),
     machineHealth: () => ({
       pi: started.machine.pi ? 'ready' : 'unavailable',
       control: !ops.enrolled.current

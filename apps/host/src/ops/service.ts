@@ -309,6 +309,7 @@ export interface RunOpsPorts extends Pick<
   | 'settingsOps'
   | 'shellEnvironment'
   | 'machineHealth'
+  | 'reach'
   | 'editing'
   | 'enrolledId'
   | 'remote'

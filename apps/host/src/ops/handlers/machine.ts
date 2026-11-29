@@ -87,6 +87,16 @@ export function machineHandlers(deps: DaemonHandlerDeps): Readonly<Record<string
     'machine.usage': machineUsage(deps),
     'machine.commands': machineCommands(deps),
     'machine.refreshEnvironment': refreshEnvironment(deps),
+    'machine.reach': op(async () => {
+      if (!deps.reach)
+        throw new OpRefusal('unsupported', 'This machine’s route is set up with phosphor setup.')
+      const outcome = await deps.reach()
+      if (outcome.exitCode !== 0) throw new OpRefusal('unavailable', outcome.message)
+      return {
+        text: outcome.message,
+        data: { state: outcome.state, endpoint: outcome.endpoint },
+      }
+    }),
     'service.pause': op<{ action: 'abort-now' | 'cancel' }>(({ action }, ctx) => {
       if (ctx.principal.kind !== 'surface')
         throw new OpRefusal('forbidden', 'Only a person can control this update.')

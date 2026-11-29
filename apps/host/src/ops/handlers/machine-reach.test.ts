@@ -9,7 +9,7 @@ const ctx = { principal: { kind: 'surface', clientId: 'settings' } } as never
 it('declares machine.reach as an exposure change agents must ask a person for', () => {
   expect(OP_CATALOG.find((spec) => spec.name === 'machine.reach')).toMatchObject({
     tier: 'destructive',
-    configure: true,
+    requires: { configure: true },
   })
   expect(OP_GAPS.desktop['machine.reach']).toBeDefined()
 })

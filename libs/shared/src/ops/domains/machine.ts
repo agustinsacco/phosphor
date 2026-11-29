@@ -37,6 +37,11 @@ export const machineOps = [
     'Refresh the login-shell environment for new lanes.',
     'configure',
   ),
+  machine(
+    'machine.reach',
+    'Publish this machine’s Tailscale Serve route so other devices can reach it.',
+    'destructive',
+  ),
   inventory(
     'machine.models',
     'List available models.',
