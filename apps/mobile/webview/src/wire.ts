@@ -87,7 +87,7 @@ export function connectRealmWire(
   let deliver: (message: NativeMessage) => void = () => {}
   let fail: (reason: WireFailure) => void = () => {}
   const parts = createBridgeReassembler('to-realm')
-  const stamp = (): BridgeStamp => ({ v: MOBILE_BRIDGE_VERSION, document, epoch, seq: ++seq })
+  const stamp = (): BridgeStamp => ({ v: MOBILE_BRIDGE_VERSION, document, epoch, seq: seq + 1 })
 
   function stop(reason: WireFailure) {
     if (stopped) return
@@ -120,12 +120,14 @@ export function connectRealmWire(
 
   relay.onMessage(receive)
   relay.post(JSON.stringify({ ...stamp(), type: 'ready' }))
+  seq = 1
   return {
     document,
     epoch: () => epoch,
     send(body) {
       if (stopped) throw new Error('The phone app connection stopped.')
       const envelope = { ...stamp(), ...body }
+      // Framing may refuse the message (too large): only framed messages take seqs.
       const frames = encodeFrames(envelope)
       seq = envelope.seq + frames.length - 1
       for (const frame of frames) relay.post(frame)
