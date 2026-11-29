@@ -11,7 +11,11 @@ import type { SessionExecution } from '@phosphor/session-runtime/pi/session-poli
 import { desktopSessionSink } from './session-events'
 import { prepareDesktopSessionLaunch } from './session-launch'
 import { desktopSessionPolicy } from './session-policy'
-import { holdAccount } from '../claude/accounts'
+import { accountUsageEnv, holdAccount } from '../claude/accounts'
+import { fetchUsageSnapshot } from '../claude/usage'
+import { fetchCodexUsage } from './codex-usage'
+import { getClaudeAccountPrefs } from '../store'
+import { claudeBinOverride } from './stub'
 import { forgetSpawnAccount, rememberSpawnAccount } from './session-accounts'
 import { watchContextBudget, withBudgetCompaction } from './context-budget'
 import {
@@ -43,6 +47,18 @@ const spawn = createSessionStartup({
   resolveWorkspace: realPathOrNull,
   launch: prepareDesktopSessionLaunch,
   policy: desktopSessionPolicy,
+  usageReaders: {
+    codex: fetchCodexUsage,
+    claude: async (id) => {
+      const account = getClaudeAccountPrefs().accounts.find((a) => a.id === id)
+      if (!account) return { ok: false }
+      return fetchUsageSnapshot({
+        cacheKey: id,
+        extraEnv: accountUsageEnv(account),
+        claudeOverride: claudeBinOverride(),
+      })
+    },
+  },
   log,
   budget: {
     watch: watchContextBudget,

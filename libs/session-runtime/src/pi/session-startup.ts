@@ -1,4 +1,5 @@
 import { basename } from 'node:path'
+import { createLaneUsage, bindLaneUsage, type UsageReaders } from './lane-usage'
 import type { CreateSessionOptions, LiveSessionInfo, SessionPush } from '@shared/models'
 import { RATE_LIMIT_STATUS_KEY, accountExhaustedUntil } from '@shared/claude-limits'
 import type { RuntimeLog } from '../file-log'
@@ -22,6 +23,7 @@ import {
 } from './spawn-contributions'
 
 export interface SessionStartupRuntime {
+  usageReaders?: UsageReaders
   registry: Pick<SessionRegistry, 'create' | 'dispose'>
   /** The real folder; an owner with reserved lanes admits their folders only to their own spawns. */
   resolveWorkspace: (path: string, execution: SessionExecution) => string | null
@@ -47,11 +49,11 @@ export type SessionSink = (sessionId: string) => (payload: SessionPush) => void
 function bindStartupEvents(
   runtime: SessionStartupRuntime,
   session: LiveSession,
-  sink: SessionSink,
+  emit: (push: SessionPush) => void,
   accountId: string | undefined,
 ): void {
   bindSessionEvents(session, {
-    emit: sink(session.sessionId),
+    emit,
     log: runtime.log,
     budget: { ...runtime.budget, paused: () => runtime.budget.paused(session.sessionId) },
     onExtensionUI: (request) => {
@@ -96,6 +98,7 @@ function completeStartup(
 
 async function spawnSession(
   runtime: SessionStartupRuntime,
+  sample: ReturnType<typeof createLaneUsage> | undefined,
   rawOptions: CreateSessionOptions,
   sink: SessionSink,
   execution: SessionExecution = {},
@@ -149,7 +152,10 @@ async function spawnSession(
   execution.signal?.addEventListener('abort', stopOnAbort, { once: true })
   if (execution.signal?.aborted) stopOnAbort()
   try {
-    bindStartupEvents(runtime, session, sink, accountId)
+    const emit = sink(session.sessionId)
+    bindStartupEvents(runtime, session, emit, accountId)
+    if (sample && !launch.stub && !execution.unattended)
+      bindLaneUsage(session, accountId, sample, emit)
     attachSpawnContributions(contributions, session, { execution, options, log: runtime.log })
     const readyAt = launch.stub ? spawned : await prepareRpc(runtime, session, accountId)
     const stagedAt = performance.now()
@@ -192,5 +198,9 @@ async function prepareRpc(
 
 /** Low-level spawn; resumed files must be admitted through the owner's path lock. */
 export function createSessionStartup(runtime: SessionStartupRuntime) {
-  return spawnSession.bind(null, runtime)
+  return spawnSession.bind(
+    null,
+    runtime,
+    runtime.usageReaders && createLaneUsage(runtime.usageReaders),
+  )
 }

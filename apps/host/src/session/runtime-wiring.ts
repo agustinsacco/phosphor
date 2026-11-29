@@ -1,4 +1,5 @@
 import { realpathSync } from 'node:fs'
+import { hostCodexUsage } from '../providers/machine-usage'
 import { claudeAccountEnv } from '@phosphor/session-runtime/claude/routing'
 import { DEFAULT_AGENT_DIRECTIVES, type SessionPush } from '@phosphor/shared/models'
 import { errorText } from '@phosphor/shared/errors'
@@ -37,6 +38,18 @@ export function wireRuntimeStartup(
   const { machine, options, roots, machineContext, registry, budget, agentDir, accounts } = state
   return createSessionStartup({
     registry,
+    usageReaders: {
+      codex: hostCodexUsage(machine.pi, machine.env),
+      claude: async (id) => {
+        const slots = options.claudeAccounts
+        const account = slots?.readMetadata().accounts.find((a) => a.id === id)
+        if (!slots || !account) return { ok: false }
+        return slots.usage.fetchUsageSnapshot({
+          cacheKey: id,
+          extraEnv: slots.accountUsageEnv(account),
+        })
+      },
+    },
     log: machine.log.write,
     // The parser resolved it already. This holds for a caller that skipped it, too. A reserved
     // folder belongs only to its own lane's spawn.

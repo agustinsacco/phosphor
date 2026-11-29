@@ -302,6 +302,20 @@ Claude logins are a separate set, under Extensions → Claude Code on every mach
 ([settings.md](settings.md#claude-code-pi-claude-cli)), because they are
 config directories, not pi credentials.
 
+### Usage checks during interactive work
+
+After pi reports a completed tool batch (`turn_end` with tool results), the execution
+machine checks a local timestamp for the account that ran the assistant turn. A due
+read runs in the background. Lanes using the same Claude slot, or the one native
+Codex provider slot, share the read. There is no polling while a command is running
+or the lane is idle. Checks do not add a prompt, compact, or change accounts.
+
+The normal interval is five minutes. At 80% used in an applicable window, the
+interval drops to one minute. Stale or failed reads back off to five minutes.
+At a subsequent batch boundary the lane shows a warning at 80% and again at 95%.
+Fable's weekly limit applies only to Fable; Codex named meters remain visible in
+usage detail but do not trigger a warning without a verified model mapping.
+
 ### Catalog inspection on the Host
 
 `claude.accounts` pages account metadata, cached usage and lane bindings. It does
