@@ -34,12 +34,15 @@ it('the lint boundary rejects app, UI and Node imports and the browser-only glob
     export { foo } from '../../../apps/web/src/platform/control'
     export { bar } from '@phosphor/client-ui/compact'
     export { readFile } from 'fs/promises'
-    export const browserGlobals = [document, window, globalThis.localStorage]
+    export const browserGlobals = [document, window, globalThis.localStorage, location,
+      globalThis.navigator, Blob, BroadcastChannel, Notification]
+    export const browserUrl = [URL.createObjectURL, URL.revokeObjectURL]
   `,
     { filePath: 'libs/remote-api/src/restricted-example.ts' },
   )
   expect(finding?.messages.map(({ ruleId }) => ruleId)).toEqual([
     ...Array(3).fill('no-restricted-imports'),
-    ...Array(3).fill('no-restricted-globals'),
+    ...Array(8).fill('no-restricted-globals'),
+    ...Array(2).fill('no-restricted-properties'),
   ])
 })

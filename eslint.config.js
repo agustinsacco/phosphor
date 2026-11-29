@@ -258,7 +258,24 @@ export default tseslint.config(
       ],
       'no-restricted-globals': [
         'error',
-        { globals: ['document', 'window', 'localStorage'], checkGlobalObject: true },
+        {
+          globals: [
+            'document',
+            'window',
+            'localStorage',
+            'location',
+            'navigator',
+            'Blob',
+            'BroadcastChannel',
+            'Notification',
+          ],
+          checkGlobalObject: true,
+        },
+      ],
+      'no-restricted-properties': [
+        'error',
+        { object: 'URL', property: 'createObjectURL' },
+        { object: 'URL', property: 'revokeObjectURL' },
       ],
     },
   },

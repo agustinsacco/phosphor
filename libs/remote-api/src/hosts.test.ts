@@ -86,3 +86,24 @@ it('lets the additional check refuse an otherwise valid target', async () => {
     hosts.dispose()
   }
 })
+
+it('drops a grant if the pool clears during the additional check', async () => {
+  const gate = Promise.withResolvers<void>()
+  const entered = Promise.withResolvers<void>()
+  const check = vi.fn(() => {
+    entered.resolve()
+    return gate.promise
+  })
+  const { hosts } = await fixture({}, check)
+  try {
+    const grant = hosts.grantFor(hostId)
+    const refused = expect(grant).rejects.toThrow('signed-out')
+    await entered.promise
+    hosts.clear()
+    gate.resolve()
+    await refused
+    await expect(hosts.grantFor(hostId)).rejects.toThrow('grant-refused')
+  } finally {
+    hosts.dispose()
+  }
+})
