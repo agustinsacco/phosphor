@@ -150,6 +150,26 @@ strong biometric prompt (`approval.ts`). Passcode fallback is disabled, and
 approval is unavailable without enrolled strong biometrics. A notification, a Live Activity or a
 link only opens the app; none of them approves anything.
 
+In the shared shell the WebView never decides. It asks for a review by reference
+(`approval.review{ref}`: a machine ask's `confirmId`, or a lane dialog's id) and gets back
+only the outcome. Trusted code in `src/native/approvals/` re-reads the authoritative state
+itself: `confirm.info` over the broker's own Host session for machine asks and Host-bound
+dialogs, and the broker's lane projection for other dialogs. It shows a system alert with
+that text (`alert.ts`), takes **Approve** or **Deny**, asks for the biometric for Approve only,
+then checks again that the owner, client, document, epoch, Host connection and its
+incarnation, lane fence and controller, and the deadline are unchanged. Only then does it send
+the exact decision once, with replay off: if the connection drops mid-send the result is
+"not confirmed", never a resend. Background, sign-out, an owner or document change, or the
+deadline cancels an open review. A relay batch can be denied here but not approved, and a
+timed dialog restored from a snapshot has no trustworthy deadline, so it can only be denied.
+
+Every realm route to a decision is refused: `ops:run` `confirm.approve` and `confirm.deny`,
+a dialog reply carrying `confirmed`, a `value` reply to a yes/no permission select (the
+permission gate's "Dangerous command … Allow?"), and every Brain channel and `brain.*` op. The
+broker's `src/bridge/ops-guard.ts` refuses them before the remote adapter, and the review's
+`ApprovalPort` refuses them again inside it. The guard also admits only reads and a short list
+of lane, routine, folder and archive writes.
+
 **Live Activity (iOS).** One activity with running and waiting counts only, started
 and updated locally while the app is in the foreground (`live-activity.ts`). There is
 no ActivityKit push (`expo-widgets` `enablePushNotifications: false`).
