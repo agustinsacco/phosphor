@@ -24,9 +24,15 @@ All timing happens on the device (`instrument.ts`); there is no product code cha
 - **Event-to-paint p95 while streaming.** Stamped deltas `⟦n@t⟧` at 50 per second; the
   first frame after a marker enters the DOM, minus `t`. The first 100 are discarded.
 - **Keypress-to-paint**, idle and during the stream: `adb shell input keyevent` every
-  100 ms; capture-phase `keydown` `timeStamp` to the next frame.
-- **Lane open**: lane row `pointerup` to the frame that shows the lane's ready text. The
-  first open after load and the re-opens are reported separately.
+  100 ms; capture-phase `keydown` `timeStamp` to the frame after its `input` event, so a
+  key that changed nothing is never timed.
+- **Lane open**: lane row `pointerup` to the first frame on that lane's route whose
+  header names it (`Lane menu, <name>`) and whose transcript shows `--ready-text`. Opens
+  alternate between the `--lanes` (two or more). The first open after load and the
+  re-opens are reported separately.
+
+A trial fails unless every expected sample arrives within 30 s: every marker painted,
+every key changed the composer, every open completed. A slow tail is never dropped.
 
 ## Pass rule
 
@@ -42,7 +48,10 @@ rule and `stats.test.ts` pins it.
   (`apps/mobile/webview/e2e`, `window.fakeBroker.stream`). Serve it with
   `vite preview --config apps/mobile/webview/e2e/vite.config.mts --port 4179` and
   `adb reverse tcp:4179 tcp:4179`.
-- The dry run names the same Chrome target twice (PWA against PWA) and must pass.
+- The dry run names the same Chrome target twice (PWA against PWA) and must pass. It
+  qualifies the harness, not the realm: it is not PWA-versus-Expo evidence.
+- A target without a stamped stream source (the real PWA, the bench APK) fails with
+  that reason until the fixture below exists.
 
 Not built yet: the shared fixture both real targets need (real Control routes, the Host
 CLI with `fake-pi` stamping its stream under `FAKE_PI_STREAM_STAMP=1`, a fake GoTrue PKCE
