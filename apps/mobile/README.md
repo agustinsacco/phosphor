@@ -99,12 +99,16 @@ the configuration invalid.
 (`webview/src/stub.ts`) before any UI loads, then renders `CompactApp` with the Expo
 platform. The page holds no credential, grant or verdict. It speaks bridge v1 only
 (`webview/src/wire.ts`), serves the image clipboard itself, and sends approvals
-(`confirm.approve`/`confirm.deny` and confirming dialog replies) as
-`approval.review` references for native review (`webview/src/approvals.ts`). Its
+(`confirm.approve`/`confirm.deny`, and every reply to a confirm or select dialog it
+was shown) as `approval.review` references for native review
+(`webview/src/approvals.ts`). Its
 Vite build refuses broker, remote-adapter, Host-transport and test-fake modules, and
 its CSP is the native loader's (`test/realm-policy.test.ts`). Build it with
-`npm run build:webview` (EAS runs it after install); it needs the repository's root
-install, never `apps/web`. `webview/playwright.config.ts` runs the real entry in
+`npm run build:webview` before a web-shell build; it needs the repository's root
+install, never `apps/web`. Native-shell builds (EAS included) never run it. On sign-out
+or an owner change the shell unmounts the realm, deletes the WebView's data store
+(`clearRealmStorage`) and only then loads the next document; if the clear fails, no
+document opens until the app restarts. `webview/playwright.config.ts` runs the real entry in
 Chromium and WebKit over an in-page fake broker and the shared fake Host.
 
 Before prebuild, put the realm build in
@@ -231,12 +235,13 @@ None of this is done or verified by the repository:
 
 ## Code boundaries
 
-The mobile bundle may use repository code only from `@phosphor/shared` and
-`@phosphor/host-client`. `metro.boundary.js` enforces this in Metro's
-`resolveRequest`, so a violation fails `npm start` and `npm run bundle`:
+The mobile bundle may use repository code only from `@phosphor/shared`,
+`@phosphor/host-client` and `@phosphor/remote-api` (the broker's remote adapter).
+`metro.boundary.js` enforces this in Metro's `resolveRequest`, so a violation fails
+`npm start` and `npm run bundle`:
 
-- `@phosphor/shared/*` and `@phosphor/host-client/*` resolve through the
-  package's `exports`. An unexported subpath is refused.
+- `@phosphor/shared/*`, `@phosphor/host-client/*` and `@phosphor/remote-api` resolve
+  through the package's `exports`. An unexported subpath is refused.
 - Every other `@phosphor/*` package and the `@/` and `@shared/` aliases are refused.
 - Node built-ins (`fs`, `node:crypto`, …) are refused from app and library source.
 - Test-only files (`*.test.*`, `__fixtures__/`, `host-protocol-testing`) are refused.
@@ -245,8 +250,9 @@ The mobile bundle may use repository code only from `@phosphor/shared` and
   libraries' npm dependencies at the same ranges (`typebox`, `luxon`,
   `cron-parser`), and `tsconfig.json` `paths` points tsc at them.
   `test/shared-dependencies.test.ts` checks both.
-- Metro watches only `libs/shared` and `libs/host-client`. Expo's `tsconfigPaths`
-  is off, so Metro resolution has one owner: the boundary.
+- `webview/` (the realm, built by Vite) is refused and blocked from Metro's crawl.
+- Metro watches only `libs/shared`, `libs/host-client` and `libs/remote-api`. Expo's
+  `tsconfigPaths` is off, so Metro resolution has one owner: the boundary.
 
 ## Real-device acceptance
 
