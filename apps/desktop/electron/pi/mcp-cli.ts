@@ -8,6 +8,7 @@ import {
   type McpServerState,
 } from '@shared/mcp'
 import { log } from '../debug-log'
+import { assertNotReadOnly } from '../local-machine/mode'
 
 /**
  * pi's own MCP commands: `pi mcp list --json`, `pi mcp login <server>` and
@@ -31,6 +32,7 @@ export interface PiCli {
 }
 
 function spawnPi(cli: PiCli, args: string[]): ChildProcess {
+  assertNotReadOnly('run pi mcp')
   return spawn(cli.binaryPath, [...(cli.prefixArgs ?? []), 'mcp', ...args], {
     cwd: cli.cwd,
     ...(cli.env ? { env: cli.env } : {}),

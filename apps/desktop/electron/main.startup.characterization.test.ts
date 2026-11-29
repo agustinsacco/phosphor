@@ -1,4 +1,5 @@
 import { mkdtempSync, mkdirSync, existsSync, rmSync } from 'node:fs'
+import type * as ModeModule from './local-machine/mode'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -94,7 +95,7 @@ vi.mock('./window-state', () => ({
   trackWindowState: () => {},
 }))
 vi.mock('./local-machine/mode', async (original) => ({
-  ...(await original<typeof import('./local-machine/mode')>()),
+  ...(await original<typeof ModeModule>()),
   inAppReadOnly: () => fake.readOnly,
 }))
 vi.mock('./routines', () => ({

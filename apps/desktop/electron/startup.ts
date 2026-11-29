@@ -38,9 +38,10 @@ export function startServices({ createWindow, mode }: StartupContext): void {
   // it waits for real use rather than interrupting a fresh install.
   recordAppLaunch()
   createWindow()
-  // Read-only in-app (the merge question is pending): no routine runs and no sweep removes a lane.
+  // Read-only in-app (the merge question is pending): routines only read, no sweep removes a lane.
   const writes = !inAppReadOnly()
   if (mode === 'in-app' && writes) startInAppRoutines(createWindow)
+  else if (mode === 'in-app') startRoutines({ schedule: false })
   // No-op unless packaged: dev and E2E must never poll GitHub.
   startUpdateChecks()
   // Reclaims dead lanes on a timer. Unref'd, warms up before its first

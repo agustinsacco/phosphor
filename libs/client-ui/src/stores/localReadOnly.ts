@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { ipcErrorText } from '@phosphor/shared/errors'
 import type { LocalMachineStatus } from '@phosphor/shared/ipc'
 
 /** The one line a read-only This Mac shows where a lane would start. */
@@ -40,4 +41,14 @@ export function useLocalReadOnly(): boolean {
 export function localReadOnly(): boolean {
   follow()
   return useReadOnlyStore.getState().readOnly
+}
+
+/** Main's read-only refusal, as it crosses IPC. */
+export function isLocalReadOnlyRefusal(error: unknown): boolean {
+  return ipcErrorText(error).includes(LOCAL_READ_ONLY_LINE)
+}
+
+/** Before a lane write of several steps: refuse while read-only, so none of them runs. */
+export function assertLocalLaneWrites(): void {
+  if (localReadOnly()) throw new Error(LOCAL_READ_ONLY_LINE)
 }

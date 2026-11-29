@@ -1,5 +1,6 @@
 import { RoutineScheduler as PortableScheduler } from '@phosphor/session-runtime/routines/scheduler'
 import { shutdownApproval } from '../shutdown-approval'
+import { inAppReadOnly } from '../local-machine/mode'
 import type { RoutineRun } from '@shared/routines'
 import type { RoutineRepository } from '@phosphor/session-runtime/routines/repository'
 import type { RoutineExecutor } from '@phosphor/session-runtime/routines/scheduler'
@@ -14,5 +15,10 @@ export class RoutineScheduler extends PortableScheduler {
     notify: (run: RoutineRun) => void = () => {},
   ) {
     super(repository, execute, changed, now, notify, shutdownApproval)
+  }
+
+  /** Read-only in-app (the merge question is pending): routines stay readable, no run launches. */
+  override tick(): void {
+    if (!inAppReadOnly()) super.tick()
   }
 }

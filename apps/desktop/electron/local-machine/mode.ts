@@ -103,5 +103,14 @@ export function inAppReadOnly(): boolean {
  */
 export function assertInAppLaneWrite(action: string): void {
   assertInAppRuntime(action)
+  assertNotReadOnly(action)
+}
+
+/**
+ * The read-only half alone, for pi spawns daemon mode still runs in Desktop
+ * (session-less probes a lane move asks): pi boots against the shared agent
+ * folder, writing its auth, model store and declared packages.
+ */
+export function assertNotReadOnly(action: string): void {
   if (inAppReadOnly()) throw new InAppRuntimeRefused(action, 'read-only')
 }

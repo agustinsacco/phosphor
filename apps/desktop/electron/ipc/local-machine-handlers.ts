@@ -125,13 +125,13 @@ async function action(current: LocalMachineGate, name: LocalMachineAction): Prom
   )
     return current.retry()
   if (base.mode === 'in-app') {
-    if (name === 'consent-migration' && base.migration === 'consent-needed')
+    if (name === 'consent-migration' && base.migration === 'consent-needed' && !base.otherService)
       return current.consent()
     if (name === 'restart-to-finish' && base.migration === 'committed') return restartToFinish()
   }
   if (
     name === 'export-diagnostics' &&
-    (base.migration === 'failed' || base.migration === 'repairing')
+    (base.migration === 'failed' || base.migration === 'repairing' || base.readOnly)
   )
     return exportServiceDiagnostics(snapshot())
   if (base.mode !== 'daemon') return refused('This action is not available now.')

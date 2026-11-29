@@ -6,7 +6,7 @@ import { openBrainStore } from '@phosphor/memory-engine/store'
 import { loadSqlite } from '@phosphor/session-runtime/sqlite'
 import { sessionDirForCwd } from '@phosphor/session-runtime/pi/pi-paths'
 import { desktopBrainApp } from './app-service'
-import { localRuntimeMode } from '../local-machine/mode'
+import { inAppReadOnly, localRuntimeMode } from '../local-machine/mode'
 import { registry } from '../registry'
 import { log } from '../debug-log'
 import { broadcast } from '../broadcast'
@@ -96,6 +96,8 @@ async function construct(): Promise<BrainService> {
         skill: join(root, 'skills/brain-agent'),
       },
       agent: agentLane(brainLaneFolder(app.getPath('userData'))),
+      // Read-only: the Brain lane cannot start, so no automatic check is scheduled to fail.
+      automatic: () => !inAppReadOnly(),
       log: (message, data) => log('brain', message, data),
     })
   } catch (error) {

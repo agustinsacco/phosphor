@@ -25,6 +25,12 @@ export function waitingLanesLine(status: LocalMachineStatus): string | null {
 export const CONSENT_LINE =
   'Another Phosphor service already runs lanes on this Mac. Continue setup in Settings → Advanced to move this Mac’s lanes to it.'
 
+/** Read-only, with a lock holder Desktop's owner key does not open: who it is and what to do. */
+export function otherServiceLine(other: NonNullable<LocalMachineStatus['otherService']>): string {
+  const named = [`pid ${other.pid}`, ...(other.role ? [other.role] : [])].join(', ')
+  return `Another Phosphor service (${named}) runs this Mac’s lanes, and Phosphor can’t reach it. Add it as a machine or stop it, then restart Phosphor.`
+}
+
 /** The locked reason in one line, when it is not an action the card offers itself. */
 export function lockedReasonLine(status: LocalMachineStatus): string | null {
   switch (status.blocked?.reason) {

@@ -175,6 +175,12 @@ export interface LocalMachineStatus {
    * may own until the merge question is answered and Phosphor restarts.
    */
   readOnly?: true
+  /**
+   * With `readOnly`: the service holding the owner lock when Desktop's owner
+   * key does not open it, so **Continue setup** cannot release it. `role` is
+   * the program its lock record names.
+   */
+  otherService?: { pid: number; role?: string }
 }
 
 export interface LocalMachineRefusal {

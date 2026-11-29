@@ -4,6 +4,7 @@ import {
   LOCKED_HEADLINE,
   limitsLines,
   lockedReasonLine,
+  otherServiceLine,
   refusalLines,
   waitingLanesLine,
 } from '@/lib/localMachineNotice'
@@ -21,7 +22,7 @@ function Notice() {
         : status.mode === 'in-app' && status.migration === 'failed' && status.refusal
           ? refusalLines(status.refusal)
           : status.mode === 'in-app' && status.migration === 'consent-needed'
-            ? [CONSENT_LINE]
+            ? [status.otherService ? otherServiceLine(status.otherService) : CONSENT_LINE]
             : []
   const shown = lines.filter((line): line is string => !!line)
   if (!shown.length) return null

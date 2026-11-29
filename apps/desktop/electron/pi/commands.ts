@@ -19,6 +19,7 @@
  * changes the answer (`apps/desktop/electron/pi/catalogue.ts`).
  */
 import { PiRpcClient } from './desktop-rpc-client'
+import { assertNotReadOnly } from '../local-machine/mode'
 import { createTtlCache, type TtlCache } from './ttl-cache'
 import type { RpcResponse, RpcResponseDataMap, RpcSlashCommand } from '@shared/rpc'
 
@@ -47,6 +48,7 @@ export interface CommandProbeOptions {
 /** pi's answer, or null when there is no pi or pi did not answer successfully. */
 async function askCommands(options: CommandProbeOptions): Promise<RpcSlashCommand[] | null> {
   if (!options.binaryPath && !options.prefixArgs) return null
+  assertNotReadOnly('ask pi for its commands')
   const client = new PiRpcClient({
     cwd: options.workspacePath ?? process.cwd(),
     ...(options.binaryPath ? { binaryPath: options.binaryPath } : {}),

@@ -287,7 +287,7 @@ change a one-sentence reason. Its working rules live in `AGENTS.md` in that fold
 edit those rules in its lane. The next message uses the saved file. A missing file gets the
 default. An upgrade replaces the exact v7 default, byte for byte, but leaves custom rules alone.
 
-The Brain lane runs in Desktop on This Mac in both modes, except while This Mac is [read-only](local-service.md#read-only-until-the-merge-question-is-answered) with the merge question pending. After This Mac moves to the
+The Brain lane runs in Desktop on This Mac in both modes, except while This Mac is [read-only](local-service.md#read-only-until-the-merge-question-is-answered) with the merge question pending. Then no automatic check is scheduled, so no failed run is recorded and the daily limit is untouched; a manual **Defrag** that needs Brain Agent fails with the read-only line. After This Mac moves to the
 [Phosphor service](local-service.md), it is the one lane Desktop still starts itself: the
 registry admits only `<real userData>/brain/Brain` by real path (`isDesktopBrainLane` in
 `apps/desktop/electron/brain/lane-folder.ts`). There it stays Desktop-private: not in the

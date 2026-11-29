@@ -16,6 +16,8 @@ export interface LaneRemovalRun<L extends { path: string; title: string }> {
   prepare(): Promise<RemoveLane<L>>
   /** The row text for a lane that was kept. */
   failureText(error: unknown): string
+  /** A failure no later lane can avoid (This Mac read-only): the run ends at its row. */
+  endsRun?(error: unknown): boolean
   /** After the last lane, before the run unlocks: each owner's cleanup and rescan. */
   finish?(results: LaneDeleteResult[]): Promise<void>
 }
@@ -74,6 +76,7 @@ export async function runLaneRemoval<L extends { path: string; title: string }>(
           ok: false,
           error: run.failureText(error),
         })
+        if (run.endsRun?.(error)) break
       }
       publish(lane)
     }

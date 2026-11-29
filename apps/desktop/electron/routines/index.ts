@@ -19,7 +19,8 @@ export function routinesFileName(): 'routines.sqlite' | 'routines-dev.sqlite' {
   return !app.isPackaged && !piStubPath() ? 'routines-dev.sqlite' : 'routines.sqlite'
 }
 
-export function startRoutines(): void {
+/** Opens the routines database; `schedule: false` reads it without recovering or running anything. */
+export function startRoutines({ schedule = true }: { schedule?: boolean } = {}): void {
   try {
     const directory = app.getPath('userData')
     mkdirSync(directory, { recursive: true })
@@ -32,7 +33,7 @@ export function startRoutines(): void {
       }).show()
     })
     configureRoutineBackground(repository.background())
-    scheduler.start()
+    if (schedule) scheduler.start()
   } catch (cause) {
     error = `Routines unavailable: ${String(cause)}`
     log('routines', 'startup failed', { error })

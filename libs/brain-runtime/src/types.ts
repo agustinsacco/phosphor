@@ -51,6 +51,11 @@ export interface BrainServiceOptions {
   curator?: { extension: string; skill: string }
   /** Runs Brain Agent's turns in the Brain lane. Absent where no Brain lane can run. */
   agent?: BrainAgentHost
+  /**
+   * False while Brain Agent cannot run (Desktop read-only, the merge question
+   * pending): no automatic check is scheduled. Absent means always on.
+   */
+  automatic?: () => boolean
   /** Called whenever status changes (queue, download, saved reads), so the UI can refresh. */
   onChange?: () => void
   log?: (message: string, data?: Record<string, unknown>) => void

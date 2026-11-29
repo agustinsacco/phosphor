@@ -1,6 +1,7 @@
 import { PiRpcClient } from './desktop-rpc-client'
 import { piProcessEnv } from '@phosphor/session-runtime/pi/shell-env'
 import { log } from '../debug-log'
+import { assertNotReadOnly } from '../local-machine/mode'
 import type { Model, ModelCost, RpcResponse, RpcResponseDataMap } from '@shared/rpc'
 
 /** One selectable model, for pickers that have no live pi process to ask. */
@@ -149,6 +150,8 @@ export async function listModelsViaRpc(
   env?: Record<string, string>,
   cwd = process.cwd(),
 ): Promise<CatalogueModel[]> {
+  // Read-only: the catalogue falls back to models.json, as for a pi that cannot launch.
+  assertNotReadOnly('ask pi for its models')
   const client = new PiRpcClient({
     cwd,
     binaryPath,

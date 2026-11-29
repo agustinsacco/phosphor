@@ -8,6 +8,7 @@ import { Button, SectionTitle } from '@/components/form'
 import {
   LOCKED_HEADLINE,
   limitsLines,
+  otherServiceLine,
   refusalLines,
   waitingLanesLine,
 } from '@/lib/localMachineNotice'
@@ -126,6 +127,13 @@ function migrationRow(status: LocalMachineStatus, button: Click) {
         </>
       )
     case 'consent-needed':
+      if (status.otherService)
+        return (
+          <>
+            <p>{otherServiceLine(status.otherService)}</p>
+            {button('export-diagnostics', 'Export diagnostics')}
+          </>
+        )
       return (
         <>
           <p>{notice['other-daemon']}</p>

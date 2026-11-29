@@ -22,6 +22,8 @@ export const READ_ONLY_REFUSED: ReadonlySet<IpcInvokeChannel> = new Set<IpcInvok
   // Worktrees for lanes.
   'git:addWorktree',
   'git:createLaneWorktree',
+  // The service may run a lane in it; Desktop's empty registry cannot tell.
+  'git:removeWorktree',
   'sessions:restoreWorktree',
   'sessions:recreateWorktree',
   // Routine runs and the lanes a routine deletes with it.
