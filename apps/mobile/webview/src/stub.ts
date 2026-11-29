@@ -6,7 +6,7 @@ import type {
   PhosphorPlatform,
 } from '@phosphor/shared/ipc'
 import { MOBILE_BRIDGE_UPDATE } from '@phosphor/shared/mobile-bridge'
-import { createApprovals, NOT_ANSWERED } from './approvals'
+import { createApprovals } from './approvals'
 import { createCalls, type Call } from './calls'
 import { createPreviews } from './previews'
 import { createTopics, realmSurface, type RealmTopics } from './surface'
@@ -108,7 +108,10 @@ export function createRealmStub(wire: RealmWire, options: RealmStubOptions) {
         if (message.replyTo !== 1 || started) return calls.settle(message)
         return start(message)
       case 'events':
-        for (const event of message.events) topics.emit(event.topic, event.args)
+        for (const event of message.events) {
+          approvals.observe(event.topic, event.args)
+          topics.emit(event.topic, event.args)
+        }
         wire.send({ type: 'ack', replyTo: message.seq })
         return
       case 'back':
@@ -138,7 +141,6 @@ export function createRealmStub(wire: RealmWire, options: RealmStubOptions) {
     const local = REALM_CHANNELS[channel]
     if (local) return local(args)
     const review = approvals.intercept(channel, args)
-    if (review === 'refused') return Promise.reject(new Error(NOT_ANSWERED))
     return new Promise((resolve, reject) =>
       calls.add({ channel, args: wireArgs(args), ...(review && { review }), resolve, reject }),
     )
