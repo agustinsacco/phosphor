@@ -15,11 +15,17 @@ for dir in platforms/android-37.0 build-tools/37.0.0 ndk/27.1.12297006 cmake/3.2
 done
 rm -rf "$stage"
 mkdir -p "$stage"
-git -C "$root" archive HEAD apps/mobile libs/shared libs/host-client | tar -x -C "$stage"
+# The WebView realm also needs the shared UI, the libraries it imports and the Vite policy.
+git -C "$root" archive HEAD apps/mobile libs/shared libs/host-client libs/remote-api \
+  libs/client-ui libs/pi-extensions tools/vite | tar -x -C "$stage"
+# The realm builds from these committed sources with the checkout's root install (Vite, React,
+# Tailwind): never from apps/web, and never with a second root install.
+ln -s "$root/node_modules" "$stage/node_modules"
 cd "$stage/apps/mobile"
 python3 "$here/stage.py"
 # qa-only source/config must never be used by the checkout's real build.
 npm ci --include=dev --no-audit --no-fund
+npm run build:webview
 node_modules/.bin/tsc --types node --noEmit -p tsconfig.json
 node_modules/.bin/expo prebuild --platform android --clean --no-install
 cd android
