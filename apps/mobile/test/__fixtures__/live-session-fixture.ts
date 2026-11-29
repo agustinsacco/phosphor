@@ -26,7 +26,11 @@ export async function liveSession() {
     openAuthSession: async (_, url) => ({ type: 'success', url: url + '&code=fixture' }),
     socket: wire.socket,
     lifecycle: device,
-    localAuth: { enrolledLevel: async () => 'secret', foreground: device.active, authenticate },
+    localAuth: {
+      enrolledLevel: async () => 'biometric-strong',
+      foreground: device.active,
+      authenticate,
+    },
     haptics: { impact: async () => {}, selection: async () => {}, notification: async () => {} },
     push: {
       permission: async () => 'denied',
