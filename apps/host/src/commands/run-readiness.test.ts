@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeMachine, type FakeMachine } from '../__fixtures__/machine'
 import { loadHostConfig } from '../config/load'
 import type { ProbeResult } from '../machine/probe'
-import { createRunReadiness } from './run-readiness'
+import { routeRepairAllowed } from '../machine/tailscale-repair'
+import { createRunReadiness, runReach } from './run-readiness'
 
 const name = 'bee.tail123.ts.net'
 const status = JSON.stringify({
@@ -117,5 +118,43 @@ describe('createRunReadiness', () => {
       outcome: 'failed',
       exitCode: 75,
     })
+  })
+})
+
+describe('runReach', () => {
+  const reachContext = (ports: ReturnType<typeof tailscaled>) => ({
+    configPath: machine.configPath,
+    uid: process.getuid?.(),
+    env: machine.hostEnv,
+    platform: 'darwin' as const,
+    heartbeat: {
+      readinessPorts: {
+        probe: ports.probe,
+        which: async (binary: string) => (binary === 'tailscale' ? '/fake/tailscale' : null),
+        isNodeScript: async () => false,
+        isFile: async () => false,
+        resolve: async () => null,
+      },
+    },
+  })
+
+  it('enables the Host’s route, lifts a recorded disable and reports the endpoint', async () => {
+    writeFileSync(join(dirname(machine.configPath), 'tailscale-off.json'), '{"version":1}', {
+      mode: 0o600,
+    })
+    const ports = tailscaled()
+    expect(await runReach(reachContext(ports))).toMatchObject({
+      exitCode: 0,
+      state: 'ours',
+      endpoint: `https://${name}:47615`,
+    })
+    expect(ports.changes().map((call) => call[1])).toEqual([enableArgs])
+    expect(routeRepairAllowed(machine.configPath, process.getuid?.())).toBe(true)
+  })
+
+  it('returns the enable’s refusal without an endpoint', async () => {
+    const outcome = await runReach(reachContext(tailscaled(1)))
+    expect(outcome).toMatchObject({ exitCode: 75, state: 'absent', endpoint: null })
+    expect(outcome.message).toContain('could not be changed')
   })
 })
