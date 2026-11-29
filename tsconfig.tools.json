@@ -4,7 +4,6 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["node"],
     "allowJs": true,
-    // tools/mobile-e2e/bench runs under Node type stripping, which needs `.ts` specifiers.
     "allowImportingTsExtensions": true
   },
   "include": [

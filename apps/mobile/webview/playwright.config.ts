@@ -10,7 +10,7 @@ const config = resolve(__dirname, 'e2e/vite.config.mts')
 
 /**
  * The shared compact shell through the realm entry: the page half is the packaged realm's,
- * the trusted half an in-page fake broker over the shared fake Host (e2e/client).
+ * the trusted half an in-page fake broker over the shared fake Host (e2e/__fixtures__).
  */
 export default defineConfig({
   testDir: './e2e',
