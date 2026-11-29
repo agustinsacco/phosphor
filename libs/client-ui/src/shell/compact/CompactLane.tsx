@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { useLayoutStore } from '@/stores/layout'
 import { TooltipButton } from '@/components/Tooltip'
-import { lazy, Suspense, useLayoutEffect, useMemo } from 'react'
+import { lazy, Suspense, useLayoutEffect, useMemo, useState } from 'react'
 import { useSessionsStore } from '@/stores/sessions'
 import { releaseHostLaneNav, useHostLaneOpenInFlight } from '@/stores/hostLaneOpen'
 import { WaitingPane } from '@/components/Waiting'
@@ -140,6 +140,10 @@ function LanePanes({
   // also carries the lane's controls; wider browsers keep tabs and Desktop's control row.
   const tabs = usePlatform().formFactor !== 'compact'
   const panes = useCompactLanePanes()
+  // Chat mounts when this lane first shows it, never under a pane opened directly.
+  const [chatShown, setChatShown] = useState<string | null>(null)
+  if (pane === 'chat' && chatShown !== session.phosphorId) setChatShown(session.phosphorId)
+  const chatMounted = pane === 'chat' || chatShown === session.phosphorId
   return (
     <div className="flex h-full min-h-0 flex-col">
       {tabs && (
@@ -164,18 +168,20 @@ function LanePanes({
           />
         </nav>
       )}
-      {/* Chat stays mounted under the other panes, as Desktop's chat does under a
-          global page: coming back finds the transcript where the reader left it. */}
+      {/* Once shown, Chat stays mounted under the other panes, as Desktop's chat does
+          under a global page: coming back finds the transcript where the reader left it. */}
       <div className="relative min-h-0 flex-1">
-        <div className={clsx('h-full', pane !== 'chat' && 'invisible')} inert={pane !== 'chat'}>
-          <ChatView
-            key={session.phosphorId}
-            sessionId={session.phosphorId}
-            workspacePath={session.workspacePath}
-            laneControls={tabs ? 'row' : 'header'}
-            covered={pane !== 'chat'}
-          />
-        </div>
+        {chatMounted && (
+          <div className={clsx('h-full', pane !== 'chat' && 'invisible')} inert={pane !== 'chat'}>
+            <ChatView
+              key={session.phosphorId}
+              sessionId={session.phosphorId}
+              workspacePath={session.workspacePath}
+              laneControls={tabs ? 'row' : 'header'}
+              covered={pane !== 'chat'}
+            />
+          </div>
+        )}
         {pane !== 'chat' && (
           <div className="bg-bg absolute inset-0">
             <OtherPane pane={pane} session={session} />
