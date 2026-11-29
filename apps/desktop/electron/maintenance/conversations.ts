@@ -1,5 +1,6 @@
 import {
   discoverRetainedWorkspaces,
+  discoverRetainedWorkspacesStrict,
   sessionCwd,
 } from '@phosphor/session-runtime/lanes/visible-lanes'
 import { existsSync, readdirSync, statSync } from 'node:fs'
@@ -95,15 +96,19 @@ export async function setCompleted(path: string, completed: boolean): Promise<vo
   })
 }
 
+const removalsOf = (repoPath: string) =>
+  history()
+    .get('removals')
+    .filter((r) => r.repoPath === repoPath)
+    .map((r) => r.path)
+
 export function retainedWorkspaces(repoPath: string) {
-  return discoverRetainedWorkspaces(
-    repoPath,
-    piSessionsRoot(),
-    history()
-      .get('removals')
-      .filter((r) => r.repoPath === repoPath)
-      .map((r) => r.path),
-  )
+  return discoverRetainedWorkspaces(repoPath, piSessionsRoot(), removalsOf(repoPath))
+}
+
+/** This Mac's move: what cannot be read rejects, so the scan counts the repository incomplete. */
+export function retainedWorkspacesStrict(repoPath: string) {
+  return discoverRetainedWorkspacesStrict(repoPath, piSessionsRoot(), removalsOf(repoPath))
 }
 
 /** Small synchronous final guard after Git's last async scan, immediately before remove. */

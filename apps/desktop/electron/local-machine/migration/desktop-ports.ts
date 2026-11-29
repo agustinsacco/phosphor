@@ -14,7 +14,7 @@ import { listSandboxFolders } from '@phosphor/session-runtime/sandboxes/folders'
 import { log } from '../../debug-log'
 import { daemonRoots } from '../../daemon/roots'
 import { listWorktrees } from '../../fs/git-worktrees'
-import { retainedWorkspaces } from '../../maintenance/conversations'
+import { retainedWorkspacesStrict } from '../../maintenance/conversations'
 import {
   listSessions,
   parseSessionFile,
@@ -198,7 +198,7 @@ export function desktopGatePorts(postCommit: PostCommitSteps): GatePorts {
       realpath,
       listSessions,
       listWorktrees,
-      retainedWorkspaces,
+      retainedWorkspaces: retainedWorkspacesStrict,
       archives: () => lanes.list(),
       sessionFiles,
       isSession: async (path) => (await parseSessionFile(path, 0)) !== null,
