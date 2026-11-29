@@ -8,7 +8,7 @@ import { Markdown } from '@/components/markdown/Markdown'
 import { CodeBlock } from '@/components/markdown/CodeBlock'
 import { MermaidBlock } from '@/components/markdown/MermaidBlock'
 import { ChartBlock } from '@/components/markdown/ChartBlock'
-import { SandboxedHtml } from '@/components/SandboxedHtml'
+import { HtmlSource, SandboxedHtml } from '@/components/SandboxedHtml'
 import { relativeTimeShort } from '@/lib/time'
 import type { Artifact } from '@/stores/artifacts'
 import { artifactGlyph, artifactLanguage } from './artifactKinds'
@@ -102,6 +102,8 @@ export function ArtifactPreview({
   content: string
 }): React.JSX.Element {
   const platform = usePlatform()
+  if (!platform.htmlPreview && (artifact.type === 'html' || artifact.type === 'svg'))
+    return <HtmlSource html={content} className="bg-bg h-full w-full" />
   if (!platform.scriptedArtifacts && (artifact.type === 'html' || artifact.type === 'svg'))
     return (
       <div className="flex h-full flex-col">

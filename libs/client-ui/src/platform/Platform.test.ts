@@ -75,6 +75,7 @@ it("the Expo app differs from the browser only in what its native side owns or d
   expect(differing(COMPACT_PLATFORM, EXPO_PLATFORM)).toEqual([
     'cancelSignIn',
     'deviceSettings',
+    'htmlPreview',
     'installableApp',
     'machineSettings',
     'notificationPermission',
@@ -104,3 +105,14 @@ it.each([
     )
   },
 )
+
+/* Model HTML previews on Desktop and in the browser; the phone app shows its source. */
+it.each([
+  ['DESKTOP_PLATFORM', DESKTOP_PLATFORM, true],
+  ['COMPACT_PLATFORM', COMPACT_PLATFORM, true],
+  ['WIDE_BROWSER_PLATFORM', WIDE_BROWSER_PLATFORM, true],
+  ['EXPO_PLATFORM', EXPO_PLATFORM, false],
+  ['EXPO_WIDE_PLATFORM', EXPO_WIDE_PLATFORM, false],
+] as const)('%s declares htmlPreview', (_, platform, value) => {
+  expect(platform.htmlPreview).toBe(value)
+})

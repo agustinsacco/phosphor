@@ -9,6 +9,11 @@ export interface Platform {
   fileEditing: boolean
   terminal: boolean
   scriptedArtifacts: boolean
+  /**
+   * Model-authored HTML and SVG render as a preview (scripted where `scriptedArtifacts`,
+   * static otherwise). Without it they show as inert source: no Blob, frame or staging.
+   */
+  htmlPreview: boolean
   /** Image clipboard access is native rather than a permission-gated browser API. */
   nativeImageClipboard: boolean
   /**
@@ -55,6 +60,7 @@ export const DESKTOP_PLATFORM: Platform = Object.freeze({
   fileEditing: true,
   terminal: true,
   scriptedArtifacts: true,
+  htmlPreview: true,
   nativeImageClipboard: true,
   nativeFiles: true,
   machineSettings: true,
@@ -95,6 +101,7 @@ export const COMPACT_PLATFORM: Platform = Object.freeze({
   // Host shells over the Host connection; a browser never opens a local one.
   terminal: true,
   scriptedArtifacts: false,
+  htmlPreview: true,
   nativeImageClipboard: false,
   nativeFiles: false,
   // Host settings over the Host connection, after the explicit configuration access request.
@@ -123,14 +130,15 @@ export const WIDE_BROWSER_PLATFORM: Platform = Object.freeze({
 /**
  * The phone app (Expo) hosts the compact shell. Its native side owns installation,
  * notification permission and sign-in's system browser, so the page can cancel a
- * sign-in but never install itself or ask for permission. Terminal and Host configuration
- * are not admitted to its page. Machine management (enroll, rename, reach, remove) stays:
+ * sign-in but never install itself or ask for permission. Terminal, Host configuration
+ * and HTML previews are not admitted to its page. Machine management (enroll, rename, reach, remove) stays:
  * it needs only Control, not `machineSettings`.
  */
 export const EXPO_PLATFORM: Platform = Object.freeze({
   ...COMPACT_PLATFORM,
   terminal: false,
   machineSettings: false,
+  htmlPreview: false,
   installableApp: false,
   cancelSignIn: true,
   notificationPermission: false,

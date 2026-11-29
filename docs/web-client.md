@@ -261,7 +261,9 @@ app-wide shortcut set (`appShortcuts`), and no Cancel while signing in (`cancelS
 notification permission (its native side owns both), offers Cancel while a sign-in
 waits on the system browser, and declares `deviceSettings` for its own device
 section; it admits no terminal and no Host configuration (`terminal`,
-`machineSettings`). Machine management (add, rename, reach, remove) needs only
+`machineSettings`), and shows model-authored HTML and SVG (artifacts, ` ```html `
+blocks, Host files) as escaped source, with no Blob, frame or staging request
+(`htmlPreview`). Machine management (add, rename, reach, remove) needs only
 Control, not `machineSettings`, so the phone app keeps it. `dismissTopLayer()` in
 `components/Modal.tsx` closes what Escape would close, for a Back that is not a key.
 The Settings page frames Desktop's `SettingsSurface`: the same search field, section
