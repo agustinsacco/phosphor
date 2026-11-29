@@ -1,7 +1,8 @@
-import { lstatSync } from 'node:fs'
+import { lstatSync, readdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { hostStateDirectory } from '@phosphor/shared/host-local'
 import { errnoIs } from '../fs-safety'
+import { readBounded } from './files'
 
 /** A pathless requirement shared by all installers, independent of the caller's XDG root. */
 export const BRAIN_COMPATIBILITY_PIN = '.brain-required'
@@ -26,12 +27,53 @@ function safeStateFolder(path: string): boolean {
   return true
 }
 
-/** Presence is enough to stop an ordinary replacement; a malformed pin cannot opt out. */
+const MOVE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+/** The exact record a Host's `abort` writes for a move that never reached `verify`. */
+const abortedBeforeVerify = (id: string) =>
+  new RegExp(
+    `^\\{"version":1,"migrationId":"${id}","state":"aborted","sourceSchema":[78],` +
+      '"sourceGeneration":"[A-Za-z0-9._:-]{1,200}",' +
+      '"desktopVersion":"[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}([-+][0-9A-Za-z.-]{1,64})?"\\}\\n$',
+  )
+
+function abortedBeforeVerifyMove(root: string, id: string): boolean {
+  const move = join(root, id)
+  if (!MOVE_ID.test(id) || !lstatSync(move).isDirectory()) return false
+  const entries = readdirSync(move)
+  if (entries.length !== 1 || entries[0] !== 'state.json') return false
+  const record = join(move, 'state.json')
+  const info = lstatSync(record)
+  return (
+    info.isFile() && info.nlink === 1 && abortedBeforeVerify(id).test(readBounded(record, 1024))
+  )
+}
+
+/**
+ * Whether `brain-handover` holds only moves aborted before `verify` (or nothing, after an
+ * aborted claim). Such a move never pinned the install nor owned a Brain, so it is history. A
+ * claim, any other state or entry, a link or an unreadable record still requires a qualified
+ * bundle. Mirrored by `history_only_handover` in tools/host-release/install.sh.in.
+ */
+function historyOnlyHandover(root: string): boolean {
+  try {
+    if (!lstatSync(root).isDirectory()) return false
+    return readdirSync(root).every((id) => abortedBeforeVerifyMove(root, id))
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Presence is enough to stop an ordinary replacement; a malformed pin cannot opt out. History is
+ * read before `brain`: a move that begins after the scan is no different from an empty state, and
+ * its `verify` pins under the install lock this caller holds, against the selected release.
+ */
 export function requiresBrainCompatibility(lib: string, home: string, state: string): boolean {
   if (statIfPresent(join(lib, BRAIN_COMPATIBILITY_PIN))) return true
-  return [resolve(state), resolve(hostStateDirectory({}, home))].some(
-    (path) =>
-      safeStateFolder(path) &&
-      ['brain', 'brain-handover'].some((name) => statIfPresent(join(path, name)) !== undefined),
-  )
+  return [resolve(state), resolve(hostStateDirectory({}, home))].some((path) => {
+    if (!safeStateFolder(path)) return false
+    const handover = join(path, 'brain-handover')
+    if (statIfPresent(handover) && !historyOnlyHandover(handover)) return true
+    return statIfPresent(join(path, 'brain')) !== undefined
+  })
 }

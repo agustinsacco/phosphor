@@ -13,6 +13,10 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { fixture } from '../update/__fixtures__/release'
 import { selectLocalBrainOwner } from '@phosphor/session-runtime/brain/local-owner'
+import {
+  abortedBeforeVerifyRecord,
+  writeAbortedBeforeVerify,
+} from '@phosphor/session-runtime/host-install/__fixtures__/brain-handover-history'
 import { acquireInstallLock } from '@phosphor/session-runtime/host-install/lock'
 import { ownerLockPorts } from '@phosphor/session-runtime/owner-lock/owner-lock'
 import { HOST_PATH_BLOCK } from '../machine/shell-path'
@@ -429,3 +433,21 @@ it.each(['noncanonical', 'hard link', 'foreign sibling'])(
       expect(readFileSync(join(state, 'brain-owner.json.Ledger'), 'utf8')).toBe('keep')
   },
 )
+
+it('uninstalls after a move aborted before verify and keeps its history', async () => {
+  const f = setup()
+  const state = join(f.home, '.local/state/phosphor-host')
+  const record = join(writeAbortedBeforeVerify(state), 'state.json')
+  expect(await runUninstall(f.context)).toBe(0)
+  expect(existsSync(f.lib)).toBe(false)
+  expect(readFileSync(record, 'utf8')).toBe(abortedBeforeVerifyRecord())
+})
+
+it('refuses uninstall when the aborted history sits beside a live claim', async () => {
+  const f = setup()
+  const state = join(f.home, '.local/state/phosphor-host')
+  writeAbortedBeforeVerify(state)
+  writeFileSync(join(state, 'brain-handover/active.json'), JSON.stringify({ migrationId: moveId }))
+  expect(await runUninstall(f.context)).toBe(75)
+  expect(existsSync(f.lib)).toBe(true)
+})

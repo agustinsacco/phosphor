@@ -257,6 +257,12 @@ record, which fences the target. `abort` with that exact migration id deletes th
 and releases the claim (it answers `none`). Another id, or a marker that names the id, leaves the
 claim in place.
 
+**Aborted before `verify`:** the service pins its install only at `verify` and `commit`, and
+Desktop asks for the `pin` before tombstoning, so a move aborted earlier has pinned nothing.
+Its record, or the empty `<state>/brain-handover/` an aborted claim leaves, does not stop an
+ordinary update, install or uninstall
+([Updates, rollback and repair](host-brain-packaging.md#updates-rollback-and-repair)).
+
 **Downgrades.** An older Desktop that predates the move sees the tombstone and refuses Brain,
 leaving the file as it is. A fresh service choice installs the same downgrade fence without replacing a legacy file.
 A service that predates native Brain can still use the attested legacy bridge while Desktop owns
