@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { WriteLane } from '@phosphor/host-client/ports'
 import { REMOTE_UNAVAILABLE } from '@phosphor/host-client/lane-ops'
-import { createBrowserHandlers } from './handlers'
+import { createBrowserHandlers } from '@phosphor/remote-api/handlers'
 
 const root = 'host:12345678-1234-4234-8234-123456789012/0123456789abcdef'
 
@@ -12,7 +12,7 @@ function setup(lane: WriteLane | null) {
   const handlers = createBrowserHandlers({
     ...{ control: proxy, hosts: proxy, resources: proxy, prefs: proxy, drafts: proxy },
     lanes: { readLane },
-    window: () => proxy,
+    laneWindow: () => proxy,
     openExternal: () => {},
     broadcastLogout: () => {},
     machinesChanged: () => {},

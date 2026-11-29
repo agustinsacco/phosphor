@@ -22,6 +22,7 @@ export const ALL_PROJECTS = [
   'desktop',
   'host',
   'host-client',
+  'remote-api',
   'pi-extensions',
   'runtime',
   'schema',

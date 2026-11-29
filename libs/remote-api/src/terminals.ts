@@ -2,7 +2,7 @@ import type { IpcInvokeMap } from '@phosphor/shared/ipc'
 import { REMOTE_UNAVAILABLE } from '@phosphor/host-client/lane-ops'
 import type { RemoteLanes } from '@phosphor/host-client/remote-lanes'
 import { createRemoteTerminals } from '@phosphor/host-client/terminals/terminals'
-import type { BrowserControl } from './control'
+import type { RemoteControl } from './control-port'
 import type { createBrowserEvents } from './events'
 import type { BrowserHosts } from './hosts'
 
@@ -18,11 +18,13 @@ const WINDOW = 1
 export function createBrowserTerminals(ports: {
   hosts: Pick<BrowserHosts, 'connection'>
   lanes: Pick<RemoteLanes, 'terminalLane'>
-  control: Pick<BrowserControl, 'session'>
+  control: Pick<RemoteControl, 'session'>
+  randomUUID: () => string
   events: Pick<ReturnType<typeof createBrowserEvents>, 'emit'>
 }) {
   const bridge = createRemoteTerminals({
     connection: ports.hosts.connection,
+    randomUUID: ports.randomUUID,
     lane: (windowId, sessionId, workspace) =>
       ports.lanes.terminalLane(windowId, sessionId, workspace),
     clientId: () => ports.control.session()?.clientId ?? null,

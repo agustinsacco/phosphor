@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import { IPC_WEB } from '@phosphor/shared/ipc-web'
 import type { RemoteLanes } from '@phosphor/host-client/remote-lanes'
-import { createBrowserHandlers } from './handlers'
-import { createBrowserResources } from './resources'
-import type { BrowserHosts } from './hosts'
+import { createBrowserHandlers } from '@phosphor/remote-api/handlers'
+import { createBrowserResources } from '@phosphor/remote-api/resources'
+import type { BrowserHosts } from '@phosphor/remote-api/hosts'
 
 const FOLDER_CHANNELS = [
   'hosts:listFolders',
@@ -61,7 +61,7 @@ function setup() {
   const handlers = createBrowserHandlers({
     ...{ control: proxy, hosts: proxy, lanes: proxy, prefs: proxy, drafts: proxy },
     resources,
-    window: () => proxy,
+    laneWindow: () => proxy,
     openExternal: () => {},
     broadcastLogout: () => {},
     machinesChanged: () => {},

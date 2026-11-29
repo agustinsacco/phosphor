@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { browserEffects } from './browser-effects'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   BROWSER_FILE_BYTES,
@@ -6,7 +7,7 @@ import {
   FILE_BYTES_LIMITS,
 } from '@phosphor/shared/host-protocol-file-bytes'
 import type { RemoteLanes } from '@phosphor/host-client/remote-lanes'
-import { createBrowserFileBytes } from './file-bytes'
+import { createBrowserFileBytes } from '@phosphor/remote-api/file-bytes'
 
 const saved = vi.hoisted(() => [] as { name: string; data: Uint8Array }[])
 vi.mock('@phosphor/shared/download', () => ({
@@ -67,7 +68,7 @@ afterEach(() => vi.restoreAllMocks())
 
 it('downloads a Host file as a browser download, under its own name, with its progress', async () => {
   const { lanes, calls } = host(STEP + 10)
-  const bytes = createBrowserFileBytes({ lanes, progress })
+  const bytes = createBrowserFileBytes({ lanes, progress, effects: browserEffects })
   await expect(
     bytes.download({ sessionId: 'remote-1', path: 'renders/clip.mp4', id: ID }),
   ).resolves.toEqual({ savedTo: 'clip.mp4' })
@@ -81,7 +82,7 @@ it('downloads a Host file as a browser download, under its own name, with its pr
 
 it('refuses a file over the browser’s cap after one chunk, and saves nothing', async () => {
   const { lanes, calls } = host(BROWSER_FILE_BYTES.downloadBytes + 1)
-  const bytes = createBrowserFileBytes({ lanes, progress })
+  const bytes = createBrowserFileBytes({ lanes, progress, effects: browserEffects })
   await expect(bytes.download({ sessionId: 'remote-1', path: 'big.bin', id: ID })).rejects.toThrow(
     FILE_BYTES_ERRORS.browserTooLarge,
   )
@@ -92,7 +93,7 @@ it('refuses a file over the browser’s cap after one chunk, and saves nothing',
 it('cancels a running download, which then saves nothing', async () => {
   let release: () => void = () => {}
   const { lanes } = host(10, new Promise<void>((r) => (release = r)))
-  const bytes = createBrowserFileBytes({ lanes, progress })
+  const bytes = createBrowserFileBytes({ lanes, progress, effects: browserEffects })
   const running = bytes.download({ sessionId: 'remote-1', path: 'a.txt', id: ID })
   bytes.cancel(ID)
   release()
@@ -102,7 +103,7 @@ it('cancels a running download, which then saves nothing', async () => {
 
 it('crosses only fixed text, and refuses a malformed request or another lane', async () => {
   const { lanes } = host(10)
-  const bytes = createBrowserFileBytes({ lanes, progress })
+  const bytes = createBrowserFileBytes({ lanes, progress, effects: browserEffects })
   await expect(bytes.download({ sessionId: 'remote-1', path: '../x', id: ID })).rejects.toThrow(
     FILE_BYTES_ERRORS.failed,
   )
@@ -113,7 +114,7 @@ it('crosses only fixed text, and refuses a malformed request or another lane', a
 
 it('previews an image as a Blob typed by its extension, never by the Host', async () => {
   const { lanes } = host(16)
-  const bytes = createBrowserFileBytes({ lanes, progress })
+  const bytes = createBrowserFileBytes({ lanes, progress, effects: browserEffects })
   await expect(bytes.previewUrl({ sessionId: 'remote-1', path: 'art/logo.png' })).resolves.toBe(
     'blob:https://app/1',
   )
@@ -125,7 +126,7 @@ it('previews an image as a Blob typed by its extension, never by the Host', asyn
 
 it('previews only images and media: never a PDF, SVG, HTML or unknown file', async () => {
   const { lanes, calls } = host(16)
-  const bytes = createBrowserFileBytes({ lanes, progress })
+  const bytes = createBrowserFileBytes({ lanes, progress, effects: browserEffects })
   for (const path of ['doc.pdf', 'logo.svg', 'page.html', 'notes.md', 'data.bin', 'a.ts'])
     await expect(bytes.previewUrl({ sessionId: 'remote-1', path })).rejects.toThrow()
   expect(calls).toHaveLength(0)
@@ -134,7 +135,7 @@ it('previews only images and media: never a PDF, SVG, HTML or unknown file', asy
 
 it('refuses a preview over its cap without making a URL', async () => {
   const { lanes, calls } = host(BROWSER_FILE_BYTES.previewBytes + 1)
-  const bytes = createBrowserFileBytes({ lanes, progress })
+  const bytes = createBrowserFileBytes({ lanes, progress, effects: browserEffects })
   await expect(bytes.previewUrl({ sessionId: 'remote-1', path: 'clip.mp4' })).rejects.toThrow()
   expect(calls).toHaveLength(1)
   expect(created).toHaveLength(0)
@@ -142,7 +143,7 @@ it('refuses a preview over its cap without making a URL', async () => {
 
 it('a newer preview of the lane revokes the last one, and another owner revokes them all', async () => {
   const { lanes } = host(16)
-  const bytes = createBrowserFileBytes({ lanes, progress })
+  const bytes = createBrowserFileBytes({ lanes, progress, effects: browserEffects })
   const first = await bytes.previewUrl({ sessionId: 'remote-1', path: 'a.png' })
   const second = await bytes.previewUrl({ sessionId: 'remote-1', path: 'b.png' })
   expect(URL.revokeObjectURL).toHaveBeenCalledWith(first)
@@ -154,7 +155,7 @@ it('a newer preview of the lane revokes the last one, and another owner revokes 
 it('another owner stops a running download', async () => {
   let release: () => void = () => {}
   const { lanes } = host(10, new Promise<void>((r) => (release = r)))
-  const bytes = createBrowserFileBytes({ lanes, progress })
+  const bytes = createBrowserFileBytes({ lanes, progress, effects: browserEffects })
   const running = bytes.download({ sessionId: 'remote-1', path: 'a.txt', id: ID })
   bytes.clear()
   release()

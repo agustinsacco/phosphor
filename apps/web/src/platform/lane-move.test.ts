@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as LaneMove from '@phosphor/host-client/lane-move'
 import type { LaneMoveRequest } from '@phosphor/shared/lane-move'
-import { createBrowserHandlers } from './handlers'
+import { createBrowserHandlers } from '@phosphor/remote-api/handlers'
 import { createBrowserApi } from './index'
 
 /* "Move to…" in the browser: Host-to-Host requests reach the shared relay; nothing else does. */
@@ -36,7 +36,7 @@ function handlers() {
     ...{ control: proxy, hosts: proxy, resources: proxy, prefs: proxy, drafts: proxy },
     lanes: proxy,
     laneMoves: moves,
-    window: () => proxy,
+    laneWindow: () => proxy,
     openExternal: () => {},
     broadcastLogout: () => {},
     machinesChanged: () => {},

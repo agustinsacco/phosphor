@@ -1,3 +1,4 @@
+import type { ApprovalPort } from './ports'
 import type { PhosphorApi } from '@phosphor/shared/ipc'
 import { enableBrainAccess, type hostBrain } from '@phosphor/host-client/brain'
 import { brainClientMayInvoke, type HostBrainRequest } from '@phosphor/shared/host-brain-request'
@@ -10,6 +11,7 @@ type AccessPorts = Parameters<typeof enableBrainAccess>[0]
 interface BrowserBrainPorts extends AccessPorts {
   owner(): number | undefined
   client: ReturnType<typeof hostBrain>
+  approvals?: Pick<ApprovalPort, 'brain'>
 }
 
 /** Brain never goes through browser preferences, the worker, or the legacy IPC dispatch. */
@@ -71,7 +73,11 @@ export function createBrowserBrain(ports: BrowserBrainPorts): BrainBridge {
     approvals: (target: BrainTarget) =>
       scoped(target, () => ports.client.listApprovals(target.hostId)),
     answer: (target: BrainTarget, id: string, approved: boolean) =>
-      scoped(target, () => ports.client.answerApproval(target.hostId, id, approved)),
+      scoped(target, () => {
+        if (!ports.approvals) return ports.client.answerApproval(target.hostId, id, approved)
+        if (!ports.approvals.brain) throw unavailable()
+        return ports.approvals.brain(target, id, approved)
+      }),
   }
 }
 

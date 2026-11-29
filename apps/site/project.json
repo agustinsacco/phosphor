@@ -19,6 +19,8 @@
       "{workspaceRoot}/libs/client-ui/**/*",
       "{workspaceRoot}/libs/pi-extensions/**/*",
       "{workspaceRoot}/libs/host-client/**/*",
+      "{workspaceRoot}/libs/remote-api/**/*",
+      "{workspaceRoot}/tools/vite/**/*",
       "{workspaceRoot}/package.json",
       "{workspaceRoot}/package-lock.json",
       "{workspaceRoot}/tsconfig.base.json"

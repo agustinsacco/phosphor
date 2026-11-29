@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
-import { assertBrowserModule } from './build-policy'
+import { assertBrowserModule } from '../../tools/vite/build-policy'
 
 it('the browser parser alias uses the unchanged public parser class', () => {
   const require = createRequire(import.meta.url)

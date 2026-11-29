@@ -8,6 +8,7 @@
     "libs/shared",
     "libs/session-runtime",
     "libs/host-client",
+    "libs/remote-api",
     "libs/pi-extensions",
     "libs/client-ui",
     "libs/memory-engine",
@@ -108,6 +109,8 @@
   "dependencies": {
     "@floating-ui/dom": "^1.8.0",
     "@huggingface/transformers": "4.3.2",
+    "@noble/curves": "^2.4.0",
+    "@noble/hashes": "^2.4.0",
     "@tanstack/react-virtual": "^3.14.9",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-search": "^0.16.0",

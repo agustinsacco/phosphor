@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import type { PhosphorApi } from '@phosphor/shared/ipc'
 import type { BrainAccess } from '@phosphor/shared/brain-access'
 import type { HostCapability } from '@phosphor/shared/remote-host'
-import { createBrowserBrain } from './brain'
+import { createBrowserBrain } from '@phosphor/remote-api/brain'
 
 function connection(connectionToken: string) {
   const snapshot = {

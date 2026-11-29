@@ -13,6 +13,8 @@ export const typecheckProjects = [
   'libs/client-ui/tsconfig.json',
   'libs/host-client/tsconfig.json',
   'libs/host-client/tsconfig.tests.json',
+  'libs/remote-api/tsconfig.json',
+  'libs/remote-api/tsconfig.tests.json',
   'apps/web/tsconfig.json',
   'apps/web/tsconfig.tests.json',
   'apps/web/tsconfig.worker.json',

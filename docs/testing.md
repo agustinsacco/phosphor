@@ -36,7 +36,8 @@ with "jq is required" without it.
 
 `npm run typecheck` runs the all-file coverage audit, then Desktop main/preload,
 renderer, shared client-ui, browser-safe host-client and its Node test project,
-Web source, worker, unit tests and browser e2e types, shared, session-runtime, pi-extensions, Host,
+remote-api and its test project, Web source, worker, unit tests and browser e2e types, shared,
+session-runtime, pi-extensions, Host,
 Control, tooling and the site's Astro check. The project list lives in
 `tools/scripts/typecheck-coverage.mjs`. The standalone audit is useful when
 checking membership without compiling:
@@ -88,6 +89,14 @@ explicitly opt in with `PHOSPHOR_E2E_CLIPBOARD=1 npm run test:e2e`; do not use t
 clipboard during that run. Synthetic paste/drop tests need no opt-in and never
 write to the system clipboard. We do not save and restore the clipboard: restoring
 an old snapshot could overwrite something you copied while the suite was running.
+
+## Remote adapter acceptance
+
+`npx vitest run apps/web libs/host-client libs/remote-api --maxWorkers=2` covers the
+PWA entry and the platform-neutral adapter. The latter has a production-graph and
+lint boundary check and an in-memory Host smoke with Noble proof verification,
+injected crypto and no DOM or `crypto.subtle`. That smoke runs in Node, not Hermes.
+The full Web suite continues to use the PWA bootstrap and its isolated Host fixture.
 
 ## Brain acceptance
 
@@ -260,7 +269,7 @@ node tools/scripts/size-budget.mjs check
 node tools/scripts/size-budget.mjs check --strict
 ```
 
-`tools/budgets/*.json` covers eleven packages. Production files have a 400-line
+`tools/budgets/*.json` covers twelve packages. Production files have a 400-line
 budget, functions 80 lines, test files 800 lines. Suite registration callbacks
 are not ordinary functions. Exemptions are limited to declaration and
 generated-file entries with an exact file/rule, rationale and owner; long e2e
@@ -268,7 +277,8 @@ callbacks are baselined offenders, not exemptions. Existing offenders are one-wa
 spans fail, shrinking/removal is allowed, and checks never rewrite baselines.
 Renames need explicit mappings. The UI extraction transfers Desktop renderer
 ceilings and its icon-declaration exemption to `client-ui`; `web` and
-`host-client` have separate budgets. Integration allowances for existing PWA
+`host-client` have separate budgets. `remote-api-moves.json` records the Web adapter
+ceilings transferred to `remote-api`, with no increase. Integration allowances for existing PWA
 debt are measured from commit `9dfff24b`, never from new integration code. `--strict` also fails remaining baseline debt;
 it is not CI's default while that debt exists.
 

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { DEFAULT_LANE_PREFS, DEFAULT_WORKTREE_PREFS } from '@phosphor/shared/models'
-import { BRANCH_PREFIX_MAX, createBrowserPreferences } from './preferences'
+import { BRANCH_PREFIX_MAX, createBrowserPreferences } from '@phosphor/remote-api/preferences'
 
 const LANES_KEY = 'phosphor.web.lanes.v1'
 function memoryStorage(initial: Record<string, string> = {}) {
