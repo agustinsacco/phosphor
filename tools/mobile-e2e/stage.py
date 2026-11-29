@@ -17,8 +17,8 @@ config = json.loads((app / 'app.json').read_text())
 qa = config['expo']
 qa.update(name='Phosphor QA', scheme='phosphor-qa')
 qa['android'].update(package='works.phosphor.mobile.qa', blockedPermissions=['android.permission.INTERNET'])
-# QA tests the WebView shell by default; E2E_SHELL=native keeps the React Native screens runnable.
-shell = os.environ.get('E2E_SHELL', 'web')
+# flow.py drives the React Native screens; E2E_SHELL=web stages the WebView shell instead.
+shell = os.environ.get('E2E_SHELL', 'native')
 if shell not in ('web', 'native'):
     raise SystemExit('E2E_SHELL must be web or native')
 qa['extra']['phosphor'] = dict(controlUrl='https://control.qa.invalid', nativePush=False, shell=shell,
