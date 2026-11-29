@@ -342,6 +342,20 @@ describe('start times read in another time namespace', () => {
     expect(await isOwnerLockHolderLive(recorded, portsFor(100, nsA))).toBe(false)
   })
 
+  it('still reclaims a pid from an earlier boot when the namespaces differ', async () => {
+    // Ticks are not comparable across namespaces, but the boot id is.
+    const recorded = holder({ processStart: 'linux:boot-1:500', processStartTimeNs: nsB })
+    processes.set(456, 'linux:boot-2:900')
+    expect(await isOwnerLockHolderLive(recorded, portsFor(100, nsA))).toBe(false)
+    processes.set(456, 'linux:boot-1:900')
+    expect(await isOwnerLockHolderLive(recorded, portsFor(100, nsA))).toBe(true)
+    // A start this code cannot split keeps liveness alone.
+    processes.set(456, 'unparsed')
+    expect(await isOwnerLockHolderLive(recorded, portsFor(100, nsA))).toBe(true)
+    processes.delete(456)
+    expect(await isOwnerLockHolderLive(recorded, portsFor(100, nsA))).toBe(false)
+  })
+
   it('reclaims a reused pid when both starts were read in the same namespace', async () => {
     processes.set(456, 'start-456-again')
     await writeHolder(holder({ processStartTimeNs: nsA }))
