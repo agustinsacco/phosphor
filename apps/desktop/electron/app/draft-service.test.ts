@@ -18,6 +18,7 @@ const deps = {
   writeBlob: vi.fn<DraftServiceDeps['writeBlob']>(),
   wouldExceedBlobCap: vi.fn<DraftServiceDeps['wouldExceedBlobCap']>(),
   pathExists: vi.fn<DraftServiceDeps['pathExists']>(),
+  heldBlobIds: vi.fn<DraftServiceDeps['heldBlobIds']>(),
 }
 const draft = (key: string, blobId: string): ComposerDraftRecord => ({
   key,
@@ -30,6 +31,16 @@ beforeEach(() => {
   deps.getDrafts.mockReturnValue({})
   deps.listBlobs.mockResolvedValue([])
   deps.deleteBlobs.mockResolvedValue(undefined)
+  deps.heldBlobIds.mockReturnValue(new Set())
+})
+
+it('the launch sweep never deletes a blob a recovered draft holds', async () => {
+  deps.getDrafts.mockReturnValue({ 'home:/gone': draft('home:/gone', 'held') })
+  deps.pathExists.mockResolvedValue(false)
+  deps.listBlobs.mockResolvedValue(['held', 'orphan'])
+  deps.heldBlobIds.mockReturnValue(new Set(['held']))
+  await sweepComposerDrafts(deps)
+  expect(deps.deleteBlobs).toHaveBeenCalledWith(['orphan'])
 })
 
 it('persists before deleting blobs pruned by save or clear', async () => {

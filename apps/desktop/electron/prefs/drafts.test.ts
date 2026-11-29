@@ -84,3 +84,9 @@ describe('draft preferences', () => {
     expect(getStore().get('drafts')).toEqual({})
   })
 })
+
+it('clearing a draft never hands back a blob a recovered draft holds', () => {
+  setDraft(getStore, draft('a', 1))
+  getStore().set('recoveredDrafts', [draft('a', 0)])
+  expect(clearDraft(getStore, 'a')).toEqual([])
+})

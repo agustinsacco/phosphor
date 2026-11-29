@@ -1,0 +1,99 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { ComposerDraftRecord, RecoveredDrafts as RecoveredList } from '@shared/models'
+import {
+  createFakePhosphor,
+  installFakePhosphor,
+} from '../../../../../apps/desktop/test/renderer/helpers/fakePhosphor'
+import { DESKTOP_PLATFORM, PlatformProvider, WIDE_BROWSER_PLATFORM } from '@/platform/Platform'
+import { clearDraftMemory, useDraftsStore } from '@/stores/drafts'
+import { usePromptStore } from '@/stores/prompt'
+import { RecoveredDrafts } from './RecoveredDrafts'
+
+const HOME = 'home:host:mac/machine'
+const restored: ComposerDraftRecord = { key: HOME, text: 'old idea', attachments: [], updatedAt: 1 }
+let list: RecoveredList
+const action = vi.fn()
+let restore: () => void
+let fake: ReturnType<typeof createFakePhosphor>
+let root: ReturnType<typeof createRoot>
+let el: HTMLDivElement
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  list = {
+    homeKey: HOME,
+    drafts: [
+      { id: 'a', folder: 'repo', firstLine: 'old idea', updatedAt: 1 },
+      { id: 'b', folder: 'web', firstLine: 'second', updatedAt: 2 },
+    ],
+  }
+  action.mockReset()
+  fake = createFakePhosphor({
+    'app:recoveredDrafts': () => list,
+    'app:recoveredDraftAction': action,
+  })
+  restore = installFakePhosphor(fake)
+  el = document.createElement('div')
+  root = createRoot(el)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  restore()
+  fake.dispose()
+  clearDraftMemory()
+  usePromptStore.setState({ requests: [] })
+  vi.unstubAllGlobals()
+})
+async function show(browser = false) {
+  await act(async () =>
+    root.render(
+      <PlatformProvider value={browser ? WIDE_BROWSER_PLATFORM : DESKTOP_PLATFORM}>
+        <RecoveredDrafts />
+      </PlatformProvider>,
+    ),
+  )
+}
+const button = (label: string, row = 0) =>
+  [...el.querySelectorAll('button')].filter((b) => b.textContent === label)[row]!
+
+it('lists recovered drafts by folder and first line, and only where device prefs exist', async () => {
+  await show()
+  expect(el.textContent).toContain('Recovered drafts (2)')
+  expect(el.textContent).toContain('repo')
+  expect(el.textContent).toContain('old idea')
+  await show(true)
+  expect(el.textContent).toBe('')
+})
+
+it('restore fills the home composer live, and refuses while it has text', async () => {
+  useDraftsStore.setState({
+    hydrated: true,
+    drafts: { [HOME]: { text: 'typing', attachments: [] } },
+  })
+  await show()
+  await act(async () => button('Restore').click())
+  expect(el.textContent).toContain('Clear the composer first')
+  expect(action).not.toHaveBeenCalled()
+  useDraftsStore.setState({ drafts: {} })
+  action.mockResolvedValue({ ok: true, key: HOME, draft: restored })
+  list = { ...list, drafts: list.drafts.slice(1) }
+  await act(async () => button('Restore').click())
+  expect(action).toHaveBeenCalledWith({ id: 'a', action: 'restore' })
+  expect(useDraftsStore.getState().get(HOME).text).toBe('old idea')
+  expect(el.textContent).toContain('Recovered drafts (1)')
+})
+
+it('discard asks first, and the section goes once the list is empty', async () => {
+  list = { ...list, drafts: list.drafts.slice(0, 1) }
+  action.mockResolvedValue({ ok: true })
+  await show()
+  await act(async () => button('Discard').click())
+  const request = usePromptStore.getState().requests[0]!
+  expect(request.kind).toBe('choice')
+  list = { ...list, drafts: [] }
+  await act(async () => usePromptStore.getState().dismiss(request, 'discard'))
+  expect(action).toHaveBeenCalledWith({ id: 'a', action: 'discard' })
+  expect(el.textContent).toBe('')
+})
