@@ -34,7 +34,7 @@ export interface MobileHostPorts {
 }
 
 /** Invalid numeric hosts can match the wire endpoint grammar but throw in URL (or its polyfill). */
-function privateEndpoint(value: unknown): boolean {
+export function privateEndpoint(value: unknown): boolean {
   try {
     return hostEndpoint(value)
   } catch {

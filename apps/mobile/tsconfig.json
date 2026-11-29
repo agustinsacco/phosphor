@@ -11,6 +11,8 @@
     "paths": {
       "@phosphor/shared/*": ["../../libs/shared/src/*"],
       "@phosphor/host-client/*": ["../../libs/host-client/src/*"],
+      "@phosphor/remote-api": ["../../libs/remote-api/src/index.ts"],
+      "@phosphor/remote-api/*": ["../../libs/remote-api/src/*"],
       "cron-parser": ["./node_modules/cron-parser"],
       "luxon": ["./node_modules/@types/luxon"],
       "typebox": ["./node_modules/typebox"],
