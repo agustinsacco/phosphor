@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MOBILE_BRIDGE_LIMITS, MOBILE_BRIDGE_UPDATE } from '@phosphor/shared/mobile-bridge'
 import { createNativeEnd } from './__fixtures__/native'
 import { NOT_SENT, UNKNOWN } from './calls'
-import { BRIDGE_STOPPED, createRealmStub } from './stub'
+import { BRIDGE_STOPPED, READY_DEADLINE_MS, createRealmStub } from './stub'
 import { connectRealmWire } from './wire'
 
 vi.mock('@phosphor/shared/browser-image-clipboard', () => ({
@@ -190,5 +190,41 @@ describe('createRealmStub', () => {
     expect(native.gaps).toEqual([])
     native.send({ type: 'result', replyTo: call!.seq, status: 'ok', value: { theme: 'dark' } })
     await expect(prefs).resolves.toEqual({ theme: 'dark' })
+  })
+
+  it('a refused or unreadable ready reply stops the page and opens no call', async () => {
+    for (const reply of [
+      { status: 'error', message: 'No.' },
+      { status: 'ok', value: null },
+      { status: 'ok', value: { platform: 'win32' } },
+    ] as const) {
+      const { native, api, ready } = setup()
+      const prefs = api.invoke('app:getPrefs')
+      native.send({ type: 'result', replyTo: 1, ...reply } as never)
+      await expect(ready).rejects.toThrow(BRIDGE_STOPPED)
+      await expect(prefs).rejects.toThrow(NOT_SENT)
+      expect(native.of('invoke')).toEqual([])
+    }
+  })
+
+  it('stops when the broker never answers ready', async () => {
+    vi.useFakeTimers()
+    try {
+      const { ready } = setup()
+      vi.advanceTimersByTime(READY_DEADLINE_MS)
+      await expect(ready).rejects.toThrow(BRIDGE_STOPPED)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reports a wire stop after start, so the page can offer a reload', async () => {
+    const { native, ready, onStopped } = setup()
+    native.ready()
+    await ready
+    const stopped = vi.fn()
+    onStopped(stopped)
+    native.raw(JSON.stringify({ v: 1, document: 'doc', epoch: 1, seq: 9, type: 'back' }))
+    expect(stopped).toHaveBeenCalledWith(BRIDGE_STOPPED)
   })
 })
