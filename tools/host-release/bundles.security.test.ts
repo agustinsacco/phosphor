@@ -21,6 +21,7 @@ import { gunzipSync, gzipSync } from 'node:zlib'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { verifyReleaseManifest } from '@phosphor/session-runtime/host-install/verify'
 import { decompressRelease, extractRelease } from '@phosphor/session-runtime/host-install/archive'
+import { requiresBrainCompatibility } from '@phosphor/session-runtime/host-install/brain-compatibility'
 import { tar } from '@phosphor/session-runtime/host-install/__fixtures__/tar'
 import {
   abortedBeforeVerifyRecord,
@@ -215,6 +216,41 @@ describe('signed Host bundle tools', { timeout: 60_000 }, () => {
     expect(result.status, result.stderr).toBe(0)
     expect(readFileSync(record, 'utf8')).toBe(abortedBeforeVerifyRecord())
   })
+  it.skipIf(process.geteuid?.() === 0).each([
+    { permission: 'searchable', mode: 0o500, required: false },
+    { permission: 'non-searchable', mode: 0o400, required: true },
+  ])(
+    'agrees with TypeScript for an empty read-only, $permission handover folder',
+    ({ mode, required }) => {
+      let handover = ''
+      let tsRequiresBrain: boolean | undefined
+      try {
+        const { result, old } = install(fixture, {
+          prepare(home) {
+            const state = join(home, '.local/state/phosphor-host')
+            const directory = join(state, 'brain-handover')
+            mkdirSync(directory, { recursive: true })
+            handover = directory
+            chmodSync(handover, mode)
+            tsRequiresBrain = requiresBrainCompatibility(
+              join(home, '.local/lib/phosphor-host'),
+              home,
+              state,
+            )
+            return { XDG_STATE_HOME: '' }
+          },
+        })
+        expect(result.status, result.stderr).toBe(required ? 1 : 0)
+        if (required) expect(result.stderr).toContain('qualified Host Brain bundle')
+        expect(readlinkSync(join(old, 'current'))).toBe(
+          required ? 'versions/old' : 'versions/1.2.3',
+        )
+        expect(tsRequiresBrain, 'TypeScript compatibility check').toBe(required)
+      } finally {
+        if (handover) chmodSync(handover, 0o700)
+      }
+    },
+  )
   it.each([
     'a live claim',
     'a staged move',
