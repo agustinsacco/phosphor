@@ -78,7 +78,8 @@ session/pi/browser homes or DB data are cache outputs.
 A main push runs every job. A pull request runs `checks` and `unit` always,
 and each app job only when the PR affects its project, as
 `tools/scripts/ci-scope.mjs` decides from Nx: `e2e` for `desktop`, `web-e2e`
-for `web`, `control-schema` for `control` or `schema`, `site` for `site`.
+for `web` (its Web suite) or `mobile` (its Expo realm suite), `control-schema` for
+`control` or `schema`, `site` for `site`.
 `tooling`, which nearly every change selects, owns no app job: its tests run in
 `checks` and `unit`. A change under `.github/`, a failed install or Nx query,
 and an unknown project run everything. Main is never narrowed: a newer push
