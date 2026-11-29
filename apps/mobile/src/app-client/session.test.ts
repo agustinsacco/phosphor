@@ -57,3 +57,41 @@ it('rejects after a biometric prompt if another controller moved the fence; the 
     t.frames.flat().filter((f) => f.type === 'command' && f.op.type === 'extension_ui_response'),
   ).toEqual([])
 })
+it('opens one verified listing and reads its bounded inert versions once; a changed revision or owner cannot supply a preview', async () => {
+  const t = await liveSession(),
+    laneId = await t.client.createLane(t.machine.id, { repositoryId: t.repositoryId }),
+    r = t.client.resources
+  const texts = ['<script>not executed</script>', 'Updated'],
+    versions = texts.map((src, i) => ({
+      version: i + 1,
+      title: 'Preview',
+      createdAt: 0,
+      bytes: src.length,
+    }))
+  t.resource.reply = (f) => {
+    if (f.type !== 'call') return
+    const version =
+      typeof f.params === 'object' && f.params !== null && 'version' in f.params
+        ? Number(f.params.version)
+        : 0
+    const answer =
+      f.method === 'artifacts.list'
+        ? [{ laneId, slug: 'page', type: 'html', title: 'Preview', versions }]
+        : f.method === 'artifacts.read'
+          ? { version, content: texts[version - 1] }
+          : undefined
+    if (answer !== undefined) return { type: 'result', ok: true, id: f.id, data: answer }
+  }
+  const [listing] = await r.artifacts(t.machine.id)
+  const args = [t.machine.id, listing!.key, listing!.revision] as const
+  expect(await r.artifactVersions(...args)).toEqual(
+    texts.map((source, i) => ({ source, id: `v${i + 1}` })),
+  )
+  expect(
+    t.frames.flat().filter((f) => f.type === 'call' && f.method === 'artifacts.read'),
+  ).toHaveLength(2)
+  await expect(r.artifactVersions(t.machine.id, listing!.key, 'previous')).rejects.toThrow()
+  await expect(r.artifactVersions(t.unrelated, listing!.key, listing!.revision)).rejects.toThrow()
+  t.device.set(false)
+  await expect(r.artifactVersions(...args)).rejects.toThrow()
+})

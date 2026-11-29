@@ -13,7 +13,7 @@ import { openSession } from '../src/app-client/session'
 import { project } from '../src/app-client/project'
 import { bindCommands } from '../src/app-client/commands'
 export async function liveSession() {
-  const t = enrolled(['sessions.read', 'sessions.control', 'workspaces.read', 'workspaces.write']),
+  const t = enrolledFixture(),
     wire = link(t),
     device = lifecycle()
   const { impl, calls } = directoryFetch(t)
@@ -138,3 +138,12 @@ function directoryFetch(t: ReturnType<typeof enrolled>) {
     [`POST ${CONTROL}/api/v1/grants`]: () => ({ status: 200, body: t.grant() }),
   })
 }
+
+const enrolledFixture = () =>
+  enrolled([
+    'sessions.read',
+    'sessions.control',
+    'workspaces.read',
+    'workspaces.write',
+    'artifacts.read',
+  ])

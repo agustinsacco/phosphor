@@ -106,6 +106,7 @@ async function loadCatalog(
     page('Artifacts', cap.includes('artifacts.read'), async () =>
       (await r.artifacts(id)).map((v) => ({
         id: v.key,
+        revision: v.revision,
         machineId: id,
         title: v.title,
         detail: `${v.type} · Version ${v.version}`,

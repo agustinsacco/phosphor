@@ -50,6 +50,7 @@ export interface LibraryItem {
   title: string
   detail: string
   machineId?: string
+  revision?: string
   artifact?: Artifact
   laneKey?: string
 }

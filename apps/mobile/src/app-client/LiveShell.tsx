@@ -165,10 +165,11 @@ function useLibrarySource(
     (a) => a.id === itemId && (route?.pane !== 'Artifacts' || a.laneKey === row?.key),
   )
   const skill = data.library.Skills.find((a) => a.id === expanded)
-  const source = useRead(artifact ? JSON.stringify([prefix, artifact.id]) : null, async () => {
-    const v = await client.resources.artifactPreview(artifact!.machineId!, artifact!.id)
-    return [{ id: `v${v.version}`, source: v.text }]
-  })
+  const source = useRead(
+    artifact?.revision ? JSON.stringify([prefix, artifact.id, artifact.revision]) : null,
+    () =>
+      client.resources.artifactVersions(artifact!.machineId!, artifact!.id, artifact!.revision!),
+  )
   if (artifact?.artifact) {
     artifact.artifact.versions = source?.value ?? []
     if (row?.artifacts)

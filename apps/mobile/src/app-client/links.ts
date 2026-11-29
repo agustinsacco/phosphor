@@ -24,7 +24,7 @@ interface LinkPorts {
   phase(): string
   scope(): { current(): boolean }
   subscribeAccount(listener: () => void): () => void
-  initial(): Promise<string | null>
+  initial(): Promise<string | null | undefined>
   listen(open: (url: string) => void): () => void
   open(hint: Hint, scope: { current(): boolean }): void
 }

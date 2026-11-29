@@ -140,6 +140,13 @@ export function mobileResources(p: Ports) {
         if (!data) throw new Error('Unreadable artifact list.')
         return remoteArtifactListings([{ ...host, call: async () => data }])
       },
+      /** Fetch this listing's bounded version set once, correlated with the reviewed revision. */
+      async artifactVersions(hostId: string, key: string, revision: string) {
+        const result = await remoteArtifactRead(key, [artifactHost(hostId)])
+        if (!result || result.listing.revision !== revision)
+          throw new Error('Artifact changed. Refresh the listing.')
+        return result.artifact.versions.map((v) => ({ id: `v${v.version}`, source: v.content }))
+      },
       /** Inert text for a native Text node, never an executable URL, WebView or innerHTML. */
       async artifactPreview(hostId: string, key: string, version?: number) {
         const result = await remoteArtifactRead(key, [artifactHost(hostId)])
