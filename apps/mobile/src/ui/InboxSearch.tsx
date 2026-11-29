@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ScrollView, Text, TextInput, View } from 'react-native'
 import { AlertText, Button, Buttons, RequestButton, useRequest } from './actions'
 import { LaneHeader, laneControls } from './LaneScreen'
@@ -18,6 +18,8 @@ export function ReviewPage({
   laneKey,
   reviewId,
 }: Props & { laneKey: string; reviewId: string }) {
+  const watch = actions?.watchReviewSurface
+  useEffect(() => watch?.(laneKey, reviewId), [watch, laneKey, reviewId])
   const lane = data.lanes.find((l) => l.key === laneKey),
     machine = data.machines.find((m) => m.id === lane?.machineId)
   const review = lane?.reviews?.find((r) => r.id === reviewId),
@@ -70,6 +72,8 @@ export function ReviewPage({
   )
 }
 export function InboxPage({ data, actions, nav }: Props) {
+  const watch = actions?.watchReviewSurface
+  useEffect(() => watch?.(), [watch])
   return (
     <>
       <LaneHeader title="Notification inbox" back={nav.back} />

@@ -22,6 +22,7 @@ interface Commands {
   runtime: NativeRuntime
   catalogs?: HostCatalog[]
   active: () => boolean
+  reviewGuard: (laneKey?: string, id?: string) => () => void
   picker: Picker
   reload: () => void
   terminal: (
@@ -115,8 +116,14 @@ class RenderedCommands {
           !row.reviews?.find((r) => r.id === cmd.reviewId)?.canDecide
         )
           changed()
-        const validate = () => {
+        const visible = this.p.reviewGuard(key, cmd.reviewId)
+        const current = () => {
           check()
+          visible()
+          if (reviewed.expiresAt !== null && reviewed.expiresAt <= Date.now()) changed()
+        }
+        const validate = () => {
+          current()
           if (
             !this.p.client
               .getSnapshot()
@@ -126,11 +133,15 @@ class RenderedCommands {
             changed()
         }
         await this.confirm(reviewed.request.title, validate)
-        await a.respond({
-          type: 'extension_ui_response',
-          id: reviewed.request.id,
-          confirmed: cmd.decision === 'approve',
-        })
+        validate()
+        await a.respond(
+          {
+            type: 'extension_ui_response',
+            id: reviewed.request.id,
+            confirmed: cmd.decision === 'approve',
+          },
+          current,
+        )
         this.p.runtime.haptic('approved')
         return
       }
@@ -154,7 +165,9 @@ class RenderedCommands {
       if (!token) continue
       const r = c.approvals.find((r) => machineReviewKey(c.id, token, r.confirmId, r.digest) === id)
       if (!r) continue
+      const visible = this.p.reviewGuard()
       const check = () => {
+        visible()
         if (
           !this.host(c.id).capabilities.includes('sessions.control') ||
           r.expiresAt <= Date.now() ||
@@ -164,7 +177,7 @@ class RenderedCommands {
       }
       await this.confirm(r.title, check)
       try {
-        await this.p.client.resources.approvals.decide(c.id, r, approve)
+        await this.p.client.resources.approvals.decide(c.id, r, approve, check)
       } finally {
         this.p.reload()
       }

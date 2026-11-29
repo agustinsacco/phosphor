@@ -34,29 +34,7 @@ export function machineApprovals(
   connection: (hostId: string) => MobileConnection | undefined,
   now: () => number,
 ) {
-  async function run(hostId: string, op: string, args: Record<string, string>, write = false) {
-    const c = connection(hostId),
-      generation = c?.incarnation().generation
-    function check() {
-      const view = c?.snapshot()
-      if (
-        !c ||
-        connection(hostId) !== c ||
-        generation !== c.incarnation().generation ||
-        view?.state !== 'ready' ||
-        !view.ops ||
-        !view.capabilities.includes('sessions.read') ||
-        (write && !view.capabilities.includes('sessions.control'))
-      )
-        throw new Error('Machine approvals unavailable.')
-    }
-    check()
-    const result = await opsRun(c!, { op, args }, { write })
-    check()
-    if (result.status !== 'ok')
-      throw new Error(result.status === 'denied' ? result.code : 'Approval not confirmed.')
-    return result.data
-  }
+  const run = approvalRun(connection)
   const pending = (i: ConfirmInfo) => i.state === 'pending' && i.expiresAt > now()
   const inspect = async (hostId: string, args: { confirmId: string } | { dialogId: string }) =>
     info(await run(hostId, 'confirm.info', args))
@@ -67,8 +45,19 @@ export function machineApprovals(
       if (!Array.isArray(data)) throw new Error('Unreadable approval list.')
       return data.map(info).filter((i) => pending(i) && i.origin.kind !== 'agent')
     },
-    async decide(hostId: string, reviewed: ConfirmInfo, approve: boolean) {
-      const current = await inspect(hostId, { confirmId: reviewed.confirmId })
+    async decide(
+      hostId: string,
+      reviewed: ConfirmInfo,
+      approve: boolean,
+      stillReviewed?: () => void,
+    ) {
+      const c = connection(hostId),
+        generation = c?.incarnation().generation
+      if (!c) throw new Error('Machine approvals unavailable.')
+      stillReviewed?.()
+      const current = info(
+        await run(hostId, 'confirm.info', { confirmId: reviewed.confirmId }, false, c, generation),
+      )
       if (
         !pending(current) ||
         !pending(reviewed) ||
@@ -87,6 +76,9 @@ export function machineApprovals(
           approve ? 'confirm.approve' : 'confirm.deny',
           { confirmId: current.confirmId },
           true,
+          c,
+          generation,
+          stillReviewed,
         ),
       )
       if (
@@ -97,5 +89,38 @@ export function machineApprovals(
         throw new Error('Decision not confirmed. Check the current approval.')
       return settled
     },
+  }
+}
+
+function approvalRun(connection: (hostId: string) => MobileConnection | undefined) {
+  return async function run(
+    hostId: string,
+    op: string,
+    args: Record<string, string>,
+    write = false,
+    c = connection(hostId),
+    generation = c?.incarnation().generation,
+    stillReviewed?: () => void,
+  ) {
+    function check() {
+      const view = c?.snapshot()
+      if (
+        !c ||
+        connection(hostId) !== c ||
+        generation !== c.incarnation().generation ||
+        view?.state !== 'ready' ||
+        !view.ops ||
+        !view.capabilities.includes('sessions.read') ||
+        (write && !view.capabilities.includes('sessions.control'))
+      )
+        throw new Error('Machine approvals unavailable.')
+    }
+    check()
+    stillReviewed?.()
+    const result = await opsRun(c!, { op, args }, { write })
+    check()
+    if (result.status !== 'ok')
+      throw new Error(result.status === 'denied' ? result.code : 'Approval not confirmed.')
+    return result.data
   }
 }

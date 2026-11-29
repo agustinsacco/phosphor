@@ -189,38 +189,53 @@ export function laneActions(p: LanePorts) {
     takeControl: () => command({ type: 'control.take' }),
     releaseControl: () => command({ type: 'control.release' }),
     markRead: () => command({ type: 'lane.markRead', upTo: admission(p).lane.attention }),
-    async respond(response: ExtensionUIResponse) {
-      const stream = p.stream()
-      if (!stream || stream.hostId !== p.hostId || stream.laneId !== p.laneId)
-        throw new Error('Dialog unavailable.')
-      await stream.respond(response, async (request, review) => {
-        if (
-          request.method === 'confirm' &&
-          review &&
-          'confirmed' in response &&
-          response.confirmed
-        ) {
-          const i = await p.approvals.inspect(p.hostId, { dialogId: request.id })
-          if (
-            i.confirmId !== review.confirmId ||
-            i.digest !== review.digest ||
-            i.expiresAt !== review.expiresAt ||
-            i.dialogId !== request.id ||
-            i.title !== request.title ||
-            i.message !== request.message ||
-            i.expiresAt <= p.now() ||
-            i.state !== 'pending' ||
-            i.items.some((item) => item.confirmId)
-          )
-            throw new Error('Approval is no longer current or needs target review.')
-        }
-        if (stream !== p.stream() || !stream.current(request))
-          throw new Error('Dialog is no longer pending.')
-        await command({ type: 'extension_ui_response', response })
-      })
-    },
+    respond: (response: ExtensionUIResponse, stillReviewed: () => void = () => {}) =>
+      respond(p, response, stillReviewed),
     subagents: () => subagent(p, laneSubagentHistory),
     inspectSubagent: (req: SubagentInspectRequest) => subagent(p, laneSubagentInspect(req)),
     ...files(p),
   }
+}
+
+async function respond(p: LanePorts, response: ExtensionUIResponse, stillReviewed: () => void) {
+  const stream = p.stream()
+  if (!stream || stream.hostId !== p.hostId || stream.laneId !== p.laneId)
+    throw new Error('Dialog unavailable.')
+  const { c, lane } = admission(p, 'sessions.control'),
+    fence = lane.control.fence,
+    generation = c.incarnation().generation
+  if (lane.control.controller?.clientId !== p.clientId) throw new Error('Take control first.')
+  stillReviewed()
+  await stream.respond(response, async (request, review) => {
+    if (request.method === 'confirm' && review && 'confirmed' in response) {
+      const i = await p.approvals.inspect(p.hostId, { dialogId: request.id })
+      if (
+        i.confirmId !== review.confirmId ||
+        i.digest !== review.digest ||
+        i.expiresAt !== review.expiresAt ||
+        i.dialogId !== request.id ||
+        i.title !== request.title ||
+        i.message !== request.message ||
+        i.expiresAt <= p.now() ||
+        i.state !== 'pending' ||
+        (response.confirmed && i.items.some((item) => item.confirmId))
+      )
+        throw new Error('Approval is no longer current or needs target review.')
+    }
+    if (stream !== p.stream() || !stream.current(request))
+      throw new Error('Dialog is no longer pending.')
+    const latest = admission(p, 'sessions.control')
+    if (
+      latest.c !== c ||
+      generation !== c.incarnation().generation ||
+      latest.lane.control.controller?.clientId !== p.clientId ||
+      latest.lane.control.fence !== fence
+    )
+      throw new Error('Controller or connection changed.')
+    const op = { type: 'extension_ui_response' as const, response }
+    validateLaneCommand(op, p.laneId, fence)
+    stillReviewed()
+    const accepted = receiptResponse(op.type, await sendToLane(c, op, p.laneId, fence), p.label())
+    if (!accepted.success || p.connection() !== c) throw new Error('Decision not confirmed.')
+  })
 }

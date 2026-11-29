@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { inspectRun, mergeAgents } from './subagents'
 import { parseRemoteLaneKey } from '@phosphor/shared/remote-host'
 import { MobileShell } from '../ui/MobileShell'
@@ -46,7 +46,9 @@ export function LiveShell({ runtime, session, client, clientId, revision, messag
       ),
     [session, runtime, clientId],
   )
+  const { reviewGuard, watchReviewSurface } = useReviewSurface()
   const commands = bindCommands({
+    reviewGuard,
     client,
     snapshot: snap,
     data,
@@ -62,6 +64,7 @@ export function LiveShell({ runtime, session, client, clientId, revision, messag
     ...device.actions,
     ...commands,
     watchLane: surface.watch,
+    watchReviewSurface,
     watchLibrary,
     pickAttachment: pickerAvailable ? picker.pick : undefined,
     refresh: session.refresh,
@@ -219,4 +222,22 @@ function usePaneData(
       snap.hosts.find((h) => h.id === row.machineId)?.view?.connectionToken,
     )
   }
+}
+
+function useReviewSurface() {
+  const mounted = useRef<{ laneKey?: string; id?: string }>(undefined)
+  const watchReviewSurface = useCallback((laneKey?: string, id?: string) => {
+    const page = { laneKey, id }
+    mounted.current = page
+    return () => {
+      if (mounted.current === page) mounted.current = undefined
+    }
+  }, [])
+  function reviewGuard(laneKey?: string, id?: string) {
+    const page = mounted.current
+    return () => {
+      if (!page || page !== mounted.current || page.laneKey !== laneKey || page.id !== id) changed()
+    }
+  }
+  return { watchReviewSurface, reviewGuard }
 }

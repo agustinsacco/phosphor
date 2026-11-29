@@ -68,6 +68,7 @@ export async function liveSession() {
         client,
         runtime,
         active: session.active,
+        reviewGuard: () => () => {},
         picker: { read: async () => [], pick: async () => null },
         reload: () => {},
         terminal: async () => {

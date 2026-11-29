@@ -19,7 +19,7 @@ const review: ConfirmInfo = {
   digest: 'a'.repeat(64),
   title: request.title,
   message: request.message,
-  items: [{hostId:null,op:'lane.stop',ids:['lane'],labels:['Lane']}],
+  items: [{ hostId: null, op: 'lane.stop', ids: ['lane'], labels: ['Lane'] }],
   expiresAt: Date.now() + 60_000,
   state: 'pending',
   origin: { kind: 'machine', label: 'Test' },

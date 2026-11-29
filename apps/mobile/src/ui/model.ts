@@ -77,6 +77,7 @@ export interface MobileActions {
   /** Returns an opaque, owner-bound picker handle, not bytes or a file URI. null = cancelled. */
   pickAttachment?(): Promise<Attachment | null>
   watchLibrary?(id: string): void | (() => void)
+  watchReviewSurface?(laneKey?: string, reviewId?: string): () => void
   machineDecision?(id: string, approve: boolean): Promise<void>
   markRead?(noticeId: string): Promise<void>
   refresh?(machineId?: string): Promise<void>
