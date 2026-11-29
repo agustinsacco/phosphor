@@ -46,7 +46,8 @@ text with `window.PhosphorRealm.postMessage(text)` and receive it through that o
 `onmessage` (`event.data`). On iOS, send with
 `window.webkit.messageHandlers.PhosphorRealm.postMessage(text)` and listen for the
 `phosphor-realm` `MessageEvent` on `window`. The native origin and main-frame checks
-are independent of the envelope's document stamp. A frame must never forward its
+are independent of the envelope's document stamp. An over-limit envelope sends
+a bounded `too-large` error to the broker without forwarding the payload. A frame must never forward its
 own child frames' messages. Outgoing JSON is passed as data on both platforms.
 
 The RN view exposes a typed `send(message)` which returns false when there is no

@@ -94,7 +94,9 @@ available for the bundled DOM shell. Before prebuild, put the realm build in
 `webview/dist` or set `PHOSPHOR_REALM_DIST` (absolute or relative to this app).
 Without the default directory the view reports `unavailable`; an explicit path
 must contain `index.html`. The config plugin copies only regular package files,
-generates an exact-path manifest, and replaces stale native copies on prebuild.
+generates one manifest with exact paths, document routes and CSP for both native
+loaders, and replaces stale native copies on prebuild. It rejects overlapping
+source and destination directories before copying.
 The build needs root-relative assets for deep document reloads. It does not use
 Metro, the PWA build, an embedded browser login, or downloaded realm assets.
 
