@@ -24,8 +24,9 @@ export interface DeviceEffects {
 /** Absent in the PWA: the existing Host paths send directly. A review port replaces them. */
 export interface ApprovalPort {
   ops(...args: IpcInvokeMap['ops:run']['args']): Promise<IpcInvokeMap['ops:run']['result']>
+  /** Review every reply shape; a selection (not just a boolean) can approve a dialog. */
   dialog(...args: IpcInvokeMap['pi:extensionUiResponse']['args']): Promise<void>
-  brain: NonNullable<PhosphorApi['hostBrain']>['answer']
+  brain?: NonNullable<PhosphorApi['hostBrain']>['answer']
 }
 
 export function effectUnavailable(): never {

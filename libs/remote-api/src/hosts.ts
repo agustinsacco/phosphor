@@ -86,8 +86,7 @@ function checkGrantTarget(
     value.host.id !== machine.id ||
     value.host.endpoint !== machine.endpoint ||
     fingerprint !== machine.keyFingerprint ||
-    remaining <= 0 ||
-    remaining > 330_000
+    !(remaining > 0 && remaining <= 330_000)
   )
     throw new Error('grant-refused')
 }
@@ -164,18 +163,21 @@ export function createBrowserHosts(ports: HostPorts) {
       const value = await (rights
         ? ports.control.grant(machine.id, rights)
         : ports.control.grant(machine.id))
-      const fingerprint = ports.checkGrant
-        ? (await ports.checkGrant(value, machine), undefined)
-        : await grantFingerprint(value, hash)
-      if (
-        stopped ||
-        epoch !== generation ||
-        owner !== ports.control.generation() ||
-        entries.get(machine.id)?.machine !== machine ||
-        flights.get(machine.id)?.token !== token
-      )
-        throw new Error('signed-out')
-      if (fingerprint !== undefined) checkGrantTarget(value, machine, fingerprint, now())
+      const fingerprint = await grantFingerprint(value, hash)
+      const current = () =>
+        !stopped &&
+        epoch === generation &&
+        owner === ports.control.generation() &&
+        entries.get(machine.id)?.machine === machine &&
+        flights.get(machine.id)?.token === token
+      if (!current()) throw new Error('signed-out')
+      checkGrantTarget(value, machine, fingerprint, now())
+      if (ports.checkGrant) {
+        await ports.checkGrant(value, { ...machine })
+        // Owner/enrollment and expiry may have changed while the broker checked claims.
+        if (!current()) throw new Error('signed-out')
+        checkGrantTarget(value, machine, fingerprint, now())
+      }
       grants.set(machine.id, value)
       return value
     })()

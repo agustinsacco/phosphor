@@ -141,9 +141,7 @@ function laneHandlers(
     'hosts:subagentInspect': (id, request) => lanes.onLane(1, id, laneSubagentInspect(request)),
     'pi:command': (id, command) => lanes.command(1, id, command),
     'pi:extensionUiResponse': (id, response) =>
-      approvals && 'confirmed' in response
-        ? approvals.dialog(id, response)
-        : lanes.respond(1, id, response),
+      approvals ? approvals.dialog(id, response) : lanes.respond(1, id, response),
     'pi:disposeSession': (id) => lanes.dispose(1, id),
     'pi:listLiveSessions': () => lanes.list(1),
   } satisfies Partial<BrowserHandlers>

@@ -141,7 +141,7 @@ export function createRemoteApi(options: RemoteApiOptions) {
     client: hostBrain(hosts.connection),
     grants: hosts,
     reconnect: hosts.reconnect,
-    answer: options.approvals?.brain,
+    approvals: options.approvals,
   })
   const api = browserSurface(
     createInvoke(control, hosts, lanes, handlers, isStopped),
