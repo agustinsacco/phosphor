@@ -16,7 +16,7 @@ import {
 } from './journal'
 import type { OwnerChannel } from './owner-channel'
 import { MIGRATION_BUDGET_MS, runMigration, type RunnerPorts, type RunOutcome } from './runner'
-import { holdThisMac, locksThisMac, type LockPorts } from './gate-lock'
+import { holdThisMac, lockedRetry, locksThisMac, type LockPorts } from './gate-lock'
 import { rememberedRefusal, writeRefusalMemo } from './refusal-memo'
 import { hasLocalServiceFeatures } from './service-record'
 
@@ -208,34 +208,6 @@ function afterRun(gate: Gate, outcome: RunOutcome): Promise<LocalRuntimeMode> {
   })
 }
 
-/**
- * Locked Retry, from local facts alone: a service that answers in standby
- * with both features means the pre-window gate can move This Mac now
- * (`relaunch`); otherwise the service setup runs again (`setup`).
- */
-async function lockedRetry(gate: Gate): Promise<'relaunch' | 'setup'> {
-  const { access } = gate.ports
-  const channel = access ? await gate.ports.openChannel(access) : null
-  if (!channel) return 'setup'
-  try {
-    const local = await channel.call('machine.local', undefined)
-    const lock = local.ownerLock
-    const standby = lock?.standby === true && lock.holder !== 'daemon'
-    if (!standby || !hasLocalServiceFeatures(local.features)) return 'setup'
-    // The next launch moves This Mac only with the install record; write it from what the
-    // authenticated service says, or the relaunch would land on the same lock.
-    if (!hasLocalServiceFeatures(gate.ports.recordedFeatures() ?? undefined)) {
-      if (!gate.ports.recordService) return 'setup'
-      gate.ports.recordService({ version: local.hostVersion, machineId: local.machineId })
-    }
-    return 'relaunch'
-  } catch {
-    return 'setup'
-  } finally {
-    channel.close()
-  }
-}
-
 async function migrate(gate: Gate, plan: Extract<LaunchPlan, { kind: 'migrate' }>) {
   const fingerprint = gate.ports.fingerprint?.()
   const now = gate.ports.runner.now()
@@ -387,7 +359,7 @@ export function createLaunchGate(ports: GatePorts) {
       return gate.running
     },
     retry: (): Promise<ActionResult> => retryMigration(actionPorts),
-    lockedRetry: () => lockedRetry(gate),
+    lockedRetry: () => lockedRetry(ports),
     /** The caller's own failure around `run()`: decides once, as `run()` would on an error. */
     fail: (): LocalRuntimeMode => failed(gate, 'failed'),
     consent: (): Promise<ActionResult> => consentMigration(actionPorts),

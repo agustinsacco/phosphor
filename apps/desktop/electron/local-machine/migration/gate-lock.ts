@@ -1,7 +1,9 @@
 import { HOST_LIMITS } from '@phosphor/shared/host-protocol'
 import type { LocalMachineBlock, LocalMachineStatus, LocalRuntimeMode } from '@phosphor/shared/ipc'
 import type { LocalDaemonAccess } from '../mode'
+import type { OwnerChannel } from './owner-channel'
 import { MIGRATION_BUDGET_MS } from './runner'
+import { hasLocalServiceFeatures } from './service-record'
 
 /**
  * The locked policy (packaged builds): This Mac is locked only for blockers
@@ -90,5 +92,40 @@ export async function holdThisMac(
       service: 'down',
       blocked: { reason, ...(waitingLanes === undefined ? {} : { waitingLanes }) },
     },
+  }
+}
+
+interface RetryPorts {
+  readonly access: LocalDaemonAccess | null
+  readonly openChannel: (access: LocalDaemonAccess) => Promise<OwnerChannel | null>
+  readonly recordedFeatures: () => readonly string[] | null
+  readonly recordService?: (installed: { version: string; machineId: string }) => void
+}
+
+/**
+ * Locked Retry, from local facts alone: a service that answers in standby
+ * with both features means the pre-window gate can move This Mac now
+ * (`relaunch`); otherwise the service setup runs again (`setup`).
+ */
+export async function lockedRetry(ports: RetryPorts): Promise<'relaunch' | 'setup'> {
+  const { access } = ports
+  const channel = access ? await ports.openChannel(access) : null
+  if (!channel) return 'setup'
+  try {
+    const local = await channel.call('machine.local', undefined)
+    const lock = local.ownerLock
+    const standby = lock?.standby === true && lock.holder !== 'daemon'
+    if (!standby || !hasLocalServiceFeatures(local.features)) return 'setup'
+    // The next launch moves This Mac only with the install record; write it from what the
+    // authenticated service says, or the relaunch would land on the same lock.
+    if (!hasLocalServiceFeatures(ports.recordedFeatures() ?? undefined)) {
+      if (!ports.recordService) return 'setup'
+      ports.recordService({ version: local.hostVersion, machineId: local.machineId })
+    }
+    return 'relaunch'
+  } catch {
+    return 'setup'
+  } finally {
+    channel.close()
   }
 }

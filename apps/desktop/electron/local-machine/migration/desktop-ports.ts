@@ -182,6 +182,16 @@ export function openServiceChannel(): Promise<OwnerChannel | null> {
   return access ? openOwnerChannel({ ...access, uid: process.getuid?.() }) : Promise.resolve(null)
 }
 
+/** The move's folders and lanes from the scan alone (`inventory.ts`). */
+function moveInventory(userData: string, scan: GatePorts['runner']['scan']) {
+  return scanInventory({
+    scan,
+    migrationDir: join(userData, MIGRATION_DIR),
+    routinesFile: join(userData, routinesFileName()),
+    fingerprint: moveFingerprint(userData),
+  })
+}
+
 /** The inputs a move plans from, as `fingerprint.ts` hashes them. */
 function moveFingerprint(userData: string): string {
   return inputFingerprint({
@@ -229,13 +239,7 @@ export function desktopGatePorts(postCommit: PostCommitSteps): GatePorts {
     locked: lockedPolicy(),
     waitingLanes,
     fingerprint: () => moveFingerprint(userData),
-    inventory: () =>
-      scanInventory({
-        scan,
-        migrationDir: join(userData, MIGRATION_DIR),
-        routinesFile: join(userData, routinesFileName()),
-        fingerprint: moveFingerprint(userData),
-      }),
+    inventory: () => moveInventory(userData, scan),
     recordService: (installed) => writeServiceRecord(userData, installed, new Date().toISOString()),
     readLock,
     legacyKeys: () => legacyKeys(userData),
