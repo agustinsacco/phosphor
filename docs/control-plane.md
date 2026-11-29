@@ -297,8 +297,29 @@ to a lane. Tapping opens the app's inbox. Logs carry ids, the platform and count
 never a token.
 
 Push is off unless credentials are configured: with none, notify answers
-`unconfigured`, reads no devices and sends nothing. This build's server always
-runs unconfigured (`unconfiguredPushSender`). The Host's relay
+`unconfigured`, reads no devices and sends nothing. A partial or malformed
+setting fails startup (errors never echo the value). `apps/control/src/push/`
+holds the senders, at most 8 deliveries in flight per notify, each with a
+5-second deadline and no retry:
+
+- APNs (`apns.ts`): token auth, an ES256 JWT (`kid`, `iss` team, `iat`) re-signed
+  every 40 minutes or after `ExpiredProviderToken`/`InvalidProviderToken`, over one
+  reused HTTP/2 connection per gateway (`api.push.apple.com`, or
+  `api.sandbox.push.apple.com` for a `development` token). The request is
+  `POST /3/device/<token>` with `apns-push-type: alert`, priority 10 for
+  `needs-input` and 5 otherwise, a 6-hour expiration and no collapse id. The
+  payload is `{aps: {alert, sound, thread-id}, body: {v, kind, ref}}`. 410 and
+  400 `BadDeviceToken` delete the token; `DeviceTokenNotForTopic` does not (it
+  also means a wrong topic).
+- FCM (`fcm.ts`): HTTP v1 with an OAuth token from a signed RS256
+  service-account assertion to `oauth2.googleapis.com`, cached until five minutes
+  before expiry and dropped after a 401. Messages are data-only, with keys
+  `title`, `message` and `body` (expo-notifications presents those keys),
+  Android priority high for `needs-input`, TTL 6 hours. Only `UNREGISTERED`
+  deletes the token; a bare 404 or `INVALID_ARGUMENT` does not.
+
+Each provider answer logs one `push.provider` line with the platform, status and
+Apple's or Google's reason word. The Host's relay
 (`apps/host/src/push/native-relay.ts`) sends one notify at a time, lets a
 lane's newer attention replace its waiting one, retries a transport or 5xx failure
 once with the same reference, and pauses for an hour on `unconfigured` or a 404
@@ -306,17 +327,22 @@ from a control without the route.
 
 ## Configuration and local use
 
-| Variable                   | Default                          | Constraint                                                                              |
-| -------------------------- | -------------------------------- | --------------------------------------------------------------------------------------- |
-| `PORT`                     | `5015`                           | 0 through 65535; 0 selects a test port                                                  |
-| `SITE_DIR`                 | `/app/site`                      | Trusted built site directory                                                            |
-| `SUPABASE_URL`             | Hosted Phosphor origin           | HTTPS, or HTTP on localhost, 127.0.0.1 or [::1] only                                    |
-| `SUPABASE_PUBLISHABLE_KEY` | Hosted publishable key           | Public Auth apikey                                                                      |
-| `SUPABASE_SECRET_KEY`      | Unset                            | Secret RPC apikey; never put it in a URL or command argument                            |
-| `CONTROL_GRANT_KEYS`       | Unset                            | At most eight `kid=seed` entries, at most 4096 characters; first entry signs            |
-| `CONTROL_PUBLIC_ORIGIN`    | `https://phosphor.saccolabs.com` | Exact bare HTTPS origin, or HTTP on localhost or 127.0.0.1 with a port for local stacks |
-| `CONTROL_TRUST_PROXY`      | `none`                           | `none` or `cloudflare`                                                                  |
-| `CONTROL_EDGE_SECRET`      | Unset                            | Required in Cloudflare mode: 32-512 letters, digits, `_` or `-`; ignored with `none`    |
+| Variable                      | Default                          | Constraint                                                                              |
+| ----------------------------- | -------------------------------- | --------------------------------------------------------------------------------------- |
+| `PORT`                        | `5015`                           | 0 through 65535; 0 selects a test port                                                  |
+| `SITE_DIR`                    | `/app/site`                      | Trusted built site directory                                                            |
+| `SUPABASE_URL`                | Hosted Phosphor origin           | HTTPS, or HTTP on localhost, 127.0.0.1 or [::1] only                                    |
+| `SUPABASE_PUBLISHABLE_KEY`    | Hosted publishable key           | Public Auth apikey                                                                      |
+| `SUPABASE_SECRET_KEY`         | Unset                            | Secret RPC apikey; never put it in a URL or command argument                            |
+| `CONTROL_GRANT_KEYS`          | Unset                            | At most eight `kid=seed` entries, at most 4096 characters; first entry signs            |
+| `CONTROL_PUBLIC_ORIGIN`       | `https://phosphor.saccolabs.com` | Exact bare HTTPS origin, or HTTP on localhost or 127.0.0.1 with a port for local stacks |
+| `CONTROL_TRUST_PROXY`         | `none`                           | `none` or `cloudflare`                                                                  |
+| `CONTROL_EDGE_SECRET`         | Unset                            | Required in Cloudflare mode: 32-512 letters, digits, `_` or `-`; ignored with `none`    |
+| `CONTROL_APNS_KEY`            | Unset                            | APNs `.p8` P-256 PKCS#8 PEM (`\n` escapes allowed); with the next three, all or none    |
+| `CONTROL_APNS_KEY_ID`         | Unset                            | Apple key id, 10 uppercase letters or digits                                            |
+| `CONTROL_APNS_TEAM_ID`        | Unset                            | Apple team id, 10 uppercase letters or digits                                           |
+| `CONTROL_APNS_TOPIC`          | Unset                            | The app's bundle id, e.g. `works.phosphor.mobile`                                       |
+| `CONTROL_FCM_SERVICE_ACCOUNT` | Unset                            | Google service-account JSON (RSA key, `*.iam.gserviceaccount.com`); `token_uri` ignored |
 
 ```bash
 npm run site:build

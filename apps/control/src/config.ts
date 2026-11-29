@@ -1,6 +1,7 @@
 import { webConfig } from './web/config'
 import { resolve } from 'node:path'
 import { parseGrantKeys, parseGrantOrigin } from './grants/keys'
+import { parseNativePushConfig } from './push/config'
 
 export function parseConfig(env: NodeJS.ProcessEnv) {
   const port = env.PORT ?? '5015'
@@ -51,6 +52,7 @@ export function parseConfig(env: NodeJS.ProcessEnv) {
     edgeSecret,
     grantKeys: parseGrantKeys(env.CONTROL_GRANT_KEYS),
     publicOrigin: parseGrantOrigin(env.CONTROL_PUBLIC_ORIGIN),
+    push: parseNativePushConfig(env),
   })
 }
 export type Config = ReturnType<typeof parseConfig>

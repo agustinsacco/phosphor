@@ -1,4 +1,7 @@
 import type { NativePushKind, NativePushRegistration } from '@phosphor/shared/control-api'
+import { createApnsProvider, type ApnsPorts, type ProviderOutcome } from './apns'
+import type { NativePushConfig } from './config'
+import { createFcmProvider, type FcmPorts } from './fcm'
 
 /** One device a notify reaches: its client and the token it registered. */
 export interface NativePushTarget {
@@ -30,4 +33,53 @@ export interface NativePushSender {
 export const unconfiguredPushSender: NativePushSender = {
   configured: false,
   send: async (targets) => ({ sent: 0, failed: targets.length, rejected: [] }),
+}
+
+/** Deliveries in flight at once for one notify (at most 20 targets). */
+const CONCURRENCY = 8
+
+/**
+ * The configured providers behind one sender. A platform without credentials counts its
+ * targets as failed; with neither, the sender is unconfigured and notify sends nothing.
+ */
+export function createNativePushSender(
+  config: NativePushConfig,
+  ports: Omit<ApnsPorts, 'origins'> &
+    Omit<FcmPorts, 'endpoints'> & {
+      apnsOrigins?: ApnsPorts['origins']
+      fcmEndpoints?: FcmPorts['endpoints']
+    },
+): NativePushSender & { close(): void } {
+  const apns = config.apns
+    ? createApnsProvider(config.apns, { ...ports, origins: ports.apnsOrigins })
+    : null
+  const fcm = config.fcm
+    ? createFcmProvider(config.fcm, { ...ports, endpoints: ports.fcmEndpoints })
+    : null
+  const deliver = (target: NativePushTarget, kind: NativePushKind): Promise<ProviderOutcome> => {
+    const provider = target.registration.platform === 'apns' ? apns : fcm
+    return provider
+      ? provider.send(target, kind).catch(() => 'failed' as const)
+      : Promise.resolve('failed')
+  }
+  return {
+    configured: Boolean(apns || fcm),
+    async send(targets, kind) {
+      const outcomes: ProviderOutcome[] = new Array<ProviderOutcome>(targets.length)
+      let next = 0
+      const worker = async () => {
+        while (next < targets.length) {
+          const index = next++
+          outcomes[index] = await deliver(targets[index]!, kind)
+        }
+      }
+      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, targets.length) }, worker))
+      return {
+        sent: outcomes.filter((outcome) => outcome === 'sent').length,
+        failed: outcomes.filter((outcome) => outcome !== 'sent').length,
+        rejected: targets.filter((_, index) => outcomes[index] === 'gone'),
+      }
+    },
+    close: () => apns?.close(),
+  }
 }

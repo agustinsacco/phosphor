@@ -185,7 +185,10 @@ it('bounds all thirteen control purposes together at 130,000 keys and admits fre
   })
   const limit = new RateLimiter(() => 0, RATE_PURPOSE_CAPACITIES)
   for (const purpose of Object.keys(RATE_PURPOSE_CAPACITIES)) {
-    for (let i = 0; i < 10_000; i++) expect(limit.consume(`${purpose}:${i}`, 1, 100)).toBe(true)
+    // Counted, not asserted per key: 130,000 expect calls outrun the test timeout under load.
+    let admitted = 0
+    for (let i = 0; i < 10_000; i++) if (limit.consume(`${purpose}:${i}`, 1, 100)) admitted++
+    expect(admitted, purpose).toBe(10_000)
     expect(limit.consume(`${purpose}:new`, 1, 100)).toBe(true)
     expect(limit.consume(`${purpose}:new`, 1, 100)).toBe(false)
   }
