@@ -21,7 +21,7 @@ import {
 } from '@phosphor/shared/control-api'
 import { parseWebClientsResponse, type WebClientsResponse } from '@phosphor/shared/web-auth'
 import type { AccessToken } from './account'
-import { HttpUnavailable, requestJson } from './http'
+import { HttpUnavailable, requestJson, type NativeFetch } from './http'
 import type { DevicePushToken } from './push'
 
 export type ControlFailureCode = ControlErrorCode | 'signed-out' | 'offline'
@@ -36,7 +36,7 @@ export interface ControlAuth {
 
 export interface ControlClientPorts {
   controlUrl: string
-  fetch: typeof fetch
+  fetch: NativeFetch
   auth: ControlAuth
   /** 16 lowercase hex characters per call; logging metadata only. */
   trace(): string

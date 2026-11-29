@@ -1,17 +1,15 @@
-/**
- * Bounded JSON over React Native's fetch, for Supabase Auth and Control only.
- * RN's fetch follows redirects natively whatever `redirect` says, so a response
- * whose final URL left the expected origin is refused after the fact; neither
- * service redirects its API routes.
- */
-
+/** Bounded JSON for Supabase Auth and Control. The production port is expo/fetch,
+ * not the React Native XHR polyfill (which can follow redirects and buffer the body). */
 export const REQUEST_MS = 15_000
-export const RESPONSE_CHARS = 64 * 1024
+export const RESPONSE_BYTES = 64 * 1024
 
 /** The request never produced a usable answer: network, timeout, redirect or junk. */
 export class HttpUnavailable extends Error {
   override readonly name = 'HttpUnavailable'
 }
+
+type NativeResponse = Pick<Response, 'status' | 'headers' | 'url' | 'redirected' | 'body'>
+export type NativeFetch = (url: string, init: RequestInit) => Promise<NativeResponse>
 
 export interface JsonRequest {
   method: 'GET' | 'POST' | 'PUT' | 'DELETE'
@@ -31,13 +29,14 @@ const sameOrigin = (url: string, origin: string) =>
   url === '' || url === origin || url.startsWith(`${origin}/`)
 
 export async function requestJson(
-  fetchImpl: typeof fetch,
+  fetchImpl: NativeFetch,
   origin: string,
   path: string,
   request: JsonRequest,
   timeoutMs = REQUEST_MS,
 ): Promise<JsonResponse> {
   if (!path.startsWith('/') || path.startsWith('//')) throw new HttpUnavailable('path')
+  if (request.signal?.aborted) throw new HttpUnavailable('aborted')
   const abort = new AbortController()
   const timer = setTimeout(() => abort.abort(), timeoutMs)
   const forward = () => abort.abort()
@@ -53,10 +52,15 @@ export async function requestJson(
       credentials: 'omit',
       signal: abort.signal,
     })
-    if (response.redirected || !sameOrigin(response.url ?? '', origin))
+    if (
+      response.redirected ||
+      !sameOrigin(response.url, origin) ||
+      (response.status >= 300 && response.status < 400)
+    ) {
+      abort.abort()
       throw new HttpUnavailable('redirected')
-    const raw = await response.text()
-    if (raw.length > RESPONSE_CHARS) throw new HttpUnavailable('too-large')
+    }
+    const raw = await readBody(response, abort)
     let value: unknown = null
     try {
       value = raw ? JSON.parse(raw) : null
@@ -77,5 +81,32 @@ export async function requestJson(
   } finally {
     clearTimeout(timer)
     request.signal?.removeEventListener('abort', forward)
+  }
+}
+
+async function readBody(response: NativeResponse, abort: AbortController): Promise<string> {
+  if (Number(response.headers.get('content-length')) > RESPONSE_BYTES) {
+    abort.abort()
+    throw new HttpUnavailable('too-large')
+  }
+  if (!response.body) return ''
+  const reader = response.body.getReader()
+  const bytes = new Uint8Array(RESPONSE_BYTES)
+  let used = 0
+  try {
+    while (true) {
+      const next = await reader.read()
+      if (next.done) break
+      if (next.value.byteLength > bytes.byteLength - used) {
+        abort.abort()
+        await reader.cancel().catch(() => undefined)
+        throw new HttpUnavailable('too-large')
+      }
+      bytes.set(next.value, used)
+      used += next.value.byteLength
+    }
+    return new TextDecoder().decode(bytes.subarray(0, used))
+  } finally {
+    reader.releaseLock()
   }
 }

@@ -37,7 +37,8 @@ revision = check_output(['git', '-C', here, 'rev-parse', 'HEAD'], text=True).str
 text = "import { createQaPeer } from './qa-peer'\n" + index.read_text()
 for before, after in [
     ('const connected = networkSignal()', 'const peer = createQaPeer(config)\n  const connected = networkSignal()'),
-    ('fetch: (input, init) => globalThis.fetch(input, init)', 'fetch: peer.fetch'),
+    ("import { fetch as expoFetch } from 'expo/fetch'\n", ''),
+    ('fetch: expoFetch', 'fetch: peer.fetch'),
     ('openAuthSession: openSystemAuthSession', "openAuthSession: async (_url, redirect) => ({ type: 'success', url: `${redirect}&code=qa` })"),
     ('clientLabel: platformClientLabel', f"clientLabel: 'Phosphor QA {revision}'"),
     ('socket: openPlatformSocket', 'socket: peer.socket'),

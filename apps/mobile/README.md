@@ -87,6 +87,27 @@ the Metro port on your machine (same network, or `--tunnel`).
 Identifiers: `works.phosphor.mobile` on both platforms, URL scheme `phosphor`.
 There is no app icon yet; builds use Expo's default.
 
+## Packaged realm transport
+
+The default screen still uses the RN shell. The offline `RealmHost` view is
+available for the bundled DOM shell. Before prebuild, put the realm build in
+`webview/dist` or set `PHOSPHOR_REALM_DIST` (absolute or relative to this app).
+Without the default directory the view reports `unavailable`; an explicit path
+must contain `index.html`. The config plugin copies only regular package files,
+generates one manifest with exact paths, document routes and CSP for both native
+loaders, and replaces stale native copies on prebuild. It rejects overlapping
+source and destination directories before copying.
+The build needs root-relative assets for deep document reloads. It does not use
+Metro, the PWA build, an embedded browser login, or downloaded realm assets.
+
+Android serves `https://appassets.androidplatform.net/` using `WebViewAssetLoader`;
+iOS uses `phosphor-app://bundle/` and `WKURLSchemeHandler`. The native views admit
+only bundled document routes, disable WebView inspection, and check both origin
+and frame before passing messages. The realm's own CSP must deny network access;
+the views also block non-bundle resource requests. Android Back crosses the typed
+transport and Android's file input opens the system document picker. See the
+[transport contract](src/bridge/STATE.md) for wire and lifecycle rules.
+
 ## What the app does
 
 **Configuration.** `app.json` `expo.extra.phosphor` holds public values only: the
@@ -125,7 +146,8 @@ writes, terminals, uploads, artifacts as inert text, the library, the inbox and
 reviews (`src/data/README.md` has the client's contract).
 
 **Approvals.** Approving needs the app in the foreground and a fresh system
-biometric or passcode prompt (`approval.ts`). A notification, a Live Activity or a
+strong biometric prompt (`approval.ts`). Passcode fallback is disabled, and
+approval is unavailable without enrolled strong biometrics. A notification, a Live Activity or a
 link only opens the app; none of them approves anything.
 
 **Live Activity (iOS).** One activity with running and waiting counts only, started
@@ -223,7 +245,7 @@ passes only when it has been observed on both phones.
    the Host's log line and confirm the request carried no `Origin`.
 5. Backgrounding the app or turning on airplane mode closes the Host session;
    returning reconnects it.
-6. An approval succeeds only after the biometric or passcode prompt.
+6. An approval succeeds only after the biometric prompt; a passcode-only device cannot approve.
 7. With a push-enabled build and a configured Control: opting in registers the
    device, a lane needing input shows the generic alert, and the tap opens the
    Inbox without approving anything.

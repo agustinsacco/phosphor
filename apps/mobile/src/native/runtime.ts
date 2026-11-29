@@ -1,3 +1,4 @@
+import type { NativeFetch } from './http'
 import type {
   MobileHostPorts,
   MobileIdentity,
@@ -26,7 +27,7 @@ import type { AuthSessionResult } from './sign-in'
 /** Every native capability the runtime binds; `expo-runtime.ts` supplies the real ones. */
 export interface NativeRuntimePorts {
   config: NativeConfig
-  fetch: typeof fetch
+  fetch: NativeFetch
   random: RandomSource
   secureStore: SecureKeyValue
   openAuthSession(url: string, redirectUrl: string): Promise<AuthSessionResult>
