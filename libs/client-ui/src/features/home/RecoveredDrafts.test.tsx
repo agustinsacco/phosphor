@@ -164,3 +164,28 @@ it('a copy whose image the blob cap refuses offers Restore again, not Remove', a
   expect(el.textContent).not.toContain('Restored')
   expect(button('Restore')).toBeTruthy()
 })
+
+it('a source image that cannot be loaded: says so, keeps Restore and never offers Remove', async () => {
+  useDraftsStore.setState({ hydrated: true, drafts: {} })
+  action.mockResolvedValue({ ok: true, key: HOME, draft: withImage })
+  fake.dispose()
+  restore()
+  fake = createFakePhosphor({
+    'app:recoveredDrafts': () => list,
+    'app:recoveredDraftAction': action,
+    'app:setDraft': setDraft,
+    'app:writeDraftBlob': writeBlob,
+    'app:readDraftBlob': async () => null,
+  })
+  restore = installFakePhosphor(fake)
+  await show()
+  await act(async () => {
+    button('Restore').click()
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  })
+  expect(el.textContent).toContain('Some images couldn’t be loaded')
+  expect(el.textContent).not.toContain('Remove from list')
+  expect(el.textContent).not.toContain('Restored')
+  expect(button('Restore')).toBeTruthy()
+  expect(setDraft).not.toHaveBeenCalled()
+})

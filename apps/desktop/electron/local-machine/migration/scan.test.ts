@@ -160,6 +160,62 @@ describe('scanPlanFacts', () => {
     expect(listed).toHaveLength(1)
   })
 
+  it('a budget that expires during a slow worktree read starts no later step', async () => {
+    const budget = new AbortController()
+    const later: string[] = []
+    const base = ports()
+    const scan = scanPlanFacts(
+      ports({
+        signal: budget.signal,
+        listWorktrees: async (repo) => {
+          budget.abort('budget')
+          return base.listWorktrees(repo)
+        },
+        retainedWorkspaces: async (repo) => {
+          later.push(`retained:${repo}`)
+          return base.retainedWorkspaces(repo)
+        },
+        listSessions: async (dir) => {
+          later.push(`sessions:${dir}`)
+          return base.listSessions(dir)
+        },
+        sessionFiles: async (dir) => {
+          later.push(`files:${dir}`)
+          return base.sessionFiles(dir)
+        },
+        isSession: async (path) => {
+          later.push(`read:${path}`)
+          return base.isSession(path)
+        },
+      }),
+    )
+    await expect(scan).rejects.toThrow()
+    expect(later).toEqual([])
+  })
+
+  it('a budget that expires during a transcript read reads no further transcript', async () => {
+    const budget = new AbortController()
+    const reads: string[] = []
+    const base = ports()
+    const scan = scanPlanFacts(
+      ports({
+        signal: budget.signal,
+        sessionFiles: async (dir) => [
+          ...(await base.sessionFiles(dir)),
+          `${dir}/x1.jsonl`,
+          `${dir}/x2.jsonl`,
+        ],
+        isSession: async (path) => {
+          reads.push(path)
+          budget.abort('budget')
+          return true
+        },
+      }),
+    )
+    await expect(scan).rejects.toThrow()
+    expect(reads).toHaveLength(1)
+  })
+
   it('a lane whose worktree folder is gone survives into the plan', async () => {
     const plan = buildPlan(await scanPlanFacts(ports()))
     const lane = plan.sections.lanes!.items.find((i) => i.cwd === GONE)
