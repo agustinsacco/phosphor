@@ -17,6 +17,29 @@ jest.mock('expo-network', () => ({
 }))
 
 describe('src/native', () => {
+  it('receives a browser callback with code before state and still validates the transaction', async () => {
+    const browser = jest.requireActual('expo-web-browser')
+    const { openSystemAuthSession } = jest.requireActual('../src/native/expo-account-ports')
+    const { parseAuthCallback } = jest.requireActual('../src/native/auth-callback')
+    const base = 'phosphor://auth/callback'
+    const redirectUrl = `${base}?state=fixture`
+    const callback = `${base}?code=test-code&state=fixture`
+    const open = jest
+      .spyOn(browser, 'openAuthSessionAsync')
+      .mockImplementation(async (...args) =>
+        callback.startsWith(String(args[1]))
+          ? { type: 'success', url: callback }
+          : { type: 'dismiss' },
+      )
+    try {
+      const result = await openSystemAuthSession('https://example.test/authorize', redirectUrl)
+      expect(result).toEqual({ type: 'success', url: callback })
+      expect(parseAuthCallback(result.url, { state: 'fixture' }).kind).toBe('code')
+      expect(parseAuthCallback(result.url, { state: 'different' }).kind).toBe('invalid')
+    } finally {
+      open.mockRestore()
+    }
+  })
   it('composes a configured runtime from app.json without touching the network', async () => {
     const fetchSpy = jest.spyOn(globalThis, 'fetch')
     const { createNativeRuntime, nativeIntentPath } = jest.requireActual('../src/native')
