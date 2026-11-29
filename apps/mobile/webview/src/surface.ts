@@ -25,7 +25,12 @@ export function createTopics() {
       for (const listener of [...set]) {
         const value = first ? args : structuredClone(args)
         first = false
-        ;(listener as (...values: unknown[]) => void)(...value)
+        try {
+          ;(listener as (...values: unknown[]) => void)(...value)
+        } catch (error) {
+          // One listener's bug stays visible but never costs the others (or the batch's ack).
+          console.error(error)
+        }
       }
     },
     clear(): void {
