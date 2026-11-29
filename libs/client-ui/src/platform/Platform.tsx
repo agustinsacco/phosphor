@@ -45,6 +45,8 @@ export interface Platform {
   hostTrafficLog: boolean
   /** This device keeps prefs of its own, so drafts This Mac's move recovered can be restored. */
   recoveredDrafts: boolean
+  /** Settings → This device: the app's own push, Live Activity and test notification (Expo). */
+  deviceSettings: boolean
 }
 export const DESKTOP_PLATFORM: Platform = Object.freeze({
   formFactor: 'expanded',
@@ -70,6 +72,7 @@ export const DESKTOP_PLATFORM: Platform = Object.freeze({
   hostTrafficLog: true,
   recoveredDrafts: true,
   notificationPermission: false,
+  deviceSettings: false,
 })
 /** Keep the UI available for this launch so turning Brain off doesn't remove its controls. */
 export function desktopPlatform(
@@ -110,10 +113,32 @@ export const COMPACT_PLATFORM: Platform = Object.freeze({
   hostTrafficLog: false,
   recoveredDrafts: false,
   notificationPermission: true,
+  deviceSettings: false,
 })
 /** A wide browser changes presentation, never its authority or native capabilities. */
 export const WIDE_BROWSER_PLATFORM: Platform = Object.freeze({
   ...COMPACT_PLATFORM,
+  formFactor: 'expanded',
+})
+/**
+ * The phone app (Expo) hosts the compact shell. Its native side owns installation,
+ * notification permission and sign-in's system browser, so the page can cancel a
+ * sign-in but never install itself or ask for permission. Terminal and Host configuration
+ * are not admitted to its page. Machine management (enroll, rename, reach, remove) stays:
+ * it needs only Control, not `machineSettings`.
+ */
+export const EXPO_PLATFORM: Platform = Object.freeze({
+  ...COMPACT_PLATFORM,
+  terminal: false,
+  machineSettings: false,
+  installableApp: false,
+  cancelSignIn: true,
+  notificationPermission: false,
+  deviceSettings: true,
+})
+/** The phone app on a wide screen (a tablet or a landscape foldable). */
+export const EXPO_WIDE_PLATFORM: Platform = Object.freeze({
+  ...EXPO_PLATFORM,
   formFactor: 'expanded',
 })
 const PlatformContext = createContext(DESKTOP_PLATFORM)

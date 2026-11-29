@@ -5,6 +5,8 @@ import { expect, it } from 'vitest'
 import {
   COMPACT_PLATFORM,
   DESKTOP_PLATFORM,
+  EXPO_PLATFORM,
+  EXPO_WIDE_PLATFORM,
   WIDE_BROWSER_PLATFORM,
   type Platform,
 } from './Platform'
@@ -66,3 +68,39 @@ it.each([
 ])('exposes Desktop Brain by enabled (%s) or preview (%s) state', (enabled, preview, visible) => {
   expect(desktopPlatform(enabled, preview).localBrain).toBe(visible)
 })
+
+/* The phone app is the phone shell with its native side's capabilities, at both widths. */
+it("the Expo app differs from the browser only in what its native side owns or doesn't admit", () => {
+  expect(differing(EXPO_PLATFORM, EXPO_WIDE_PLATFORM)).toEqual(['formFactor'])
+  expect(differing(COMPACT_PLATFORM, EXPO_PLATFORM)).toEqual([
+    'cancelSignIn',
+    'deviceSettings',
+    'installableApp',
+    'machineSettings',
+    'notificationPermission',
+    'terminal',
+  ])
+})
+
+/* Each capability this table names has a value on every platform; a new one is added here. */
+it.each([
+  ['DESKTOP_PLATFORM', DESKTOP_PLATFORM, [false, true, false, true, true]],
+  ['COMPACT_PLATFORM', COMPACT_PLATFORM, [false, false, true, true, true]],
+  ['WIDE_BROWSER_PLATFORM', WIDE_BROWSER_PLATFORM, [false, false, true, true, true]],
+  ['EXPO_PLATFORM', EXPO_PLATFORM, [true, true, false, false, false]],
+  ['EXPO_WIDE_PLATFORM', EXPO_WIDE_PLATFORM, [true, true, false, false, false]],
+] as const)(
+  '%s declares deviceSettings, cancelSignIn, installableApp, terminal and machineSettings',
+  (_, platform, values) => {
+    expect([
+      platform.deviceSettings,
+      platform.cancelSignIn,
+      platform.installableApp,
+      platform.terminal,
+      platform.machineSettings,
+    ]).toEqual(values)
+    expect(platform.notificationPermission).toBe(
+      platform === COMPACT_PLATFORM || platform === WIDE_BROWSER_PLATFORM,
+    )
+  },
+)
