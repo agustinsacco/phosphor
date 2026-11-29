@@ -109,15 +109,14 @@ it('requires explicit takeover and sends the Host identity', async () => {
   act(() => root.render(<LaneLock sessionId={mockRemoteInfo.sessionId} takenBy={null} />))
   expect(container.textContent).toContain('Another Desktop has control · connected')
   expect(invoke).not.toHaveBeenCalled()
-  // A connected holder is asked about first: the first press only asks.
-  act(() => container.querySelector<HTMLButtonElement>('button')?.click())
-  expect(invoke).not.toHaveBeenCalled()
-  expect(container.textContent).toContain('Another Desktop becomes read-only.')
-  const confirm = [...container.querySelectorAll('button')].find(
-    (b) => b.textContent === 'Take over',
+  expect(container.textContent).toContain('This will make Another Desktop read-only.')
+  const take = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Take over')
+  await act(async () => take?.click())
+  expect(invoke).toHaveBeenCalledExactlyOnceWith(
+    'hosts:takeControl',
+    MOCK_HOST_ID,
+    mockRemoteInfo.laneId,
   )
-  await act(async () => confirm?.click())
-  expect(invoke).toHaveBeenCalledWith('hosts:takeControl', MOCK_HOST_ID, mockRemoteInfo.laneId)
 })
 
 it('does not open a local file for a remote workspace key', async () => {

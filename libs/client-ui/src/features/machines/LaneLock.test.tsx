@@ -73,14 +73,20 @@ it('shows the consequence upfront and takes from a connected holder in one step'
   expect(description).toBe('This will make iPhone read-only.')
 })
 
-it('tells the client that lost the lane who took it, keeps its draft and offers it back', () => {
+it('keeps the draft and takes back the lane in one step', async () => {
   setController({ label: 'This Desktop', connected: true, self: true })
   act(() => root.render(<Lock />))
   const entry = useSessionsStore.getState().live[id]
   act(() => useDraftsStore.getState().setText(composerDraftKey(entry, id), 'half a thought'))
   setController({ label: 'iPhone', connected: true, self: false })
   expect(el.textContent).toContain('iPhone took control from you. Your draft is kept.')
-  expect(button('Take back…')).toBeDefined()
+  expect(el.textContent).toContain('This will make iPhone read-only.')
+  await act(async () => button('Take back')?.click())
+  expect(invoke).toHaveBeenCalledExactlyOnceWith(
+    'hosts:takeControl',
+    MOCK_HOST_ID,
+    mockRemoteInfo.laneId,
+  )
   // Once someone else holds it, the notice is stale and the lock names the new holder.
   setController({ label: 'Desk', connected: false, self: false })
   expect(el.textContent).toContain('Desk has control · disconnected')

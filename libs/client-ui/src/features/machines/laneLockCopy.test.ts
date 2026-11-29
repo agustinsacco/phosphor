@@ -4,7 +4,7 @@ import { laneLockCopy, NOBODY_HAS_CONTROL } from './laneLockCopy'
 const phone = (connected: boolean) => ({ label: 'iPhone', connected, self: false })
 
 it.each([
-  ['nobody holds it', null, null, null, NOBODY_HAS_CONTROL, 'Take control', false],
+  ['nobody holds it', null, null, null, NOBODY_HAS_CONTROL, 'Take control', undefined],
   [
     'a disconnected holder',
     phone(false),
@@ -12,7 +12,7 @@ it.each([
     'iPhone',
     'has control · disconnected',
     'Take control',
-    false,
+    undefined,
   ],
   [
     'a connected holder',
@@ -20,8 +20,8 @@ it.each([
     null,
     'iPhone',
     'has control · connected',
-    'Take over…',
-    true,
+    'Take over',
+    'This will make iPhone read-only.',
   ],
   [
     'it was just taken from you',
@@ -29,8 +29,8 @@ it.each([
     'iPhone',
     'iPhone',
     'took control from you.',
-    'Take back…',
-    true,
+    'Take back',
+    'This will make iPhone read-only.',
   ],
   [
     'its taker left',
@@ -39,7 +39,7 @@ it.each([
     'iPhone',
     'took control from you.',
     'Take back',
-    false,
+    undefined,
   ],
   [
     'someone else has it since',
@@ -47,16 +47,16 @@ it.each([
     'Desk',
     'iPhone',
     'has control · connected',
-    'Take over…',
-    true,
+    'Take over',
+    'This will make iPhone read-only.',
   ],
 ] as const)(
   'a reader of a lane %s',
-  (_case, controller, takenBy, holder, message, label, confirm) => {
+  (_case, controller, takenBy, holder, message, label, description) => {
     expect(laneLockCopy({ controller, canTake: true, takenBy })).toEqual({
       holder,
       message,
-      action: { label, confirm },
+      action: description ? { label, description } : { label },
     })
   },
 )
