@@ -63,7 +63,9 @@ it('ten live lanes share one nonblocking read across 100 batches; no compact or 
     const client = h.clients[0]!
     for (let i = 0; i < 4; i++) client.emit('event', batch('openai-codex', 'gpt-6.2-sol'))
     expect(
-      h.emit.mock.calls.filter(([p]) => p.kind === 'extension-ui' && p.request.method === 'notify'),
+      h.emit.mock.calls.filter(
+        ([p]) => p.kind === 'extension-ui' && p.request.statusKey === 'phosphor-plan-usage',
+      ),
     ).toHaveLength(1)
     expect(codex).toHaveBeenCalledTimes(1)
   } finally {

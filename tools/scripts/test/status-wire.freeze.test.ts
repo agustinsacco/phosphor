@@ -297,6 +297,7 @@ const auditedTexts = new Map(
     'libs/shared/src/subagent-fleet.ts',
     'libs/session-runtime/src/pi/session-startup.ts',
     'libs/shared/src/claude-limits.ts',
+    'libs/shared/src/plan-usage.ts',
     'apps/host/src/commands/accept-waits.ts',
   ].map((path) => [path, readFileSync(resolve(root, path), 'utf8')]),
 )
@@ -310,8 +311,13 @@ function checkWire(audit: ReturnType<typeof literalAudit>, contract = fixture): 
   )
   assertWireKeys(
     [...audit.consumers.values()].flat(),
-    contract.statuses.map(({ key }) => key),
+    // The runtime also emits this plain-text status into the generic strip.
+    // The picker mirrors it; unlike structured payloads it is not suppressed.
+    [...contract.statuses.map(({ key }) => key), 'phosphor-plan-usage'],
   )
+  expect(
+    audit.consumers.get('libs/client-ui/src/features/chat/composer/ModelPicker.tsx'),
+  ).toContain('phosphor-plan-usage')
   for (const { key, producer, consumer } of contract.statuses) {
     if (producer) expect(audit.producers.get(producer), producer).toContain(key)
     expect(audit.consumers.get(consumer), consumer).toContain(key)

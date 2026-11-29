@@ -312,7 +312,9 @@ or the lane is idle. Checks do not add a prompt, compact, or change accounts.
 
 The normal interval is five minutes. At 80% used in an applicable window, the
 interval drops to one minute. Stale or failed reads back off to five minutes.
-At a subsequent batch boundary the lane shows a warning at 80% and again at 95%.
+At a subsequent batch boundary the lane status strip and its model menu show the
+last high reading, including the provider, limiting window and percent used. A
+healthy or unavailable reading clears it. Opening the picker runs no usage probe.
 Fable's weekly limit applies only to Fable; Codex named meters remain visible in
 usage detail but do not trigger a warning without a verified model mapping.
 

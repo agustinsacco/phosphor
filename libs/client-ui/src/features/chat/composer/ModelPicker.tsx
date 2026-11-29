@@ -14,6 +14,8 @@ import { ModelActionButtons } from './ModelActionButtons'
 import { useSessionModelActions } from './useSessionModelActions'
 import { useSessionModelSwitch } from './useSessionModelSwitch'
 import { ModelMenu } from './ModelMenu'
+import { PLAN_USAGE_STATUS_KEY } from '@shared/plan-usage'
+import { useExtensionUiStore } from '@/stores/extensionUi'
 import { ThinkingMenu, thinkingLabel } from './ThinkingMenu'
 import { ModelChip, ModelChipSkeleton, ThinkingChip } from './ModelChip'
 import { useHostModelUnavailability } from '@/features/settings/machine/useHostModelUnavailability'
@@ -98,6 +100,7 @@ function RecordedChips({
 
 function SessionModelPicker({ sessionId }: { sessionId: string }): React.JSX.Element | null {
   const hints = useAgentHints(sessionId)
+  const usageNotice = useExtensionUiStore((s) => s.statuses[sessionId]?.[PLAN_USAGE_STATUS_KEY])
   const hostLane = useSessionHostLane(sessionId)
   const hostId = hostLane?.hostId ?? null
   const remote = hostId !== null
@@ -191,6 +194,7 @@ function SessionModelPicker({ sessionId }: { sessionId: string }): React.JSX.Ele
       {open === 'model' && (
         <ModelMenu
           models={models}
+          notice={usageNotice}
           isCurrent={(m) => currentModel?.id === m.id && currentModel.provider === m.provider}
           onPick={(m) => {
             const model = models.find((x) => x.id === m.id && x.provider === m.provider)

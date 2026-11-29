@@ -1,5 +1,6 @@
 import type { LiveSession } from './session-registry'
 import type { PlanUsageWindow, SessionPush } from '@shared/models'
+import { PLAN_USAGE_STATUS_KEY } from '@shared/plan-usage'
 import type { PiEvent } from '@shared/rpc'
 
 interface Snapshot {
@@ -84,7 +85,7 @@ export function createLaneUsage(readers: UsageReaders, clock: () => number = Dat
   }
 }
 
-/** Warnings are UI events, never model input. Each lane warns once per band. */
+/** Warnings are UI events, never model input. Unchanged readings do not flood the stream. */
 export function bindLaneUsage(
   session: LiveSession,
   accountId: string | undefined,
@@ -100,12 +101,11 @@ export function bindLaneUsage(
     )
       return
     const window = sample(event, accountId)
-    if (!window) return
-    if (window.percentUsed < 80) {
-      last = ''
-      return
-    }
-    const key = `${event.message.provider}/${window.label}/${window.resetsAt}/${window.percentUsed >= 95 ? 'critical' : 'high'}`
+    const text =
+      window && window.percentUsed >= 80
+        ? `Last check · ${event.message.provider} · ${window.label}: ${window.percentUsed}% used`
+        : undefined
+    const key = text ?? ''
     if (key === last) return
     last = key
     emit({
@@ -113,9 +113,9 @@ export function bindLaneUsage(
       request: {
         type: 'extension_ui_request',
         id: `usage:${session.sessionId}`,
-        method: 'notify',
-        notifyType: 'warning',
-        message: `${event.message.provider}: ${window.label} is ${window.percentUsed}% used. Review plan usage before continuing.`,
+        method: 'setStatus',
+        statusKey: PLAN_USAGE_STATUS_KEY,
+        statusText: text,
       },
     })
   })
