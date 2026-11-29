@@ -1,6 +1,7 @@
 import { constants } from 'node:os'
 import { setTimeout } from 'node:timers/promises'
 import type { startApi } from '../api/server'
+import type { guardPublishes } from './tailscale-publish'
 import type { createHeartbeat } from '../control/heartbeat'
 import type { HostAttachments } from '../features/attachments'
 import type { createHostLiveLanes } from '../lanes/live-host'
@@ -37,7 +38,8 @@ async function firstFailure(pending: unknown[]): Promise<PromiseRejectedResult |
 export interface RunParts {
   log?: ReturnType<typeof createHostLog>
   nameLane?: ReturnType<typeof createLaneNamer>
-  api?: ReturnType<typeof startApi>
+  /** The TCP API; stopping it first drains `machine.reach` publishes in flight. */
+  api?: ReturnType<typeof guardPublishes<ReturnType<typeof startApi>>>
   /** The owner socket's lane connections: closed beside the TCP API, before the store. */
   socketLanes?: { stop(): Promise<void> }
   routines?: HostRoutines

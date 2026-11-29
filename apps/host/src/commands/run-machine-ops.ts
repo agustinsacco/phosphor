@@ -10,6 +10,7 @@ import type { HostMachine } from '../session/runtime'
 import { daemonLanePorts } from '../ops/lane-ports'
 import { startRunOps } from '../ops/service'
 import type { RunContext } from './run'
+import { publishRoute } from './tailscale-publish'
 import type { createRunAdministration } from './run-administration'
 import type { createMachineCommands, HostLog, RunMachinePorts, StartedRuntime } from './run-machine'
 import type { RunParts } from './run-teardown'
@@ -64,6 +65,19 @@ function runSandboxes(
   })
 }
 
+/** `machine.reach` publishes only the listener this Host has bound, at its actual port. */
+function reachBoundPort(context: RunContext, parts: RunParts) {
+  if (!parts.api)
+    return Promise.resolve({
+      exitCode: 69,
+      message: 'This machine is not listening for other devices yet. Try again in a moment.',
+      state: 'unknown' as const,
+      endpoint: null,
+      retry: true as const,
+    })
+  return parts.api.publish((port, open) => publishRoute(context, port, open))
+}
+
 /** Agent control over the started lane service, before routines can start a lane. */
 export async function bindRunOps(
   context: RunContext,
@@ -114,6 +128,7 @@ export async function bindRunOps(
     live,
     command: started.laneCommand,
     shellEnvironment: started.machine.shellEnvironment ?? null,
+    ...(ports.local ? { reach: () => reachBoundPort(context, parts) } : {}),
     machineHealth: () => ({
       pi: started.machine.pi ? 'ready' : 'unavailable',
       control: !ops.enrolled.current

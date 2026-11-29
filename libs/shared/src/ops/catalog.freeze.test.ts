@@ -157,6 +157,7 @@ claude.reorder configure machine new-lanes - - - - - d41d6ee7ba1c9a3889a121b9768
 machine.status read machine now - - - - - 32062bdb9024160d3b9816f12ba2f337808ee107449f8bf08d55b0026944f51e
 machine.doctor read machine now - - - - - 32062bdb9024160d3b9816f12ba2f337808ee107449f8bf08d55b0026944f51e
 machine.refreshEnvironment configure machine now - - - - - 32062bdb9024160d3b9816f12ba2f337808ee107449f8bf08d55b0026944f51e
+machine.reach destructive machine now - - - - - 32062bdb9024160d3b9816f12ba2f337808ee107449f8bf08d55b0026944f51e
 machine.models read machine now - - - - paged 1f53a76be30b0eae49b13e4768c1a87783b7ce6499fd14ed3fdb6a6587355a97
 machine.providers read machine now - - - - paged 32062bdb9024160d3b9816f12ba2f337808ee107449f8bf08d55b0026944f51e
 machine.commands read machine now - - - - paged c57e5987bdbbc8d6bf059cc32f8702b76da3f75ff2e38e6a4d7e9bfebb8d2f48

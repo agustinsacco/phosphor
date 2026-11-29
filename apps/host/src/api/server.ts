@@ -137,9 +137,8 @@ interface ApiOptions {
   limits?: Partial<Record<keyof typeof API_LIMITS, number>>
 }
 
-export function startApi(options: ApiOptions) {
-  const webOrigin = resolveWebOrigin(options.origin, options.webOrigin)
-  const limits = { ...API_LIMITS, ...options.limits }
+/** Each override is a positive integer no larger than its default. */
+function checkLimits(limits: typeof API_LIMITS) {
   for (const name of [
     'connections',
     'rejecting',
@@ -154,6 +153,12 @@ export function startApi(options: ApiOptions) {
   ] as const)
     if (!Number.isSafeInteger(limits[name]) || limits[name] < 1 || limits[name] > API_LIMITS[name])
       throw new Error('Invalid API limit')
+}
+
+export function startApi(options: ApiOptions) {
+  const webOrigin = resolveWebOrigin(options.origin, options.webOrigin)
+  const limits = { ...API_LIMITS, ...options.limits }
+  checkLimits(limits)
   const port = options.port ?? HOST_API_PORT
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid API port')
   const runtimeEpoch =
@@ -278,17 +283,25 @@ export function startApi(options: ApiOptions) {
     if (stopped || listening || binding || retry !== undefined || !options.authority.snapshot())
       return
     binding = true
+    // A retry after a busy port leaves the failed attempt's callback registered too.
     server.listen(port, '127.0.0.1', () => {
+      if (listening) return
       binding = false
       listening = true
       options.log?.('api.listening', { port })
       if (stopped) server.close()
     })
   }
+  function boundPort(): number | null {
+    const address = listening ? server.address() : null
+    return address && typeof address === 'object' ? address.port : null
+  }
   const unsubscribe = options.authority.onChange(listen)
   listen()
   return {
     ...apiDelivery(adapter, upgrades.connections),
+    /** The port this listener holds, or null until it binds. */
+    boundPort,
     async stop() {
       stopped = true
       unsubscribe()

@@ -37,6 +37,13 @@ describe('policyDecision', () => {
       'deny',
     )
   })
+
+  it('never lets an op entry waive the ask for an exposure change or a maintenance plan', () => {
+    for (const op of ['machine.reach', 'maintenance.run']) {
+      expect(decide({ ops: { [op]: 'allow' } }, op, 'destructive')).toBe('ask')
+      expect(decide({ ops: { [op]: 'deny' } }, op, 'destructive')).toBe('deny')
+    }
+  })
 })
 
 describe('gateVerdict', () => {

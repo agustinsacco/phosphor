@@ -605,6 +605,7 @@ any other value refuses the frame. A lane summary may carry `pause: {reason:
 Older readers stay safe. A previous-release client drops the flags and the pause.
 A previous-release Host answers an `ops.run` command `unsupported`, and the call
 too. With a dispatcher bound, a Host announces `ops` and serves both forms through the ops adapter. Clients gate catalog traffic on `ready.ops`, not the release version. A service flag is derived from its catalog handlers (`apps/host/src/ops/binding.ts`).
+A new catalog op such as `machine.reach` travels in the existing `ops.run` frame; a previous-release Host refuses the unknown name with an ordinary ops refusal.
 `libs/shared/src/base-684cb3478.compatibility.test.ts` runs every new frame
 through frozen copies of the previous release's parsers.
 

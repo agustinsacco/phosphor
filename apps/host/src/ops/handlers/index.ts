@@ -36,6 +36,7 @@ import { laneCoordinationHandlers } from './lane-coordination'
 import { laneHandlers } from './lanes'
 import { maintenanceHandlers } from './maintenance'
 import { machineHandlers } from './machine'
+import type { ServeRoute } from '../../machine/tailscale'
 import { mcpHandlers } from './mcp'
 import { packageHandlers } from './packages'
 import { routineHandlers } from './routines'
@@ -43,6 +44,15 @@ import { settingsHandlers } from './settings'
 import { skillHandlers } from './skills'
 
 /** What the daemon's domain handlers wrap: its existing services, never copies of them. */
+export interface ReachOutcome {
+  readonly exitCode: number
+  readonly message: string
+  readonly state: ServeRoute
+  readonly endpoint: string | null
+  /** The listener is not bound yet: refused `busy`, so a caller can try again. */
+  readonly retry?: true
+}
+
 export interface DaemonHandlerDeps extends LaneHandlerPorts {
   readonly appServices?: AppServices | null
   readonly settingsOps?: SettingsOps
@@ -59,6 +69,8 @@ export interface DaemonHandlerDeps extends LaneHandlerPorts {
   /** The login-shell capture on a local-mode daemon; null on a headless Host. */
   readonly shellEnvironment: HostShellEnvironment | null
   readonly machineHealth?: () => { pi: string; control: string }
+  /** A local service's `machine.reach`: `phosphor tailscale enable`, then the route it reads back. */
+  readonly reach?: () => Promise<ReachOutcome>
   /** Control's machine directory (X3 reach); absent: this machine reaches no other. */
   readonly directory?: Reach['directory']
   readonly log: RuntimeLog

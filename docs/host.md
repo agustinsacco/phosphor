@@ -976,6 +976,28 @@ ports are left alone. `doctor` warns about an absent route and fails for Funnel
 or another route on this port. Guided `setup` runs the same `enable` operation
 after enrollment and service startup, with the same refusal and permission rules.
 
+`setup`, `tailscale enable|disable` and `machine.reach` are the only writers, and
+the Host never writes on its own. They share one lock per Serve target,
+`identity/.tailscale-lock` beside the config's real path, so a symlinked
+`--config` uses the same lock. Each inspects the route again under it, right
+before the write, and on Linux checks the operator there before every write: a
+missing operator refuses with setup's text, `Run: sudo tailscale set --operator=<user>`.
+A second change waits for none: it exits 75 with "Another Tailscale change is
+running (pid N)", naming the lock file to remove if that pid is not phosphor
+(a crash whose pid was reused). A holder whose process is gone is reclaimed, as
+for the identity lock;
+a recovery folder a crash left behind names itself in the refusal (`rmdir <path>`).
+
+`machine.reach` publishes a [local service](local-service.md)'s route for the
+loopback listener it has bound, at that listener's actual port, never a port read
+again from disk. Before the listener binds it refuses `busy`. It is in-flight
+work: stopping the listener (shutdown or a 410) first refuses new publishes, tells
+one not yet at its write that the machine is shutting down, and waits for one
+already writing; it checks again right before the write, after the operator
+probe. Nothing publishes on its own: signing in enrolls the service with a null
+endpoint, and Settings offers **Make reachable from other devices** for any service
+without an address. Unenrolling or signing out never removes a route.
+
 At start and every five minutes, the readiness refresh verifies the running
 machine's certified `Self.DNSName` and serve config. Only an HTTPS route with
 one `/` handler proxying exactly to `http://127.0.0.1:<api.port>` and no Funnel

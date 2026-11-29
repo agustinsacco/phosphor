@@ -1,6 +1,19 @@
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  rmdirSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir, userInfo } from 'node:os'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeMachine, type FakeMachine } from '../__fixtures__/machine'
 import type { ProbeResult } from '../machine/probe'
+import { acquireTailscaleLock } from '../control/lock'
 import { runTailscale } from './tailscale'
 
 let machine: FakeMachine
@@ -28,9 +41,19 @@ function fake(
   code = 0,
   statusText = status,
   extra: Partial<ProbeResult> = {},
+  operator = userInfo().username,
 ) {
   let changed = false
   const probe = vi.fn(async (_file: string, args: readonly string[]): Promise<ProbeResult> => {
+    if (args[0] === 'debug')
+      return {
+        stdout: JSON.stringify({ OperatorUser: operator }),
+        stderr: '',
+        code: 0,
+        signal: null,
+        timedOut: false,
+        truncated: false,
+      }
     const mutation = args[1] !== 'status' && args[0] !== 'status'
     const stdout =
       args[0] === 'status' ? statusText : mutation ? 'private output' : changed ? after : initial
@@ -57,7 +80,8 @@ const mutationArgs = (action: 'enable' | 'disable') =>
   action === 'enable'
     ? ['serve', '--bg', `--https=${port}`, `http://127.0.0.1:${port}`]
     : ['serve', `--https=${port}`, 'off']
-const calls = (ports: ReturnType<typeof fake>) => ports.probe.mock.calls.map((call) => call[1])
+const calls = (ports: ReturnType<typeof fake>) =>
+  ports.probe.mock.calls.map((call) => call[1]).filter((args) => args[0] !== 'debug')
 
 describe('phosphor tailscale', () => {
   it.each(['enable', 'disable'] as const)(
@@ -231,4 +255,111 @@ describe('phosphor tailscale', () => {
     expect(found.message).toContain(`Endpoint: ${endpoint}`)
     expect(found.message).not.toContain('private')
   })
+})
+
+describe('the Host-wide Tailscale lock', () => {
+  it('refuses a change while another change holds it, without running tailscale', async () => {
+    const release = await acquireTailscaleLock(machine.configPath, process.getuid?.())
+    try {
+      for (const action of ['enable', 'disable'] as const) {
+        const ports = fake('{}', ours)
+        const found = await runTailscale(context(), action, ports)
+        expect(found).toMatchObject({ exitCode: 75 })
+        expect(found.message).toContain('Another Tailscale change is running')
+        // A reused pid never clears on its own: the refusal names the pid and the file.
+        expect(found.message).toContain(`(pid ${process.pid})`)
+        expect(found.message).toContain('.tailscale-lock and retry')
+        expect(ports.probe).not.toHaveBeenCalled()
+      }
+      expect((await runTailscale(context(), 'status', fake(ours))).exitCode).toBe(0)
+    } finally {
+      await release()
+    }
+    expect((await runTailscale(context(), 'enable', fake('{}', ours))).exitCode).toBe(0)
+  })
+
+  it('changes the route of the port it is given, not api.port on disk', async () => {
+    const bound = 47999
+    const at = JSON.stringify({
+      TCP: { [bound]: { HTTPS: true } },
+      Web: { [`${name}:${bound}`]: { Handlers: { '/': { Proxy: `http://127.0.0.1:${bound}` } } } },
+    })
+    const ports = fake('{}', at)
+    expect((await runTailscale(context(), 'enable', ports, { port: bound })).exitCode).toBe(0)
+    expect(calls(ports)).toContainEqual([
+      'serve',
+      '--bg',
+      `--https=${bound}`,
+      `http://127.0.0.1:${bound}`,
+    ])
+  })
+})
+
+describe('the write path', () => {
+  it('shares one lock between a config and a symlink to it in another folder', async () => {
+    const other = realpathSync(mkdtempSync(join(tmpdir(), 'phosphor-link-')))
+    const link = join(other, 'config.json')
+    symlinkSync(machine.configPath, link)
+    const release = await acquireTailscaleLock(machine.configPath, process.getuid?.())
+    try {
+      const ports = fake('{}', ours)
+      const found = await runTailscale({ ...context(), configPath: link }, 'enable', ports)
+      expect(found.message).toContain('Another Tailscale change is running')
+      expect(ports.probe).not.toHaveBeenCalled()
+    } finally {
+      await release()
+      rmSync(other, { recursive: true, force: true })
+    }
+  })
+
+  it('names the exact file a crashed change left behind', async () => {
+    const identity = join(dirname(machine.configPath), 'identity')
+    mkdirSync(identity, { recursive: true, mode: 0o700 })
+    // A holder whose process is gone, and the recovery gate its crash left.
+    writeFileSync(
+      join(identity, '.tailscale-lock'),
+      JSON.stringify({ pid: 2147483646, token: 'a'.repeat(64), startedAt: new Date(0) }) + '\n',
+      { mode: 0o600 },
+    )
+    const gate = join(identity, '.tailscale-lock-recovery')
+    mkdirSync(gate)
+    const old = new Date(Date.now() - 3_600_000)
+    utimesSync(gate, old, old)
+    const found = await runTailscale(context(), 'enable', fake('{}', ours))
+    expect(found).toMatchObject({ exitCode: 75 })
+    expect(found.message).toContain(`rmdir ${gate}`)
+    rmdirSync(gate)
+    // With the gate gone, the dead holder is reclaimed on its own.
+    expect((await runTailscale(context(), 'enable', fake('{}', ours))).exitCode).toBe(0)
+  })
+
+  it('refuses before the write once the caller has closed', async () => {
+    const ports = fake('{}', ours)
+    const found = await runTailscale(context(), 'enable', ports, { open: () => false })
+    expect(found.message).toContain('shutting down')
+    expect(calls(ports).some((args) => args.includes('--bg'))).toBe(false)
+  })
+
+  it('on Linux checks the operator under the lock, right before every write', async () => {
+    const ports = fake('{}', ours, 0, status, {}, 'root')
+    const found = await runTailscale(context(), 'enable', ports, { user: 'ada' })
+    expect(found).toMatchObject({ exitCode: 75, message: 'Run: sudo tailscale set --operator=ada' })
+    expect(calls(ports).some((args) => args.includes('--bg'))).toBe(false)
+    const already = fake(ours, ours, 0, status, {}, 'root')
+    expect((await runTailscale(context(), 'enable', already, { user: 'ada' })).exitCode).toBe(0)
+  })
+})
+
+it('refuses the write when shutdown begins during the Linux operator probe', async () => {
+  let open = true
+  const ports = fake('{}', ours)
+  const probe = ports.probe.getMockImplementation()!
+  ports.probe.mockImplementation(async (file: string, args: readonly string[]) => {
+    // A 410 closes the listener while the operator probe runs.
+    if (args[0] === 'debug') open = false
+    return probe(file, args)
+  })
+  const found = await runTailscale(context(), 'enable', ports, { open: () => open })
+  expect(found.message).toContain('shutting down')
+  expect(calls(ports).some((args) => args.includes('--bg'))).toBe(false)
 })

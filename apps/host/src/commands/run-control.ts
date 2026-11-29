@@ -20,6 +20,7 @@ import { HOST_VERSION } from '../version'
 import type { RunContext } from './run'
 import { runReadiness, startRunWebPush } from './run-administration'
 import type { RunConfig } from './run-state'
+import { guardPublishes } from './tailscale-publish'
 import type { RunParts } from './run-teardown'
 
 /** Where receipts and presence go. The store opens before the API, so the API fills it in later. */
@@ -77,23 +78,26 @@ export function startRunApi(
   },
 ) {
   const { control, config } = options
-  parts.api = startApi({
-    warmOnOpen: options.local,
-    runtimeEpoch: options.epoch,
-    lanes: options.lanes,
-    laneAdapter: options.laneAdapter,
-    peers: options.peers,
-    ops: options.ops,
-    authority: control.authority,
-    origin: control.url,
-    hostId: control.identity.hostId,
-    hostVersion: HOST_VERSION,
-    key: control.key,
-    port: config.config.api?.port,
-    webOrigin: config.config.api?.webOrigin,
-    fetch: context.fetch,
-    log: (event: string, fields: Record<string, unknown>) => context.log?.('host', event, fields),
-  })
+  // A `machine.reach` publish in flight finishes before the listener closes.
+  parts.api = guardPublishes(
+    startApi({
+      warmOnOpen: options.local,
+      runtimeEpoch: options.epoch,
+      lanes: options.lanes,
+      laneAdapter: options.laneAdapter,
+      peers: options.peers,
+      ops: options.ops,
+      authority: control.authority,
+      origin: control.url,
+      hostId: control.identity.hostId,
+      hostVersion: HOST_VERSION,
+      key: control.key,
+      port: config.config.api?.port,
+      webOrigin: config.config.api?.webOrigin,
+      fetch: context.fetch,
+      log: (event: string, fields: Record<string, unknown>) => context.log?.('host', event, fields),
+    }),
+  )
   sink.deliver = parts.api.deliver
   sink.isConnected = parts.api.isConnected
 }

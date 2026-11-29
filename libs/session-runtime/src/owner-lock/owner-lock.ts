@@ -6,6 +6,7 @@ import { isIsoTime } from '@phosphor/shared/control-api'
 import { OWNER_LOCK_FILE } from '@phosphor/shared/host-local'
 import { errnoIs, isOwnerPrivate } from '../fs-safety'
 import {
+  isLinkLockHolderLive,
   publishLinkLock,
   releaseLinkLock,
   type LinkLock,
@@ -72,18 +73,12 @@ export const ownerLockPorts: OwnerLockPorts = {
   processStart: (pid) => readProcessStart(pid),
 }
 
-/**
- * Live when the pid is alive and, if both start times are known, they match.
- * An unknown start time cannot prove reuse, so liveness alone decides.
- */
-export async function isOwnerLockHolderLive(
+/** The shared link-lock rule: a live pid with a different start time is stale. */
+export function isOwnerLockHolderLive(
   holder: OwnerLockRecord,
   ports: OwnerLockPorts = ownerLockPorts,
 ): Promise<boolean> {
-  if (!ports.isAlive(holder.pid)) return false
-  if (holder.processStart === null) return true
-  const current = await ports.processStart(holder.pid)
-  return current === null || current === holder.processStart
+  return isLinkLockHolderLive(holder, ports)
 }
 
 const boundedText = (value: unknown): value is string =>

@@ -1,3 +1,4 @@
+import { HostReachability } from './sections/advanced/HostReachability'
 import { HostSoftware } from './sections/advanced/HostSoftware'
 import { LocalServiceSection } from './sections/advanced/LocalServiceSection'
 import { AgentControl } from '@/features/agent-control/AgentControl'
@@ -75,6 +76,7 @@ function SectionViews({
           <>
             <LocalServiceSection machine={machine.id} />
             <HostSoftware />
+            <HostReachability />
           </>
         )}
         <HostGate>

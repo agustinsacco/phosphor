@@ -99,6 +99,20 @@ export function machineReachability(
   }
 }
 
+/**
+ * Whether the machine's other devices can reach it: its published address,
+ * not this computer's own link (This Mac reaches its service over a socket).
+ */
+export function otherDeviceReachability(machine: MachineView, now: number): Reachability {
+  if (machine.endpoint && machineStatus(machine, now) !== 'down')
+    return {
+      ok: true,
+      short: 'Reachable',
+      detail: `${machine.label} is reachable from your other devices.`,
+    }
+  return machineReachability(machine, undefined, now)
+}
+
 export type Tone = 'ok' | 'warn' | 'error' | 'off' | 'pending'
 export interface Headline extends Reachability {
   tone: Tone

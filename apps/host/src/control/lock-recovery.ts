@@ -35,7 +35,7 @@ export interface LockState {
   path: string
   gatePath: string
   token: string
-  name: '.lock' | '.run-lock'
+  name: '.lock' | '.run-lock' | '.tailscale-lock'
   directory: string
   uid: number | undefined
   ports: LockPorts
@@ -54,7 +54,25 @@ export function lockBusy({ name }: LockState, pid?: number, message?: string): L
   )
 }
 
+/** A crashed or stuck Tailscale change names the exact path to remove. */
+function refuseTailscaleLock(state: LockState, refusal: LinkLockRefusal<IdentityLockRecord>) {
+  if (refusal.kind === 'gate-stuck')
+    return new LockBusy(
+      undefined,
+      `A crashed Tailscale change left ${state.gatePath}. If no phosphor command is changing Tailscale, run: rmdir ${state.gatePath}`,
+    )
+  if (refusal.kind === 'directory')
+    return new LockBusy(undefined, `Remove the directory ${state.path}, then retry.`)
+  if (refusal.kind === 'held')
+    return new LockBusy(
+      refusal.holder.pid,
+      `Another Tailscale change is running (pid ${refusal.holder.pid}). Try again in a moment. If process ${refusal.holder.pid} is not phosphor, remove ${state.path} and retry.`,
+    )
+  return new LockBusy(undefined, 'Another Tailscale change is running. Try again in a moment.')
+}
+
 function refuseIdentityLock(state: LockState, refusal: LinkLockRefusal<IdentityLockRecord>) {
+  if (state.name === '.tailscale-lock') return refuseTailscaleLock(state, refusal)
   switch (refusal.kind) {
     case 'held':
       return lockBusy(state, refusal.holder.pid)

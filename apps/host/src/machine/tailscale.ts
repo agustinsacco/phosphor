@@ -146,6 +146,24 @@ export async function inspectTailscale(
   }
   return { name, readiness, state, endpoint: serveEndpoint(name, state, port), executable, port }
 }
+/** Whether `user` is Tailscale's operator: Linux needs it before a Serve change without sudo. */
+export async function tailscaleOperatorIs(
+  executable: string,
+  user: string,
+  config: HostConfigV1,
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+  run: typeof probe = probe,
+): Promise<boolean> {
+  const result = await run(executable, ['debug', 'prefs'], tailscaleOptions(config, env, platform))
+  if (!successfulProbe(result)) return false
+  const prefs = json(result.stdout)
+  return prefs?.OperatorUser === user
+}
+
+/** Setup's one-time Linux fix when this user is not Tailscale's operator. */
+export const operatorFix = (user: string) => `Run: sudo tailscale set --operator=${user}`
+
 export function serveEndpoint(name: string | null, state: ServeRoute, port: number): string | null {
   if (!name || state !== 'ours' || !name.endsWith('.ts.net')) return null
   const candidate = `https://${name}:${port}`

@@ -1,9 +1,9 @@
-import { mkdir } from 'node:fs/promises'
+import { mkdir, realpath } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { errnoIs } from '@phosphor/session-runtime/fs-safety'
 import { publishLinkLock } from '@phosphor/session-runtime/owner-lock/link-lock'
-import { checkIdentityDirectory, IdentityFailure } from './identity'
+import { checkIdentityDirectory, identityDirectory, IdentityFailure } from './identity'
 import {
   identityLinkLock,
   releaseIdentityLock,
@@ -31,7 +31,7 @@ export async function acquireIdentityLock(
   directory: string,
   uid: number | undefined,
   ports: LockPorts = defaultPorts,
-  name: '.lock' | '.run-lock' = '.lock',
+  name: '.lock' | '.run-lock' | '.tailscale-lock' = '.lock',
 ): Promise<() => Promise<void>> {
   await mkdir(directory, { recursive: true, mode: 0o700 })
   await checkIdentityDirectory(directory, uid)
@@ -46,4 +46,19 @@ export async function acquireIdentityLock(
     JSON.stringify({ pid: ports.pid, token, startedAt: new Date().toISOString() }) + '\n',
   )
   return () => releaseIdentityLock(state)
+}
+
+/**
+ * One Tailscale change at a time per Serve target: `phosphor tailscale`, setup
+ * and `machine.reach` inspect and write under it. Keyed by the config's real
+ * folder, so a symlinked `--config` shares the lock. A holder whose process is
+ * gone is reclaimed, as for the identity lock.
+ */
+export async function acquireTailscaleLock(
+  configPath: string,
+  uid: number | undefined,
+  ports?: LockPorts,
+) {
+  const real = await realpath(configPath).catch(() => configPath)
+  return acquireIdentityLock(identityDirectory(real), uid, ports, '.tailscale-lock')
 }
