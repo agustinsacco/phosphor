@@ -930,8 +930,8 @@ and the raw editor.
   reachable from other devices**. It runs the `machine.reach` op, which publishes the
   machine's own Tailscale Serve route ([host.md](host.md#tailscale)), then shows the
   Host's refusal, or for up to three minutes a note that other devices can connect
-  shortly. The action stays visible while the address is absent. This Mac's service shows no `phosphor`
-  command; on Linux it shows setup's `sudo tailscale set --operator=$USER`, which the
+  shortly. The action stays visible while the address is absent. This Mac's service says in
+  one line that your other devices can't reach it yet and shows no `phosphor` command; on Linux it shows setup's `sudo tailscale set --operator=$USER`, which the
   action needs first. A remote Host keeps its fix command.
   Desktop and the PWA show the same row; the PWA reaches a machine only through
   its address, so there it reads **Reachable**.

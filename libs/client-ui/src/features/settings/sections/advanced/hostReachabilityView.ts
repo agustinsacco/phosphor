@@ -1,4 +1,5 @@
 import type { MachineView } from '@shared/control-api'
+import { localMachineLabel } from '@/lib/localMachine'
 import type { HostConnectionView } from '@shared/ipc'
 import { otherDeviceReachability, type Reachability } from '@/features/machines/machineReachability'
 
@@ -30,12 +31,20 @@ export function hostReachability(input: HostReachabilityInput): HostReachability
   // Whenever the address is absent: a refusal (Tailscale stopped, Linux operator) says why.
   const canMakeReachable = allowed && machine.endpoint === null
   if (!reach.command || !(canMakeReachable || connection.local)) return { reach, canMakeReachable }
+  // A local connection is this computer: one line, then the action.
+  const detail =
+    connection.local && reach.short === 'Not reachable yet'
+      ? `Your other devices can’t reach ${localMachineLabel(machine.platform).replace(/^This/, 'this')} yet.`
+      : withoutCommand(reach.detail)
   // Linux still needs setup's one-time operator setting before the action can publish.
   if (machine.platform === 'linux' && reach.short === 'Not reachable yet')
-    return { reach: { ...reach, command: LINUX_OPERATOR }, canMakeReachable }
+    return {
+      reach: { ...reach, command: LINUX_OPERATOR, ...(connection.local ? { detail } : {}) },
+      canMakeReachable,
+    }
   // This Mac's service has no `phosphor` command to type; its fix is the action or Tailscale.
   return {
-    reach: { ...reach, command: undefined, detail: withoutCommand(reach.detail) },
+    reach: { ...reach, command: undefined, detail },
     canMakeReachable,
   }
 }
