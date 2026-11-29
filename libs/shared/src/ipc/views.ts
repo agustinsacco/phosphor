@@ -190,10 +190,9 @@ export interface LocalMachineLimits {
 export interface LocalMachineBlock {
   /**
    * `setup`: the service is not set up and in standby yet; `unsupported`: no
-   * service location for this computer; `consent`: another service owns lanes
-   * and the user has not answered.
+   * service location for this computer.
    */
-  reason: 'setup' | 'unsupported' | 'consent'
+  reason: 'setup' | 'unsupported'
   /** Transcripts in Desktop's folders waiting to move, when counted. */
   waitingLanes?: number
 }

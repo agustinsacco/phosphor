@@ -50,6 +50,8 @@ export interface RunnerPorts extends CommitPorts {
     machineId: string
     backupDir: string
     routinesCopy: string | null
+    /** The budget or quit; the scan stops at its next step once it aborts. */
+    readonly signal?: AbortSignal
   }) => Promise<PlanFacts>
   readonly archives: () => Promise<ArchiveListing>
   readonly verify: Omit<
@@ -210,7 +212,13 @@ async function prepare(run: Run): Promise<void> {
   pruneAborted(run)
   const plan = await step(run, 'plan', async () => {
     const routinesCopy = manifest.routines ? join(backupDir, manifest.routines.name) : null
-    const facts = await ports.scan({ migrationId, machineId, backupDir, routinesCopy })
+    const facts = await ports.scan({
+      migrationId,
+      machineId,
+      backupDir,
+      routinesCopy,
+      signal: run.signal,
+    })
     for (const [source, count] of Object.entries(facts.incomplete))
       ports.log('migration.incomplete', { source, count })
     const built = buildPlan(facts, await serviceLaneIds(ports.owner))

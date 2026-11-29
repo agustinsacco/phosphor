@@ -54,13 +54,6 @@ function installLine(install: LocalServiceInstall | undefined): string | null {
 
 function lockReason(status: LocalMachineStatus, button: Click) {
   switch (status.blocked?.reason) {
-    case 'consent':
-      return (
-        <>
-          <p>{notice['other-daemon']}</p>
-          {button('consent-migration', 'Continue setup')}
-        </>
-      )
     case 'unsupported':
       return <p>The Phosphor service isn’t available for this computer yet.</p>
     default:

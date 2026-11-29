@@ -124,7 +124,6 @@ async function action(current: LocalMachineGate, name: LocalMachineAction): Prom
     (!!base.blocked || ['failed', 'reverted', 'waiting'].includes(base.migration))
   )
     return current.retry()
-  if (name === 'consent-migration' && base.blocked?.reason === 'consent') return current.consent()
   if (base.mode === 'in-app') {
     if (name === 'consent-migration' && base.migration === 'consent-needed')
       return current.consent()

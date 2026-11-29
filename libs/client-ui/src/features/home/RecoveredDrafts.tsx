@@ -14,19 +14,35 @@ import { promptChoice } from '@/stores/prompt'
  */
 const CLEAR_FIRST = 'Clear the composer first, then restore this draft.'
 
-/** Copies the record into the home composer; returns what to tell the user, or null. */
-async function restoreRecovered(id: string, homeKey: string): Promise<string | null> {
+/**
+ * Copies the record into the home composer. Returns what to tell the user, or
+ * the copy's save: true once it landed with every image.
+ */
+async function restoreRecovered(
+  id: string,
+  homeKey: string,
+): Promise<string | { saved: Promise<boolean> }> {
   const revision = quietDraftRevision(homeKey)
   if (revision === null) return CLEAR_FIRST
   const copy = await window.phosphor.invoke('app:recoveredDraftAction', { id, action: 'restore' })
   if (!copy.ok || !copy.key || !copy.draft) return copy.message ?? 'That did not work.'
-  return (await fillDraftCopy(copy.key, copy.draft, revision)) ? null : CLEAR_FIRST
+  return (await fillDraftCopy(copy.key, copy.draft, revision)) ?? CLEAR_FIRST
 }
+
+const NOT_SAVED = 'The restored draft could not be saved with all its images. Restore it again.'
 
 function RecoveredDraftList() {
   const [list, setList] = useState<RecoveredList | null>(null)
   const [message, setMessage] = useState<string | null>(null)
-  const [restored, setRestored] = useState<ReadonlySet<string>>(new Set())
+  /** Restored rows: 'saving' until the copy's save lands, then 'saved' (Remove from list). */
+  const [restored, setRestored] = useState<ReadonlyMap<string, 'saving' | 'saved'>>(new Map())
+  const mark = (id: string, state: 'saving' | 'saved' | null) =>
+    setRestored((rows) => {
+      const next = new Map(rows)
+      if (state) next.set(id, state)
+      else next.delete(id)
+      return next
+    })
   const load = useCallback(async () => {
     try {
       // A shell or fake that does not answer the channel resolves no list: no section.
@@ -44,9 +60,13 @@ function RecoveredDraftList() {
   const restore = async (draft: RecoveredDraftView) => {
     if (!list?.homeKey) return
     try {
-      const refused = await restoreRecovered(draft.id, list.homeKey)
-      setMessage(refused)
-      if (!refused) setRestored((ids) => new Set(ids).add(draft.id))
+      const outcome = await restoreRecovered(draft.id, list.homeKey)
+      if (typeof outcome === 'string') return setMessage(outcome)
+      setMessage(null)
+      mark(draft.id, 'saving')
+      const saved = await outcome.saved
+      mark(draft.id, saved ? 'saved' : null)
+      if (!saved) setMessage(NOT_SAVED)
     } catch (error) {
       setMessage(ipcErrorText(error))
     }
@@ -90,7 +110,7 @@ function RecoveredDraftList() {
             key={draft.id}
             draft={draft}
             canRestore={!!list.homeKey}
-            restored={restored.has(draft.id)}
+            restored={restored.get(draft.id) ?? null}
             onRestore={() => void restore(draft)}
             onDiscard={() => void discard(draft)}
             onRemove={() => void act(draft, 'discard')}
@@ -104,7 +124,7 @@ function RecoveredDraftList() {
 function RecoveredDraftRow(props: {
   draft: RecoveredDraftView
   canRestore: boolean
-  restored: boolean
+  restored: 'saving' | 'saved' | null
   onRestore: () => void
   onDiscard: () => void
   onRemove: () => void
@@ -116,9 +136,11 @@ function RecoveredDraftRow(props: {
       {props.restored ? (
         <>
           <span className="text-text-secondary">Restored</span>
-          <Button size="xs" onClick={props.onRemove}>
-            Remove from list
-          </Button>
+          {props.restored === 'saved' && (
+            <Button size="xs" onClick={props.onRemove}>
+              Remove from list
+            </Button>
+          )}
         </>
       ) : (
         <>

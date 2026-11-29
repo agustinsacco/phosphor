@@ -7,10 +7,10 @@ import { hasLocalServiceFeatures } from './service-record'
 
 /**
  * The locked policy (packaged builds): This Mac is locked only for blockers
- * the lock screen itself can clear. Retry clears a service that is not set up
- * yet (install, network, service manager, keyring); the consent button clears
- * another service that owns lanes. Everything that needs the user to change
- * data (a refusal, a failed move, the limits) keeps in-app with a notice, and
+ * the lock screen itself can clear: Retry, for a service that is not set up
+ * yet (install, network, service manager, keyring). Everything the user
+ * decides or must change in-app (a merge consent, a refusal, a failed move,
+ * the limits) keeps in-app with a notice, and
  * Pure but for the ports.
  */
 
@@ -54,9 +54,8 @@ async function boundedInventory(ports: LockPorts) {
   return Promise.race([counts, over]).finally(() => clearTimeout(timer))
 }
 
-/** Whether an in-app outcome locks This Mac: setup or consent, nothing the user must fix in-app. */
+/** Whether an in-app outcome locks This Mac: only a service still to set up. */
 export function locksThisMac(status: LocalMachineStatus): boolean {
-  if (status.migration === 'consent-needed') return true
   return (status.migration === 'not-needed' || status.migration === 'waiting') && !status.notice
 }
 
@@ -76,25 +75,22 @@ export async function holdThisMac(
   ports: LockPorts,
   next: LocalMachineStatus,
 ): Promise<{ mode: LocalRuntimeMode; status: LocalMachineStatus }> {
-  if (next.migration !== 'consent-needed') {
-    const counts = await boundedInventory(ports)
-    if (counts === 'budget') return { mode: 'in-app', status: OVER_BUDGET }
-    const limits = counts && overLimits(counts)
-    if (limits)
-      return {
+  const counts = await boundedInventory(ports)
+  if (counts === 'budget') return { mode: 'in-app', status: OVER_BUDGET }
+  const limits = counts && overLimits(counts)
+  if (limits)
+    return {
+      mode: 'in-app',
+      status: {
         mode: 'in-app',
-        status: {
-          mode: 'in-app',
-          migration: 'failed',
-          failure: { step: 'plan', code: 'limits' },
-          notice: 'limits',
-          limits,
-        },
-      }
-  }
+        migration: 'failed',
+        failure: { step: 'plan', code: 'limits' },
+        notice: 'limits',
+        limits,
+      },
+    }
   const waitingLanes = ports.waitingLanes?.()
-  const reason: LocalMachineBlock['reason'] =
-    next.migration === 'consent-needed' ? 'consent' : ports.access ? 'setup' : 'unsupported'
+  const reason: LocalMachineBlock['reason'] = ports.access ? 'setup' : 'unsupported'
   return {
     mode: 'daemon',
     status: {

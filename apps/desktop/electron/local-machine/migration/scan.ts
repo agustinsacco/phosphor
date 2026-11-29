@@ -55,6 +55,8 @@ export interface ScanPorts {
   readonly size: (path: string) => number
   /** The backup's consistent routines copy, or null when This Mac has none. */
   readonly routinesCopy: string | null
+  /** The move's budget; once aborted the scan starts no further step and rejects. */
+  readonly signal?: AbortSignal
 }
 
 interface FolderScan {
@@ -123,6 +125,7 @@ async function sessionDirs(ports: ScanPorts, folders: readonly PlanFolderFact[])
     dirs.push(dir)
   }
   for (const folder of folders) {
+    ports.signal?.throwIfAborted()
     push({ dir: folder.path, root: folder.path, branch: null })
     if (folder.sandbox) continue
     const checkouts = await ports.listWorktrees(folder.path).catch(() => null)
@@ -197,6 +200,7 @@ export async function scanSessions(
   const { dirs, unlisted } = await sessionDirs(ports, folders)
   const unread: string[] = []
   for (const dir of dirs) {
+    ports.signal?.throwIfAborted()
     const metas = [...(await ports.listSessions(dir.dir))]
     byDir[dir.dir] = metas
     unread.push(...(await unreadTranscripts(ports, dir.dir, metas)))
@@ -252,8 +256,11 @@ export async function scanPlanFacts(ports: ScanPorts): Promise<PlanFacts> {
     ports,
     routines?.fact.workspaces ?? [],
   )
+  ports.signal?.throwIfAborted()
   const scanned = await scanSessions(ports, folders, routines?.laneIndex ?? new Set())
+  ports.signal?.throwIfAborted()
   const listing = await ports.archives()
+  ports.signal?.throwIfAborted()
   const archives: PlanArchiveFact[] = [...listing.entries]
     .sort((a, b) => (a.id < b.id ? -1 : 1))
     .map((record) => ({ record, folder: archiveFolder(record, folders, ports.realpath) }))

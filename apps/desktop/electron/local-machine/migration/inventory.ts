@@ -36,6 +36,7 @@ export async function scanInventory(input: {
       machineId: '',
       backupDir,
       routinesCopy,
+      ...(input.signal ? { signal: input.signal } : {}),
     })
     expired()
     return { folders: facts.folders.length, lanes: plannedLanes(facts).length }

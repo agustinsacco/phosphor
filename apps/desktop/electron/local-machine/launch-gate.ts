@@ -116,12 +116,10 @@ export async function retryOwnerKeyAccess(): Promise<ActionResult> {
   }
 }
 
-/** Locked: a consent the service accepted relaunches at once, so the gate moves This Mac. */
+/** In-app: journals the consent; the next launch moves This Mac. */
 export async function consentMigration(): Promise<ActionResult> {
   if (!gate) return NOT_READY
-  const wasLocked = locked()
-  const result = await gate.consent()
-  return result.ok && wasLocked ? restartToFinish() : result
+  return gate.consent()
 }
 
 /** Once the service is set up in standby during a locked setup launch: relaunch, at most once. */

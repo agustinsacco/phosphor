@@ -135,10 +135,16 @@ it('Remove from list appears only once the copy saved with every image', async (
   let saved: () => void = () => {}
   setDraft.mockImplementation(() => new Promise<void>((resolve) => (saved = resolve)))
   await show()
-  await act(async () => button('Restore').click())
+  await act(async () => {
+    button('Restore').click()
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  })
   expect(el.textContent).toContain('Restored')
   expect(el.textContent).not.toContain('Remove from list')
-  await act(async () => saved())
+  await act(async () => {
+    saved()
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  })
   expect(setDraft).toHaveBeenCalledWith(
     expect.objectContaining({
       key: HOME,

@@ -1,5 +1,6 @@
 import { useLocalServiceStatus } from '@/features/updates/useLocalServiceStatus'
 import {
+  CONSENT_LINE,
   LOCKED_HEADLINE,
   limitsLines,
   lockedReasonLine,
@@ -19,7 +20,9 @@ function Notice() {
         ? limitsLines(status.limits)
         : status.mode === 'in-app' && status.migration === 'failed' && status.refusal
           ? refusalLines(status.refusal)
-          : []
+          : status.mode === 'in-app' && status.migration === 'consent-needed'
+            ? [CONSENT_LINE]
+            : []
   const shown = lines.filter((line): line is string => !!line)
   if (!shown.length) return null
   return (

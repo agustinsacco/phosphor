@@ -12,17 +12,10 @@ import {
 import { useExtensionUiStore } from './extensionUi'
 
 /**
- * Unsent composer state, durable across session switches AND restarts.
- *
- * Both composers kept their text and pending attachments in local `useState`,
- * and `App` renders `<ChatView key={activeSessionId}>` — so switching session
- * unmounted the composer and threw the draft away silently. Quitting did the
- * same. Lifting the value here fixes both with one mechanism, and lets the
- * `key` stay (it is what keeps per-session transcript state honest).
- *
- * Image bytes do not live in this store's persisted slice: they are written to
- * `userData/drafts/` by blob id (`electron/drafts-blobs.ts`) and read back on
- * hydrate. The base64 is only ever in memory for the drafts you have opened.
+ * Unsent composer state, durable across session switches and restarts (a
+ * composer's own `useState` died with `<ChatView key={activeSessionId}>`).
+ * Image bytes live in `userData/drafts/` by blob id (`electron/drafts-blobs.ts`),
+ * read back on hydrate; base64 is only in memory for drafts you have opened.
  */
 
 /** `session:<sessionFilePath | phosphorId>` or `home:<workspacePath>`. */
@@ -283,11 +276,8 @@ async function persist(key: DraftKey, scheduled: Draft, latest: () => boolean): 
     const failed = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected')
     if (failed) throw failed.reason
     if (generation !== memoryGeneration) return
-    // Remember which blob each image landed in, so re-saving the same draft is
-    // one write rather than one per keystroke. Kept ON THE ATTACHMENT rather
-    // than in a module-level map keyed by object identity: the same image can
-    // sit in two drafts, and sharing one blob between them means clearing
-    // either draft unlinks the other's bytes.
+    // Each image keeps its blob id ON THE ATTACHMENT, so a re-save is one write; a
+    // shared map would let two drafts share a blob that clearing either unlinks.
     const withIds = saved.map((entry, i) => entry.attachment ?? draft.attachments[i]!)
     useDraftsStore.setState((s) => {
       const current = s.drafts[key]
@@ -367,27 +357,35 @@ export function quietDraftRevision(key: DraftKey): number | null {
   return state.revisions[key] ?? 0
 }
 
-/**
- * Fill `key`'s composer with a copy of `record` (a recovered draft), once its
- * images have loaded, only if the composer is still empty, unedited since
- * `revision` and has no write pending; false otherwise. Images lose their blob
- * ids, so the normal save path writes its own and owns the new draft.
- */
+/** Fill `key`'s idle, empty composer (at `revision`) with `record`, saved now; null if it changed. */
 export async function fillDraftCopy(
   key: DraftKey,
   record: ComposerDraftRecord,
   revision: number,
-): Promise<boolean> {
+): Promise<{ saved: Promise<boolean> } | null> {
   const generation = memoryGeneration
   const draft = await toDraft(record, generation)
-  if (generation !== memoryGeneration || quietDraftRevision(key) !== revision) return false
-  useDraftsStore.getState().patch(key, {
-    ...draft,
-    attachments: draft.attachments.map((a) =>
-      a.kind === 'image' ? { ...a, blobId: undefined } : a,
-    ),
+  if (generation !== memoryGeneration || quietDraftRevision(key) !== revision) return null
+  const images = (attachments: PendingAttachment[]) => attachments.filter((a) => a.kind === 'image')
+  const want = images(draft.attachments).length
+  const own = draft.attachments.map((a) => (a.kind === 'image' ? { ...a, blobId: undefined } : a))
+  const next = { ...draft, attachments: own }
+  useDraftsStore.setState((s) => ({
+    drafts: { ...s.drafts, [key]: next },
+    revisions: { ...s.revisions, [key]: revision + 1 },
+  }))
+  let landed = false
+  const saved = writeDraftInOrder(key, async (latest) => {
+    await persist(key, next, latest)
+    const held = images(useDraftsStore.getState().get(key).attachments)
+    landed = latest() && held.length === want && held.every((a) => a.kind === 'image' && a.blobId)
   })
-  return true
+  return {
+    saved: saved.then(
+      () => landed,
+      () => false,
+    ),
+  }
 }
 
 /** Browser sign-out clears memory and pending writes without touching native saved drafts. */

@@ -21,11 +21,13 @@ export function waitingLanesLine(status: LocalMachineStatus): string | null {
   return `${plural(waiting, 'lane is', 'lanes are')} waiting to move. Nothing was deleted.`
 }
 
+/** In-app while another service runs lanes: the choice is the user's, in Settings. */
+export const CONSENT_LINE =
+  'Another Phosphor service already runs lanes on this Mac. Continue setup in Settings → Advanced to move this Mac’s lanes to it.'
+
 /** The locked reason in one line, when it is not an action the card offers itself. */
 export function lockedReasonLine(status: LocalMachineStatus): string | null {
   switch (status.blocked?.reason) {
-    case 'consent':
-      return 'Another Phosphor service already runs lanes on this Mac. Continue setup in Settings → Advanced.'
     case 'unsupported':
       return 'The Phosphor service isn’t available for this computer yet.'
     case 'setup':

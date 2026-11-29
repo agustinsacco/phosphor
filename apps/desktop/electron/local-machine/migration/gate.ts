@@ -248,52 +248,27 @@ async function migrate(gate: Gate, plan: Extract<LaunchPlan, { kind: 'migrate' }
   }
 }
 
-/**
- * Desktop's paired service, as its owner key sees it: `none` when the key does
- * not open the owner socket, `holder` when that service itself holds the owner
- * lock (out of standby), `standby` otherwise.
- */
-async function pairedService(gate: Gate): Promise<'none' | 'standby' | 'holder'> {
+/** Whether Desktop's owner key opens the running service's owner socket. */
+async function ownerKeyOpens(gate: Gate): Promise<boolean> {
   const { access } = gate.ports
   const channel =
     access && !gate.quitting.signal.aborted ? await gate.ports.openChannel(access) : null
-  if (!channel) return 'none'
-  try {
-    const lock = (await channel.call('machine.local', undefined)).ownerLock
-    return lock?.held && lock.holder === 'daemon' && !lock.standby ? 'holder' : 'standby'
-  } catch {
-    return 'standby'
-  } finally {
-    channel.close()
-  }
-}
-
-/** In-app with `status`, past the locked policy: the lock screen could not clear it. */
-function inAppUnlocked(gate: Gate, status: LocalMachineStatus): LocalRuntimeMode {
-  publish(gate, { ...status, mode: 'in-app' })
-  gate.ports.decide('in-app', gate.ports.access ?? gate.ports.unreachable)
-  return 'in-app'
+  channel?.close()
+  return !!channel
 }
 
 /**
- * Another running service, under the locked policy. With nothing to move it
- * is adopted as This Mac's service (no import) when Desktop's owner key opens
- * it. A pending merge locks for the consent only when that authenticated
- * service is the one holding the owner lock, since only then can Continue
- * setup release it. Otherwise This Mac stays in-app with the other-service
- * notice.
+ * A running service Desktop did not record, with nothing to move, under the
+ * locked policy: adopted as This Mac's service (no import) when Desktop's
+ * owner key opens it; otherwise in-app with the other-service notice.
  */
 async function otherService(gate: Gate, status: LocalMachineStatus): Promise<LocalRuntimeMode> {
-  const paired = await pairedService(gate)
-  if (paired === 'none') return inAppUnlocked(gate, status)
-  if (status.migration !== 'consent-needed')
-    return decide(gate, 'daemon', { mode: 'daemon', migration: 'not-needed' })
-  return paired === 'holder' ? decide(gate, 'in-app', status) : inAppUnlocked(gate, status)
+  if (!(await ownerKeyOpens(gate))) return decide(gate, 'in-app', status)
+  return decide(gate, 'daemon', { mode: 'daemon', migration: 'not-needed' })
 }
 
 const otherServiceStatus = (status: LocalMachineStatus) =>
-  status.notice === 'other-daemon' &&
-  (status.migration === 'not-needed' || status.migration === 'consent-needed')
+  status.notice === 'other-daemon' && status.migration === 'not-needed'
 
 async function decideAndRun(gate: Gate): Promise<LocalRuntimeMode> {
   const plan = decideLaunch(await facts(gate.ports, readJournal(gate.ports.migrationDir)))

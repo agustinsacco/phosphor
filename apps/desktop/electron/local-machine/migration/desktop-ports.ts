@@ -212,7 +212,13 @@ export function desktopGatePorts(postCommit: PostCommitSteps): GatePorts {
   const permit = migrationPermit({ isPackaged: app.isPackaged, env: process.env })
   const hook = e2eDaemonHook()
   const lanes = createLaneArchiveStorage(join(userData, 'lane-archive'), piSessionsRoot())
-  const scan: GatePorts['runner']['scan'] = ({ migrationId, machineId, backupDir, routinesCopy }) =>
+  const scan: GatePorts['runner']['scan'] = ({
+    migrationId,
+    machineId,
+    backupDir,
+    routinesCopy,
+    signal,
+  }) =>
     scanPlanFacts({
       migrationId,
       machineId,
@@ -231,6 +237,7 @@ export function desktopGatePorts(postCommit: PostCommitSteps): GatePorts {
       exists: existsSync,
       size: (path) => statSync(path, { throwIfNoEntry: false })?.size ?? 0,
       routinesCopy,
+      ...(signal ? { signal } : {}),
     })
   return {
     migrationDir: join(userData, MIGRATION_DIR),

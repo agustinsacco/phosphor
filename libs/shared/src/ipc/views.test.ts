@@ -197,7 +197,7 @@ export interface BaselineLocalMachineStatus {
     detail?: string
   }
   blocked?: {
-    reason: 'setup' | 'unsupported' | 'consent'
+    reason: 'setup' | 'unsupported'
     waitingLanes?: number
   }
   limits?: { folders: number; lanes: number; maxFolders: number; maxLanes: number }
