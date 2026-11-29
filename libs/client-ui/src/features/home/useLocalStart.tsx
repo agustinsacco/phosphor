@@ -8,7 +8,7 @@ import { homeDraftKey, useDraftsStore, type Draft } from '@/stores/drafts'
 import { useStartingChatStore } from '@/stores/startingChat'
 import { useWorktreesStore } from '@/stores/worktrees'
 import { workspaceCommandSource } from '@/stores/piCommands'
-import { LOCAL_READ_ONLY_LINE, useLocalReadOnly } from '@/stores/localReadOnly'
+import { useLocalReadOnlyLine } from '@/stores/localReadOnly'
 import { HomeModelPicker } from './HomeModelPicker'
 import { useStartCommands } from './useStartCommands'
 import { IsolateToggle } from './IsolateToggle'
@@ -35,7 +35,8 @@ export function useLocalStart(
   const isRepo = useLocalRepo(workspacePath, textareaRef)
   const isolate = useWorktreesStore((s) => s.preferWorktree)
   const starting = useStartingChatStore((s) => s.starting !== null)
-  const readOnly = useLocalReadOnly()
+  const readOnlyLine = useLocalReadOnlyLine()
+  const readOnly = readOnlyLine !== null
   const commands = useStartCommands(
     useMemo(() => workspaceCommandSource(workspacePath), [workspacePath]),
     setText,
@@ -75,7 +76,7 @@ export function useLocalStart(
     },
     locked: readOnly,
     waiting: null,
-    status: readOnly ? LOCAL_READ_ONLY_LINE : null,
+    status: readOnlyLine,
     warning,
     setWarning,
   }

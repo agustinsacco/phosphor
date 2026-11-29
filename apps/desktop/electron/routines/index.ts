@@ -32,8 +32,11 @@ export function startRoutines({ schedule = true }: { schedule?: boolean } = {}):
         body: run.reason.slice(0, 240),
       }).show()
     })
-    configureRoutineBackground(repository.background())
-    if (schedule) scheduler.start()
+    // Without the scheduler the background tray has no job: closing the last window quits.
+    if (schedule) {
+      configureRoutineBackground(repository.background())
+      scheduler.start()
+    }
   } catch (cause) {
     error = `Routines unavailable: ${String(cause)}`
     log('routines', 'startup failed', { error })

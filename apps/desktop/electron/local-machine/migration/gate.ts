@@ -48,6 +48,8 @@ export interface GatePorts {
   readonly readLock: () => Promise<LockFact>
   /** The owner lock's holder, named while read-only when Desktop's owner key does not open it. */
   readonly lockHolder?: () => Promise<LockHolder | null>
+  /** How far apart a dropped ownership probe is retried while read-only (tests shorten it). */
+  readonly ownershipRetryMs?: number
   readonly legacyKeys: () => boolean
   readonly localRuntime: () => boolean
   readonly recordedFeatures: () => readonly string[] | null

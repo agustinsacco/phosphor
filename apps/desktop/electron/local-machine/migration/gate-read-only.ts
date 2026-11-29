@@ -4,8 +4,11 @@ import type { OwnerChannel } from './owner-channel'
 
 /**
  * The locked policy's read-only in-app state: a merge question is pending
- * while a service holds the owner lock. **Continue setup** can release only a
- * service Desktop's owner key opens, so the status names any other holder.
+ * while a service holds the owner lock. **Continue setup** can release only
+ * Desktop's own service, so it is offered on proof alone: Desktop's owner key
+ * opens that service and the service reports owning the lock itself
+ * (`owner.index`'s `owning`, the Host's own pid check). Any other outcome
+ * names the holder as another service.
  */
 
 export interface OwnerKeyPorts {
@@ -19,41 +22,61 @@ export interface LockHolder {
   readonly program: string
 }
 
-/**
- * Whether Desktop's owner key opens the running service's owner socket. With
- * `holdsLock`, also whether that service holds the owner lock itself: Desktop's
- * own paired service runs the lanes, not a service it cannot reach.
- */
-export async function ownerKeyOpens(
-  ports: OwnerKeyPorts,
-  quitting: AbortSignal,
-  holdsLock = false,
-): Promise<boolean> {
+/** A dropped probe is tried again this many times, this far apart (about 5 s in all). */
+const OWNERSHIP_RETRIES = 3
+const OWNERSHIP_RETRY_MS = 1_500
+
+/** Whether Desktop's owner key opens the running service's owner socket. */
+export async function ownerKeyOpens(ports: OwnerKeyPorts, quitting: AbortSignal): Promise<boolean> {
   const channel = ports.access && !quitting.aborted ? await ports.openChannel(ports.access) : null
-  if (!channel) return false
+  channel?.close()
+  return !!channel
+}
+
+/** One probe: true or false when the service answered, null when the connection failed. */
+async function ownsLock(ports: OwnerKeyPorts, quitting: AbortSignal): Promise<boolean | null> {
+  const channel = ports.access && !quitting.aborted ? await ports.openChannel(ports.access) : null
+  if (!channel) return null
   try {
-    if (!holdsLock) return true
-    const local = await channel.call('machine.local', undefined)
-    return local.ownerLock?.holder === 'daemon'
+    return (await channel.call('owner.index', {})).owning
   } catch {
-    return false
+    return null
   } finally {
     channel.close()
   }
 }
 
-/** `next` as read-only in-app, naming the lock holder when Desktop's own service is not it. */
+/** Desktop's own service proves it holds the owner lock, retrying a dropped connection. */
+async function ownServiceHoldsLock(
+  ports: OwnerKeyPorts & { readonly ownershipRetryMs?: number },
+  quitting: AbortSignal,
+): Promise<boolean> {
+  for (let attempt = 0; ; attempt++) {
+    const answer = await ownsLock(ports, quitting)
+    if (answer !== null) return answer
+    if (attempt === OWNERSHIP_RETRIES || quitting.aborted) return false
+    await new Promise((resolve) =>
+      setTimeout(resolve, ports.ownershipRetryMs ?? OWNERSHIP_RETRY_MS),
+    )
+  }
+}
+
+/** `next` as read-only in-app, naming the lock holder unless Desktop's own service proves it holds it. */
 export async function readOnlyStatus(
-  ports: OwnerKeyPorts & { readonly lockHolder?: () => Promise<LockHolder | null> },
+  ports: OwnerKeyPorts & {
+    readonly lockHolder?: () => Promise<LockHolder | null>
+    readonly ownershipRetryMs?: number
+  },
   quitting: AbortSignal,
   next: LocalMachineStatus,
 ): Promise<LocalMachineStatus> {
   const status: LocalMachineStatus = { ...next, mode: 'in-app', readOnly: true }
-  if (await ownerKeyOpens(ports, quitting, true)) return status
+  if (await ownServiceHoldsLock(ports, quitting)) return status
   const holder = await (ports.lockHolder?.() ?? Promise.resolve(null)).catch(() => null)
-  if (!holder) return status
   return {
     ...status,
-    otherService: { pid: holder.pid, ...(holder.program ? { role: holder.program } : {}) },
+    otherService: holder
+      ? { pid: holder.pid, ...(holder.program ? { role: holder.program } : {}) }
+      : {},
   }
 }

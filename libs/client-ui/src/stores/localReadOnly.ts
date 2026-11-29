@@ -5,12 +5,19 @@ import type { LocalMachineStatus } from '@phosphor/shared/ipc'
 /** The one line a read-only This Mac shows where a lane would start. */
 export const LOCAL_READ_ONLY_LINE = 'Answer the merge question in Settings → Advanced first.'
 
+/** That line when another service holds the lock and there is no merge question to answer. */
+export const OTHER_SERVICE_READ_ONLY_LINE =
+  'Another Phosphor service runs this Mac’s lanes. See Settings → Advanced.'
+
 /**
  * This Mac in-app while the merge question is pending (`LocalMachineStatus.readOnly`):
  * Desktop starts, resumes and edits none of its lanes. Main's field alone decides it,
  * followed from the first reader on; false where the bridge has no local machine status.
  */
-const useReadOnlyStore = create<{ readOnly: boolean }>(() => ({ readOnly: false }))
+const useReadOnlyStore = create<{ readOnly: boolean; otherService: boolean }>(() => ({
+  readOnly: false,
+  otherService: false,
+}))
 
 let following = false
 function follow(): void {
@@ -19,7 +26,10 @@ function follow(): void {
   following = true
   let pushed = false
   const take = (status: LocalMachineStatus) =>
-    useReadOnlyStore.setState({ readOnly: status.readOnly === true })
+    useReadOnlyStore.setState({
+      readOnly: status.readOnly === true,
+      otherService: status.readOnly === true && !!status.otherService,
+    })
   phosphor.onLocalMachineChanged((status) => {
     pushed = true
     take(status)
@@ -36,6 +46,14 @@ function follow(): void {
 export function useLocalReadOnly(): boolean {
   follow()
   return useReadOnlyStore((s) => s.readOnly)
+}
+
+/** The line where a lane would start, or null while This Mac is not read-only. */
+export function useLocalReadOnlyLine(): string | null {
+  follow()
+  return useReadOnlyStore((s) =>
+    !s.readOnly ? null : s.otherService ? OTHER_SERVICE_READ_ONLY_LINE : LOCAL_READ_ONLY_LINE,
+  )
 }
 
 export function localReadOnly(): boolean {

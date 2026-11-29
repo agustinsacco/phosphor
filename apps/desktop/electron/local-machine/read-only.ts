@@ -29,6 +29,8 @@ export const READ_ONLY_REFUSED: ReadonlySet<IpcInvokeChannel> = new Set<IpcInvok
   // Routine runs and the lanes a routine deletes with it.
   'routines:run',
   'routines:delete',
+  // No scheduler runs, so the background tray has no job.
+  'routines:background',
   // Lane cleanup, and the sandbox folders that hold lanes.
   'maintenance:run',
   'app:createSandbox',

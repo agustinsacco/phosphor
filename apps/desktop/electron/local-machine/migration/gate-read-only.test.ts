@@ -3,7 +3,7 @@ import type { LocalMachineStatus } from '@phosphor/shared/ipc'
 import { fakeService } from './__fixtures__/fake-service'
 import { ACCESS } from './__fixtures__/gate-world'
 import type { OwnerChannel } from './owner-channel'
-import { readOnlyStatus } from './gate-read-only'
+import { readOnlyStatus, type LockHolder } from './gate-read-only'
 
 /** Continue setup needs proof: Desktop's own service says it holds the owner lock itself. */
 
@@ -17,7 +17,10 @@ const holder = async () => ({ pid: 4242, program: 'phosphor run' })
 const named = { ...READ_ONLY, otherService: { pid: 4242, role: 'phosphor run' } }
 const quitting = new AbortController().signal
 
-function status(openChannel: () => Promise<OwnerChannel | null>, lockHolder = holder) {
+function status(
+  openChannel: () => Promise<OwnerChannel | null>,
+  lockHolder: () => Promise<LockHolder | null> = holder,
+) {
   return readOnlyStatus(
     { access: ACCESS, openChannel, lockHolder, ownershipRetryMs: 1 },
     quitting,

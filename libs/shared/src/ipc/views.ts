@@ -176,11 +176,11 @@ export interface LocalMachineStatus {
    */
   readOnly?: true
   /**
-   * With `readOnly`: the service holding the owner lock when Desktop's owner
-   * key does not open it, so **Continue setup** cannot release it. `role` is
-   * the program its lock record names.
+   * With `readOnly`: the owner lock is held by a service Desktop's own
+   * service did not prove it is, so **Continue setup** cannot release it.
+   * `pid` and `role` (the program its lock record names) when the record reads.
    */
-  otherService?: { pid: number; role?: string }
+  otherService?: { pid?: number; role?: string }
 }
 
 export interface LocalMachineRefusal {
