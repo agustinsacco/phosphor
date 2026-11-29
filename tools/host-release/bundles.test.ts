@@ -123,14 +123,18 @@ printf '%s\\n' "$status" | grep -F -x '?? ${probe}' || :
     }
   })
   it('allows the public provider docs without hiding private paths or other URLs', () => {
-    const docs = 'https://github.com/agustinsacco/pi-claude-cli'
-    expect(withoutKnownPublicUrls(docs)).toBe('')
+    const docs = [
+      'https://github.com/agustinsacco/pi-claude-cli',
+      'https://github.com/agustinsacco/Phosphor/blob/main/docs/local-service.md#installation-and-launch',
+      'https://github.com/agustinsacco/Phosphor/blob/main/docs/host.md#running-as-a-service',
+    ].join(' ')
+    expect(withoutKnownPublicUrls(docs).trim()).toBe('')
     for (const privatePath of [
       '/Users/agustinsacco/private',
       '/home/agustinsacco/private',
       'https://private.example/agustinsacco/private',
     ]) {
-      expect(withoutKnownPublicUrls(`${docs} ${privatePath}`)).toBe(` ${privatePath}`)
+      expect(withoutKnownPublicUrls(`${docs} ${privatePath}`).trim()).toBe(privatePath)
     }
   })
   it('recognizes both CLI entry points through paths containing spaces and percent signs', () => {
