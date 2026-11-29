@@ -139,9 +139,12 @@ export interface StartLane {
 }
 /** The owner publishes the resulting projection. Resolve after acceptance (create returns
  * its new lane key); reject to keep the draft. Remount the shell on owner changes. */
+/** inbox is a local tap revision: even a second tap on the open Inbox re-reads pending items. */
+export type NavigationHint = { home?: true; key?: string; inbox?: number }
+
 export interface MobileShellProps {
   data: MobileData
-  navigationHint?: { home?: true; key?: string } | null
+  navigationHint?: NavigationHint | null
   contextLabel: string
   contextDescription: string
   actions?: MobileActions

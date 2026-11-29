@@ -1,7 +1,14 @@
 import { useEffect, useState, useRef } from 'react'
 import { BackHandler, Keyboard } from 'react-native'
 import type { Tab } from './icons'
-import { startingMachine, type Lane, type LibraryPage, type MobileData, type Pane } from './model'
+import {
+  startingMachine,
+  type Lane,
+  type LibraryPage,
+  type MobileData,
+  type NavigationHint,
+  type Pane,
+} from './model'
 
 type Route =
   | { to: 'tabs' | 'search' | 'inbox' }
@@ -29,7 +36,10 @@ function useRouteStack() {
         : prev,
     )
   }
-  return { route, previous: routes[routes.length - 2], push, replace, pop, home, created }
+  const inbox = () => {
+    if (route.to !== 'inbox') push({ to: 'inbox' })
+  }
+  return { inbox, route, previous: routes[routes.length - 2], push, replace, pop, home, created }
 }
 function useHardwareBack(enabled: boolean, back: () => void) {
   useEffect(() => {
@@ -50,9 +60,9 @@ function useLastLocation() {
   }
   return { last, setLast, folders, remember }
 }
-export function useMobileNavigation(data: MobileData, hint?: { home?: true; key?: string } | null) {
+export function useMobileNavigation(data: MobileData, hint?: NavigationHint | null) {
   const stack = useRouteStack(),
-    { route, push, replace } = stack
+    { route, push, replace, inbox } = stack
   const [tab, setTab] = useState<Tab>('Home')
   const [scope, setScope] = useState<string>()
   const { last, setLast, folders, remember } = useLastLocation()
@@ -101,7 +111,7 @@ export function useMobileNavigation(data: MobileData, hint?: { home?: true; key?
       filter(data.lanes.find((l) => l.key === route.key)?.machineId)
     stack.pop()
   }
-  useHint(hint, data, open, pick)
+  useHint(hint, data, open, pick, inbox)
   useHardwareBack(route.to !== 'tabs', back)
   return {
     route,
@@ -122,7 +132,7 @@ export function useMobileNavigation(data: MobileData, hint?: { home?: true; key?
       setQuery('')
       push({ to: 'search' })
     },
-    inbox: () => push({ to: 'inbox' }),
+    inbox,
     review: (key: string, reviewId: string) => push({ to: 'review', key, reviewId }),
     pickFolder: (folder: string) => {
       if (route.to === 'new') replace({ ...route, folder })
@@ -132,15 +142,17 @@ export function useMobileNavigation(data: MobileData, hint?: { home?: true; key?
 export type Navigation = ReturnType<typeof useMobileNavigation>
 
 function useHint(
-  hint: { home?: true; key?: string } | null | undefined,
+  hint: NavigationHint | null | undefined,
   data: MobileData,
   open: (lane: Lane) => void,
   pick: (tab: Tab) => void,
+  inbox: () => void,
 ) {
   const handled = useRef<typeof hint>(undefined)
   useEffect(() => {
     if (!hint || handled.current === hint) return
-    if (hint.home) pick('Home')
+    if (hint.inbox) inbox()
+    else if (hint.home) pick('Home')
     else {
       const lane = data.lanes.find(
         (l) => l.key === hint.key && data.machines.some((m) => m.online && m.id === l.machineId),
@@ -149,5 +161,5 @@ function useHint(
       open(lane)
     }
     handled.current = hint
-  }, [data, hint, open, pick])
+  }, [data, hint, open, pick, inbox])
 }

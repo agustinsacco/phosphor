@@ -4,8 +4,7 @@ import {
   createNativeRuntime,
   SignInScreen,
   useNativeAccount,
-  listenForLaneTaps,
-  laneLink,
+  listenForAttentionTaps,
   type NativeRuntimeHandle,
   type NativeRuntime,
 } from '../native'
@@ -39,11 +38,9 @@ function Account({ runtime }: { runtime: NativeRuntime }) {
         scope: runtime.scope,
         subscribeAccount: runtime.account.subscribe,
         initial: () => Linking.getInitialURL(),
-        listen: (open) => {
+        listen: (open, inbox) => {
           const sub = Linking.addEventListener('url', ({ url }) => open(url))
-          const taps = runtime.config.nativePush
-            ? listenForLaneTaps((t) => open(laneLink(t.hostId, t.laneId)))
-            : undefined
+          const taps = runtime.config.nativePush ? listenForAttentionTaps(inbox) : undefined
           return () => {
             sub.remove()
             taps?.()

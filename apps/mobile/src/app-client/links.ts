@@ -1,8 +1,8 @@
 import { remoteLaneKey } from '@phosphor/shared/remote-host'
 import { parseNativeLink } from '../native/deep-links'
-import type { MobileData } from '../ui/model'
+import type { MobileData, NavigationHint } from '../ui/model'
 
-export function navigationHint(url: string) {
+export function navigationHint(url: string): NavigationHint | null {
   const link = parseNativeLink(url)
   return link?.kind === 'home'
     ? { home: true as const }
@@ -11,7 +11,8 @@ export function navigationHint(url: string) {
       : null
 }
 export function verifiedHint(hint: ReturnType<typeof navigationHint>, data: MobileData) {
-  return hint?.home ||
+  return hint?.inbox ||
+    hint?.home ||
     data.lanes.some(
       (l) => l.key === hint?.key && data.machines.some((m) => m.id === l.machineId && m.online),
     )
@@ -25,7 +26,7 @@ interface LinkPorts {
   scope(): { current(): boolean }
   subscribeAccount(listener: () => void): () => void
   initial(): Promise<string | null | undefined>
-  listen(open: (url: string) => void): () => void
+  listen(open: (url: string) => void, inbox: () => void): () => void
   open(hint: Hint, scope: { current(): boolean }): void
 }
 /** A launch URL may wait for initial restore, never for a later login. New taps supersede it. */
@@ -45,13 +46,17 @@ export function bindNavigationLinks(p: LinkPorts) {
     if (pending) open(pending, launch)
     pending = undefined
   })
-  const events = p.listen((url) => {
-    const hint = navigationHint(url)
+  let taps = 0
+  const receive = (hint: Hint | null) => {
     if (!hint || !alive) return
     warm = true
     if (restoring) pending = hint
     else if (p.phase() === 'signed-in') open(hint, p.scope())
-  })
+  }
+  const events = p.listen(
+    (url) => receive(navigationHint(url)),
+    () => receive({ inbox: ++taps }),
+  )
   void p.initial().then(
     (url) => {
       const hint = url && navigationHint(url)

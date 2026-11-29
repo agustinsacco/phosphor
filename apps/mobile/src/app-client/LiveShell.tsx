@@ -28,7 +28,7 @@ export function LiveShell({ runtime, session, client, clientId, revision, messag
   const [local, bump] = useState(0),
     reload = () => bump((v) => v + 1)
   const prefix = readKey(snap, revision) + ':' + local,
-    all = useRead(prefix, () => catalogs(client, snap))?.value
+    all = useRead(prefix + ':' + (hint?.inbox ?? 0), () => catalogs(client, snap))?.value
   const data = project(snap, clientId, all, pickerAvailable),
     route = surface.route,
     row = data.lanes.find((l) => l.key === route?.key)
