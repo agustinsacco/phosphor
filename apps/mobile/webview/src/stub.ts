@@ -55,6 +55,57 @@ function route(topics: RealmTopics, message: Extract<NativeMessage, { type: 'rou
   dispatchEvent(new PopStateEvent('popstate'))
 }
 
+/** The page's start and stop: `ready` settles once, and a stop is reported once. */
+function createRun() {
+  let stopped: string | undefined
+  let revoked = false
+  const listeners = new Set<(message: string) => void>()
+  let markReady: () => void = () => {}
+  let failReady: (error: Error) => void = () => {}
+  const ready = new Promise<void>((resolve, reject) => {
+    markReady = resolve
+    failReady = reject
+  })
+  // The entry awaits it later; a failure before then is not an unhandled rejection.
+  ready.catch(() => {})
+  return {
+    ready,
+    markReady: () => markReady(),
+    stop(message: string, revokedStop: boolean) {
+      failReady(new Error(message))
+      if (stopped) return
+      stopped = message
+      revoked = revokedStop
+      if (!revoked) for (const listener of listeners) listener(message)
+    },
+    /** The wire or the handshake stopped (now or earlier): the page shows a reload. */
+    onStopped(listener: (message: string) => void) {
+      if (!stopped) listeners.add(listener)
+      else if (!revoked) listener(stopped)
+    },
+  }
+}
+
+/** One read answered from what the page already holds: the startup prefs, for hydration. */
+function createReadReuse() {
+  let reused: { channel: string; value: unknown } | undefined
+  return {
+    take(channel: string): { value: unknown } | undefined {
+      if (reused?.channel === channel) {
+        const { value } = reused
+        reused = undefined
+        return { value: structuredClone(value) }
+      }
+      // A preference write may change what the reused read held.
+      if (channel.startsWith('app:set')) reused = undefined
+    },
+    /** The next `channel` read answers `value` without crossing, unless an `app:set*` comes first. */
+    reuseNext(channel: IpcInvokeChannel, value: unknown) {
+      reused = { channel, value }
+    },
+  }
+}
+
 /**
  * The forwarding `window.phosphor`: every invoke but the image clipboard crosses the bridge
  * after the broker answers `ready`. Authority stays native: this page holds no credential,
@@ -70,27 +121,13 @@ export function createRealmStub(wire: RealmWire, options: RealmStubOptions) {
     return call.channel === 'hosts:filePreviewUrl' ? previews.adopt(call.args[0], value) : value
   })
   let started = false
-  let stopped: string | undefined
-  let revokedStop = false
-  const stoppedListeners = new Set<(message: string) => void>()
-  let markReady: () => void = () => {}
-  let failReady: (error: Error) => void = () => {}
-  const ready = new Promise<void>((resolve, reject) => {
-    markReady = resolve
-    failReady = reject
-  })
-  // The entry awaits it later; a failure before then is not an unhandled rejection.
-  ready.catch(() => {})
+  const run = createRun()
   /** `revoked`: the native app replaces this document itself, so the page offers no reload. */
   const stop = (message: string, revoked = false) => {
     clearTimeout(deadline)
     calls.fence(false, message, message)
     previews.clear()
-    failReady(new Error(message))
-    if (stopped) return
-    stopped = message
-    revokedStop = revoked
-    if (!revoked) for (const listener of stoppedListeners) listener(message)
+    run.stop(message, revoked)
   }
   const deadline = setTimeout(() => stop(BRIDGE_STOPPED), READY_DEADLINE_MS)
   /** Only a successful reply naming a platform starts the page; anything else stops it. */
@@ -100,7 +137,7 @@ export function createRealmStub(wire: RealmWire, options: RealmStubOptions) {
     const platform = message.status === 'ok' ? readyPlatform(message.value) : undefined
     if (!platform) return stop(BRIDGE_STOPPED)
     api.platform = platform
-    markReady()
+    run.markReady()
     calls.open()
   }
 
@@ -132,15 +169,10 @@ export function createRealmStub(wire: RealmWire, options: RealmStubOptions) {
     }
   })
 
-  let reused: { channel: string; value: unknown } | undefined
+  const reads = createReadReuse()
   const invoke = ((channel: IpcInvokeChannel, ...args: unknown[]) => {
-    if (reused?.channel === channel) {
-      const { value } = reused
-      reused = undefined
-      return Promise.resolve(structuredClone(value))
-    }
-    // A preference write may change what the reused read held.
-    if (channel.startsWith('app:set')) reused = undefined
+    const reused = reads.take(channel)
+    if (reused) return Promise.resolve(reused.value)
     const local = REALM_CHANNELS[channel]
     if (local) return local(args)
     const review = approvals.intercept(channel, args)
@@ -149,14 +181,5 @@ export function createRealmStub(wire: RealmWire, options: RealmStubOptions) {
     )
   }) as PhosphorApi['invoke']
   const api = realmSurface(invoke, topics, options.platform)
-  /** The wire or the handshake stopped (now or earlier): the page shows a reload. */
-  function onStopped(listener: (message: string) => void) {
-    if (!stopped) stoppedListeners.add(listener)
-    else if (!revokedStop) listener(stopped)
-  }
-  /** The next `channel` read answers `value` without crossing, unless an `app:set*` comes first. */
-  function reuseNext(channel: IpcInvokeChannel, value: unknown) {
-    reused = { channel, value }
-  }
-  return { api, ready, onStopped, reuseNext }
+  return { api, ready: run.ready, onStopped: run.onStopped, reuseNext: reads.reuseNext }
 }
