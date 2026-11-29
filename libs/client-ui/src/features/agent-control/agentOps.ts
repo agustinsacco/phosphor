@@ -1,5 +1,5 @@
 import type { OpsRunRequest, OpsDenyCode } from '@phosphor/shared/host-protocol-ops'
-import { parseOpsRunResult } from '@phosphor/shared/host-protocol-ops'
+import { parseConfirmInfo as parseSharedConfirmInfo } from '@phosphor/shared/host-protocol-ops'
 import { parseAgentPolicy, type ConfirmInfo, type AgentOpRow } from '@phosphor/shared/ops'
 import { useRemoteLanesStore } from '@/stores/remoteLanes'
 
@@ -39,28 +39,11 @@ export async function readPolicy(machine: string) {
   if (!policy || !record(data) || typeof data.changedOutside !== 'boolean') throw unreadable()
   return { policy, changedOutside: data.changedOutside }
 }
+/** The shared `parseConfirmInfo`, refusing what it cannot read. */
 export function parseConfirmInfo(data: unknown): ConfirmInfo {
-  if (!record(data) || !record(data.origin)) throw unreadable()
-  const frame = parseOpsRunResult({ ...data, status: 'confirm' })
-  const { op, state, reason, dialogId, origin } = data
-  if (
-    frame?.status !== 'confirm' ||
-    typeof op !== 'string' ||
-    !['agent', 'machine', 'local'].includes(String(origin.kind)) ||
-    typeof origin.label !== 'string' ||
-    !['pending', 'approved', 'denied', 'expired'].includes(String(state)) ||
-    (reason !== undefined && typeof reason !== 'string') ||
-    (dialogId !== undefined && typeof dialogId !== 'string')
-  )
-    throw unreadable()
-  return {
-    ...frame,
-    op,
-    state: state as ConfirmInfo['state'],
-    origin: { kind: origin.kind as ConfirmInfo['origin']['kind'], label: origin.label },
-    ...(typeof reason === 'string' ? { reason } : {}),
-    ...(typeof dialogId === 'string' ? { dialogId } : {}),
-  }
+  const info = parseSharedConfirmInfo(data)
+  if (!info) throw unreadable()
+  return info
 }
 export async function readConfirm(
   machine: string,

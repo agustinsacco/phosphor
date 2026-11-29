@@ -10,6 +10,7 @@ import { renameSession } from '@/features/sessions/sessionActions'
 import { promptChoice, usePromptStore } from '@/stores/prompt'
 import type { AccountView } from '@shared/account'
 import type * as Screens from '@/navigation/screens'
+import { EXPO_PLATFORM, EXPO_WIDE_PLATFORM } from '@/platform/Platform'
 import { CompactApp } from './CompactApp'
 import { useMachinesStore } from '@/stores/machines'
 import { useRemoteLanesStore } from '@/stores/remoteLanes'
@@ -413,4 +414,15 @@ it('mounts the Move to… dialog in the browser shell and drops it for the next 
   await publishAccount(signedIn('replacement'))
   expect(useLaneMoveStore.getState().draft).toBeNull()
   expect(document.body.textContent).not.toContain('Retired research')
+})
+
+it("runs on the phone app's platforms when it passes them, the browser's otherwise", async () => {
+  const labels = () => [...container.querySelectorAll('button')].map((b) => b.textContent)
+  await act(async () => root.render(<CompactApp />))
+  expect(labels()).toContain('Install Phosphor')
+  await act(async () =>
+    root.render(<CompactApp platforms={{ compact: EXPO_PLATFORM, wide: EXPO_WIDE_PLATFORM }} />),
+  )
+  expect(labels()).toContain('Sign in with GitHub')
+  expect(labels()).not.toContain('Install Phosphor')
 })

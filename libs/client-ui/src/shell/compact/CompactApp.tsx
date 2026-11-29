@@ -2,7 +2,12 @@ import { useMachineUpdateObserver } from '@/features/updates/watchMachineUpdates
 import { useEffect, useState } from 'react'
 import { ContextMenuHost } from '@/components/ContextMenu'
 import { LoadingScreen } from '@/app/LoadingScreen'
-import { PlatformProvider, COMPACT_PLATFORM, WIDE_BROWSER_PLATFORM } from '@/platform/Platform'
+import {
+  PlatformProvider,
+  COMPACT_PLATFORM,
+  WIDE_BROWSER_PLATFORM,
+  type Platform,
+} from '@/platform/Platform'
 import { NavigationProvider } from '@/navigation/Navigation'
 import { useAccount } from '@/features/settings/useAccount'
 import { attachMachinesListener } from '@/stores/machines'
@@ -22,8 +27,25 @@ import { useCompactViewport } from './useCompactViewport'
 import { BrowserShell } from './BrowserShell'
 import { useInstallApp } from './useInstallApp'
 
-/** Mount only after the real browser adapter has been installed and started. */
-export function CompactApp(): React.JSX.Element {
+/** The shell's platform at each width. */
+export interface CompactPlatforms {
+  compact: Platform
+  wide: Platform
+}
+const BROWSER_PLATFORMS: CompactPlatforms = {
+  compact: COMPACT_PLATFORM,
+  wide: WIDE_BROWSER_PLATFORM,
+}
+
+/**
+ * Mount only after the real browser adapter has been installed and started. The browser's
+ * platforms are the default; the phone app passes its own (`EXPO_PLATFORM`, `EXPO_WIDE_PLATFORM`).
+ */
+export function CompactApp({
+  platforms = BROWSER_PLATFORMS,
+}: {
+  platforms?: CompactPlatforms
+}): React.JSX.Element {
   // Browser-owned installation outlives tabs, route changes and account transitions.
   useInstallApp()
   const formFactor = useCompactViewport()
@@ -31,7 +53,7 @@ export function CompactApp(): React.JSX.Element {
   const appearance = useClientAppearance()
   const signedIn = account.view?.account.status === 'signed-in'
   return (
-    <PlatformProvider value={formFactor === 'compact' ? COMPACT_PLATFORM : WIDE_BROWSER_PLATFORM}>
+    <PlatformProvider value={formFactor === 'compact' ? platforms.compact : platforms.wide}>
       <TooltipProvider>
         {appearance !== 'ready' ? (
           <LoadingScreen

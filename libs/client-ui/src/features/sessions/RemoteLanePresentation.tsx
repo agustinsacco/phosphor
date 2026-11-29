@@ -16,23 +16,47 @@ import { laneRowBody } from './laneRowBody'
 import { remoteLanePresentation, remoteLaneTitle } from './remoteLaneView'
 import { useHostLaneOpenInFlight } from '@/stores/hostLaneOpen'
 
-/** Read-only title projection: subscribed transcript metadata wins over a lagging Host scan. */
-export function useRemoteLaneTitle(lane: HostLaneView, hostId?: string): string {
-  const sessionId = useSessionsStore((s) =>
-    hostId
-      ? Object.values(s.live).find(
-          (e) =>
-            e.target?.kind === 'remote' && e.target.hostId === hostId && e.laneId === lane.laneId,
-        )?.phosphorId
-      : undefined,
+/**
+ * A Host lane's one title on every surface (row, phone and wide headers, Desktop's top
+ * bar): subscribed transcript metadata wins over a lagging Host scan unless the lane
+ * stopped or failed, then the Host's title, then the first prompt. Undefined while the
+ * Host has not listed the lane. It subscribes to the resolved string only, so a streaming
+ * delta that changes neither input re-renders nothing. A caller that knows the lane's
+ * session passes it (`sessionId`) instead of having the live sessions searched.
+ */
+export function useRemoteLaneTitle(lane: HostLaneView, hostId?: string, sessionId?: string): string
+export function useRemoteLaneTitle(
+  lane: HostLaneView | undefined,
+  hostId?: string,
+  sessionId?: string,
+): string | undefined
+export function useRemoteLaneTitle(
+  lane: HostLaneView | undefined,
+  hostId?: string,
+  sessionId?: string,
+): string | undefined {
+  const found = useSessionsStore(
+    (s) =>
+      sessionId ??
+      (hostId && lane
+        ? Object.values(s.live).find(
+            (e) =>
+              e.target?.kind === 'remote' && e.target.hostId === hostId && e.laneId === lane.laneId,
+          )?.phosphorId
+        : undefined),
   )
-  const chat = useChatStore((s) => (sessionId ? s.sessions[sessionId] : undefined))
-  const first = chat?.items.find((item) => item.kind === 'user')
-  return remoteLaneTitle(
-    lane.activity === 'stopped' || lane.activity === 'failed' ? undefined : chat?.meta?.sessionName,
-    lane.title,
-    first?.kind === 'user' ? first.text : undefined,
-  )
+  return useChatStore((s) => {
+    if (!lane) return undefined
+    const chat = found ? s.sessions[found] : undefined
+    const first = chat?.items.find((item) => item.kind === 'user')
+    return remoteLaneTitle(
+      lane.activity === 'stopped' || lane.activity === 'failed'
+        ? undefined
+        : chat?.meta?.sessionName,
+      lane.title,
+      first?.kind === 'user' ? first.text : undefined,
+    )
+  })
 }
 
 type RemoteLanePresentationProps = Omit<React.ComponentProps<typeof LaneRow>, 'children'> & {

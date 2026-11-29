@@ -12,6 +12,7 @@ import { isSha256Hex, isUuid, normalizeLabel } from './control-api'
 import { HOST_LIMITS } from './host-protocol/constants'
 import { integer, member, record, text, utf8Length } from './host-protocol/primitives'
 import { keys } from './machine-settings-fields'
+import type { ConfirmInfo } from './ops/policy'
 
 export const OPS_RUN = 'ops.run'
 export const OPS_MAX_PAGE_ROWS = 100
@@ -313,4 +314,36 @@ export function parseOpsRunResult(v: unknown): OpsRunResult | null {
 
 export function parseOpsJobData(v: unknown): OpsJobData | null {
   return record(v) && token(v.jobId, HOST_LIMITS.idChars) ? { jobId: v.jobId } : null
+}
+
+const CONFIRM_STATES = ['pending', 'approved', 'denied', 'expired'] as const
+const CONFIRM_ORIGINS = ['agent', 'machine', 'local'] as const
+
+/**
+ * A `confirm.info` / `confirm.list` entry: the confirm frame plus its state, origin and
+ * op. Exact members only; `reason` and `dialogId` are strings when present. The origin's
+ * lane and the batch id are dropped. Null when unreadable.
+ */
+export function parseConfirmInfo(v: unknown): ConfirmInfo | null {
+  if (!record(v) || !record(v.origin)) return null
+  const frame = parseOpsRunResult({ ...v, status: 'confirm' })
+  const { op, state, reason, dialogId, origin } = v
+  if (
+    frame?.status !== 'confirm' ||
+    typeof op !== 'string' ||
+    !member(origin.kind, CONFIRM_ORIGINS) ||
+    typeof origin.label !== 'string' ||
+    !member(state, CONFIRM_STATES) ||
+    (reason !== undefined && typeof reason !== 'string') ||
+    (dialogId !== undefined && typeof dialogId !== 'string')
+  )
+    return null
+  return {
+    ...frame,
+    op,
+    state,
+    origin: { kind: origin.kind, label: origin.label },
+    ...(typeof reason === 'string' ? { reason } : {}),
+    ...(typeof dialogId === 'string' ? { dialogId } : {}),
+  }
 }

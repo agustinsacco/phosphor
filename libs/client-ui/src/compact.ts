@@ -1,1 +1,1 @@
-export { CompactApp } from './shell/compact/CompactApp'
+export { CompactApp, type CompactPlatforms } from './shell/compact/CompactApp'

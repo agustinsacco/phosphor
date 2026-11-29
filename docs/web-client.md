@@ -169,7 +169,8 @@ Below 900px a lane has one header bar: Back to its Host's lanes, then the lane
 title with "Host · Controlled by you" under it while this browser holds the lane,
 "Host · Connected" while it reads it (and the pane, when not Chat). The title
 opens the lane menu, a bottom sheet (`ActionSheet`) that switches Chat, Files,
-Changes, Artifacts, Subagents and Terminal, then the lane's Session options (the same
+Changes, Artifacts, Subagents (with the active count and any attention or unknown
+status, as Desktop's Subagents button badges it) and Terminal, then the lane's Session options (the same
 list as Desktop's top bar, [chat](chat.md)), then its shared actions, the same
 list as every Host lane row's menu without Open (see below), then New lane on
 that Host. Beside the title, a lane with a PR shows the shared [PR status button](lanes.md#active-lane-header)
@@ -184,9 +185,14 @@ the Host lane's pi only while this browser holds a running lane
 The [Slack thread links](lanes.md#slack-thread-links) follow the PR button in
 both headers once the lane's transcript mentions a thread.
 A confirmed action closes the sheet; a refusal stays to say why.
+At both widths the lane's chat stays mounted, hidden and inert, under the other panes, as
+Desktop's chat stays under a global page: Chat → Changes → Chat returns to the row the
+reader left, or to the tail while it was following, through a reconnect too. A lane opens
+on its latest turn, and another lane does not inherit the place
+(`apps/web/e2e/scroll-memory.spec.ts`).
 There are no tabs, machine filter or pane tab strip inside a lane. A
 reader sees the locked composer at both widths, as on Desktop ([chat](chat.md#remote-lanes)).
-Wider browsers keep the pane tabs, which end with the Session options button, and the control row
+Wider browsers keep the pane tabs, whose Subagents tab carries Desktop's badge and which end with the Session options button, and the control row
 above the transcript (the machine chip only, for a reader); their header reads Back, the machine chip, the lane's
 read-only branch, the title and its PR links, as Desktop's top bar does
 ([UI shell](ui-shell.md#top-bar)). The branch menu is Desktop's, on This Mac's
@@ -248,6 +254,16 @@ in both clients. The footer's Settings gear opens the Settings page for the
 machine in scope; the account menu offers Machines, Settings and Sign out. It
 shows no keyboard shortcut, because the browser does not install Desktop’s
 app-wide shortcut set (`appShortcuts`), and no Cancel while signing in (`cancelSignIn`).
+
+`CompactApp` takes its platform pair: the browser's (`COMPACT_PLATFORM`,
+`WIDE_BROWSER_PLATFORM`) by default, or the phone app's (`EXPO_PLATFORM`,
+`EXPO_WIDE_PLATFORM`). The phone app's page installs nothing and asks no
+notification permission (its native side owns both), offers Cancel while a sign-in
+waits on the system browser, and declares `deviceSettings` for its own device
+section; it admits no terminal and no Host configuration (`terminal`,
+`machineSettings`). Machine management (add, rename, reach, remove) needs only
+Control, not `machineSettings`, so the phone app keeps it. `dismissTopLayer()` in
+`components/Modal.tsx` closes what Escape would close, for a Back that is not a key.
 The Settings page frames Desktop's `SettingsSurface`: the same search field, section
 navigation and sections, listed by platform capability
 ([settings](settings.md#sections-and-capabilities)). The browser shows Appearance,
@@ -264,14 +280,19 @@ the browser's Back button is not intercepted.
 **Search lanes and pages** in the browser header (wide, and on every phone tab
 beside the bell), phone Settings' title row, which stands in for that header, and
 the phone lane header opens the shared command palette. On a phone it fills the screen, with
-its focused input at the top and touch-sized results below. It searches every
-Host's lanes by title, machine and folder before rendering at most twelve
-matches, showing machine · folder and a Needs you mark. It also offers Home,
+its focused input at the top and touch-sized results below. It is a lane picker: with
+no query it lists the twelve lanes to look at first, across every Host: needs you, then
+working, then the most recently updated (`compareLaneUrgency`, next to `hostLaneUrgency`;
+not Home's sections, which cap Recent). A query searches every Host's lanes by title,
+machine and folder before rendering at most twelve matches. A lane row is its title,
+with machine · folder and a Needs you mark (`hostLanePaletteRow`). It also offers Home,
 Machines, Skills, Routines, Artifacts, Settings, a new lane in each Host folder,
 Add folder on a writable Host and theme choices. Settings, Skills, Routines
 and Artifacts keep the machine in scope; Machines opens the account-wide list.
 Native workspace, pane,
 feedback, rewind and keybinding commands require their Desktop capabilities.
+Desktop's palette keeps its own order, commands first, and names a Host's lanes
+"Open lane: …".
 
 Wide browsers take Cmd/Ctrl+K when the page receives the key event. Reserved
 accelerators that never reach the page remain browser-owned. Phones use the button.
@@ -545,7 +566,8 @@ can be needed to see the new artwork. Headless checks verify the served pixels
 and manifest, not a physical launcher's appearance or refresh timing.
 
 **Install Phosphor** is available on sign-in, in navigation and in **Settings → App
-installation**.
+installation**, each where `installableApp` allows it; a client that cannot be installed
+shows neither the offer nor the iPhone sign-in note.
 When the browser supplies a deferred install prompt, the action opens it once and
 shares the pending state across entrypoints. Accepting the prompt is not reported
 as completed installation; the browser's `appinstalled` event or a standalone

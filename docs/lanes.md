@@ -15,8 +15,9 @@ conversation opens with the notice “This conversation is too large to preview.
 the invitation to send a first prompt. A live lane
 can continue delivering new events even when its older messages cannot fit. The notice stays
 visible through new turns until the client loads history again. The usual Resume
-action remains available to the controller while the lane is stopped. When neither the session
-name nor its first prompt is available, the header uses the Host’s lane title.
+action remains available to the controller while the lane is stopped. The header names the
+lane as its row does (below): the live session name while running, then the Host’s lane title,
+then the first prompt.
 
 This Mac’s service advertises `warmOnOpen`: after navigation, Desktop starts an eligible
 stopped lane in the background, including one with an oversized preview. A PWA connected
@@ -909,7 +910,10 @@ Escape, a blank name or an unchanged name cancels. The phone lane action sheet
 renames through a prompt. Opening a row navigates to the lane
 without naming a pane, so Desktop restores that lane's pane and the browser opens
 Chat. The title prefers the live session name while running, then the Host summary
-and the first prompt. The Host, not Desktop, generates remote titles.
+and the first prompt. The same precedence (`useRemoteLaneTitle`) names the lane in
+Desktop's top bar, the wide browser header and the phone's lane header, so a live
+rename shows everywhere at once. This Mac's lanes keep their own order in the top bar:
+pi's explicit name, then the first prompt. The Host, not Desktop, generates remote titles.
 
 Pins and markers belong to the Host: a Host that announces `laneMarks` keeps
 them, so every client shows the same ones
