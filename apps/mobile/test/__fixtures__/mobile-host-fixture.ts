@@ -4,7 +4,7 @@ import { formatKeyFingerprint, type GrantIssueResponse } from '@phosphor/shared/
 import { encodeGrant, type GrantPayload } from '@phosphor/shared/host-grant'
 import type { ClientFrame, FrameSocket, HostFrame } from '@phosphor/shared/host-protocol'
 import { createFakeHost, createLoopbackPair } from '@phosphor/shared/host-protocol-testing'
-import { type MobileHostPorts } from '../src/data/host-transport'
+import { type MobileHostPorts } from '../../src/data/host-transport'
 
 export const disposals: (() => void)[] = []
 afterEach(() => {

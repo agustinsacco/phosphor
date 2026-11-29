@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import { createMobileClient } from './mobile-client'
 import { webCryptoIdentity } from './host-transport'
-import { disposals, enrolled, link, lifecycle } from '../../test/mobile-host-fixture'
+import { disposals, enrolled, link, lifecycle } from '../../test/__fixtures__/mobile-host-fixture'
 import type { ConfirmInfo } from '@phosphor/shared/ops'
 
 function setup(caps?: Parameters<typeof enrolled>[0], identity = webCryptoIdentity) {

@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest'
 import type { FrameSocket } from '@phosphor/shared/host-protocol'
 import { createLoopbackPair } from '@phosphor/shared/host-protocol-testing'
 import { createMobileHost, webCryptoIdentity } from './host-transport'
-import { disposals, lifecycle, enrolled, link } from '../../test/mobile-host-fixture'
+import { disposals, lifecycle, enrolled, link } from '../../test/__fixtures__/mobile-host-fixture'
 
 function setup(
   options: { endpoint?: string; wrongProof?: boolean; initiallyActive?: boolean } = {},

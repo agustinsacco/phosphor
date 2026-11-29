@@ -6,12 +6,12 @@ import {
   sessionBody,
   nodeRandom,
   fakeFetch,
-} from '../src/native/__fixtures__/auth'
-import { composeNativeRuntime } from '../src/native/runtime'
+} from '../../src/native/__fixtures__/auth'
+import { composeNativeRuntime } from '../../src/native/runtime'
 import { enrolled, link, lifecycle, disposals } from './mobile-host-fixture'
-import { openSession } from '../src/app-client/session'
-import { project } from '../src/app-client/project'
-import { bindCommands } from '../src/app-client/commands'
+import { openSession } from '../../src/app-client/session'
+import { project } from '../../src/app-client/project'
+import { bindCommands } from '../../src/app-client/commands'
 export async function liveSession() {
   const t = enrolledFixture(),
     wire = link(t),

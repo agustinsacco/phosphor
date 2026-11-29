@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { liveSession } from '../../test/live-session-fixture'
+import { liveSession } from '../../test/__fixtures__/live-session-fixture'
 import { navigationHint, verifiedHint } from './links'
 it('restores no sample, signs in through generated Control, verifies the Host and sends the first prompt exactly once', async () => {
   const t = await liveSession()
