@@ -130,7 +130,13 @@ export function connectRealmWire(
       // Framing may refuse the message (too large): only framed messages take seqs.
       const frames = encodeFrames(envelope)
       seq = envelope.seq + frames.length - 1
-      for (const frame of frames) relay.post(frame)
+      try {
+        for (const frame of frames) relay.post(frame)
+      } catch (error) {
+        // Some frames may have left: the broker's sequence no longer matches ours.
+        stop('invalid')
+        throw error
+      }
       return envelope.seq
     },
     onMessage(listener) {
