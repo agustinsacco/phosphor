@@ -55,29 +55,38 @@ it('takes from a disconnected holder in one step', async () => {
   expect(invoke).toHaveBeenCalledWith('hosts:takeControl', MOCK_HOST_ID, mockRemoteInfo.laneId)
 })
 
-it('asks before taking from a connected holder, and Escape cancels the question', () => {
+it('shows the consequence upfront and takes from a connected holder in one step', async () => {
   setController({ label: 'iPhone', connected: true, self: false })
-  act(() => root.render(<Lock />))
-  act(() => button('Take over…')?.click())
-  expect(el.textContent).toContain('iPhone becomes read-only.')
-  expect(document.activeElement).toBe(button('Take over'))
-  act(() => {
-    document.activeElement?.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
-    )
-  })
-  expect(button('Take over…')).toBeDefined()
+  const onTaken = vi.fn()
+  act(() => root.render(<LaneLock sessionId={id} takenBy={null} onTaken={onTaken} />))
   expect(invoke).not.toHaveBeenCalled()
+  const take = button('Take over')
+  const descriptionId = take?.getAttribute('aria-describedby')
+  const description = document.getElementById(descriptionId ?? '')?.textContent
+  await act(async () => take?.click())
+  expect(invoke).toHaveBeenCalledExactlyOnceWith(
+    'hosts:takeControl',
+    MOCK_HOST_ID,
+    mockRemoteInfo.laneId,
+  )
+  expect(onTaken).toHaveBeenCalledOnce()
+  expect(description).toBe('This will make iPhone read-only.')
 })
 
-it('tells the client that lost the lane who took it, keeps its draft and offers it back', () => {
+it('keeps the draft and takes back the lane in one step', async () => {
   setController({ label: 'This Desktop', connected: true, self: true })
   act(() => root.render(<Lock />))
   const entry = useSessionsStore.getState().live[id]
   act(() => useDraftsStore.getState().setText(composerDraftKey(entry, id), 'half a thought'))
   setController({ label: 'iPhone', connected: true, self: false })
   expect(el.textContent).toContain('iPhone took control from you. Your draft is kept.')
-  expect(button('Take back…')).toBeDefined()
+  expect(el.textContent).toContain('This will make iPhone read-only.')
+  await act(async () => button('Take back')?.click())
+  expect(invoke).toHaveBeenCalledExactlyOnceWith(
+    'hosts:takeControl',
+    MOCK_HOST_ID,
+    mockRemoteInfo.laneId,
+  )
   // Once someone else holds it, the notice is stale and the lock names the new holder.
   setController({ label: 'Desk', connected: false, self: false })
   expect(el.textContent).toContain('Desk has control · disconnected')

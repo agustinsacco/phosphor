@@ -1330,13 +1330,13 @@ Stop or Resume; a reader's row is only the machine chip. There is no automatic t
 
 A reader gets the locked composer (`LaneLock`) in the composer's place, the same at
 every width on Desktop and in the browser. It names the holder and offers the one
-action that unlocks typing, with friction that follows the risk (`laneLockCopy`):
-Take control in one step when nobody holds the lane or its holder is disconnected;
-Take over… when the holder is connected, which asks "<holder> becomes read-only." inline
-first (Escape cancels). A client that loses the lane while it is open is told who
-took it and that its draft is kept, and is offered Take back. Once the Host confirms
-a take, focus moves to the composer that replaces the lock. A client without
-`sessions.control` sees why instead of an action.
+action that unlocks typing (`laneLockCopy`). **Take over** transfers control in
+one click. If the holder is connected, the lock says upfront that the holder will
+become read-only. When nobody holds the lane or the holder is disconnected, the
+button says **Take control**. A client that loses the lane while it is open sees
+who took it, keeps its draft, and can use **Take back** in one click. Once the Host
+confirms the transfer, focus moves to the composer that replaces the lock. A
+client without `sessions.control` sees why instead of an action.
 Controllers can prompt, steer, queue, abort, compact, change model and thinking,
 answer dialogs, stop and resume. The machine's capabilities and current control
 are checked in main and again by the Host. A prompt to a stopped lane resumes it
