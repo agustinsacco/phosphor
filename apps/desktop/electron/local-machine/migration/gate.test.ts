@@ -2,28 +2,17 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { LocalDaemonAccess } from '../mode'
 import { fakeService } from './__fixtures__/fake-service'
 import { runnerPorts } from './__fixtures__/runner-ports'
-import { createLaunchGate, type GatePorts } from './gate'
 import {
-  MIGRATION_DIR,
-  JOURNAL_FILE,
-  journalWriter,
-  migrationPermit,
-  newJournal,
-  readJournal,
-  withState,
-  type MigrationJournal,
-} from './journal'
-import { LOCAL_SERVICE_FEATURES } from '@phosphor/session-runtime/host-install/release-source'
-
-const PERMIT = { allowed: true, brand: 'migration-permit' } as const
-const ACCESS: LocalDaemonAccess = {
-  location: { kind: 'dev', socket: '/nonexistent/s.sock', configDir: '/nonexistent/c' },
-  ownerKey: () => Promise.reject(new Error('no key in tests')),
-}
-const UNREACHABLE: LocalDaemonAccess = { ...ACCESS, location: { ...ACCESS.location } }
+  ACCESS,
+  PREVIOUS,
+  UNREACHABLE,
+  gateWorld as makeGateWorld,
+  journalIn,
+} from './__fixtures__/gate-world'
+import { createLaunchGate, type GatePorts } from './gate'
+import { MIGRATION_DIR, JOURNAL_FILE, migrationPermit } from './journal'
 
 let root: string
 beforeEach(() => {
@@ -31,39 +20,7 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-function gateWorld(over: Partial<GatePorts> = {}) {
-  const service = fakeService()
-  const runner = runnerPorts(root)
-  const decide = vi.fn()
-  const openChannel = vi.fn(async () => service.channel)
-  const ports: GatePorts = {
-    migrationDir: join(root, MIGRATION_DIR),
-    permit: PERMIT,
-    packaged: true,
-    readLock: async () => 'free',
-    legacyKeys: () => true,
-    localRuntime: () => false,
-    recordedFeatures: () => [...LOCAL_SERVICE_FEATURES],
-    access: ACCESS,
-    unreachable: UNREACHABLE,
-    e2eDaemon: false,
-    openChannel,
-    runner: runner.ports,
-    decide,
-    ...over,
-  }
-  const journal = () => {
-    const read = readJournal(ports.migrationDir)
-    return read.kind === 'ok' ? read.journal : null
-  }
-  const seed = (j: MigrationJournal) => journalWriter(ports.migrationDir, PERMIT).write(j)
-  return { service, runner, decide, openChannel, ports, journal, seed }
-}
-
-const AT = '2026-11-23T09:00:00.000Z'
-const PREVIOUS = '00000000-0000-4000-8000-0000000000ff'
-const journalIn = (state: MigrationJournal['state']) =>
-  withState(newJournal({ migrationId: PREVIOUS, desktopVersion: '2.0.0', at: AT }), state, AT)
+const gateWorld = (over: Partial<GatePorts> = {}) => makeGateWorld(root, over)
 
 describe('launch gate', () => {
   it('an unpackaged run without both PHOSPHOR_MIGRATE=1 and PHOSPHOR_TEST_USER_DATA never writes a journal', async () => {
