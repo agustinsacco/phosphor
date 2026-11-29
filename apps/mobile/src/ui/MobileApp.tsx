@@ -1,37 +1,137 @@
-import { useRef, useState } from 'react'
-import { SafeAreaProvider } from 'react-native-safe-area-context'
-import { MobileShell } from './MobileShell'
-import { createFixtureLane, fixtureData } from './fixture'
-import type { StartLane } from './model'
+import { useEffect, useState, useSyncExternalStore, useRef } from 'react'
+import { ActivityIndicator, Linking, Text, View } from 'react-native'
+import {
+  createNativeRuntime,
+  SignInScreen,
+  useNativeAccount,
+  listenForLaneTaps,
+  laneLink,
+  type NativeRuntimeHandle,
+  type NativeRuntime,
+} from '../native'
+import { navigationHint } from '../app-client/links'
+import { openSession, type Session } from '../app-client/session'
+import { LiveShell } from '../app-client/LiveShell'
+import { Button } from './actions'
+import { s } from './primitives'
 
-/** Standalone entry. The fixture never contacts a Host or manufactures an agent reply. */
+/** A missing build configuration fails closed; sample data is never an entry state. */
 export default function MobileApp() {
-  const [data, setData] = useState(fixtureData)
-  const sequence = useRef(0)
-  async function create(input: StartLane) {
-    const lane = createFixtureLane(input, `sample-${++sequence.current}`)
-    setData((d) => ({ ...d, lanes: [lane, ...d.lanes] }))
-    return lane.key
-  }
-  async function send(key: string, text: string) {
-    const message = { id: `message-${++sequence.current}`, role: 'user' as const, text }
-    const updatedAt = Date.now()
-    setData((d) => ({
-      ...d,
-      lanes: d.lanes.map((l) =>
-        l.key === key ? { ...l, updatedAt, messages: [...l.messages, message] } : l,
-      ),
-    }))
-  }
+  const [handle, set] = useState<NativeRuntimeHandle>()
+  useEffect(() => {
+    const h = createNativeRuntime()
+    set(h)
+    if (h.configured) {
+      void h.runtime.account.restore()
+      return () => h.dispose()
+    }
+  }, [])
+  if (!handle) return <ActivityIndicator />
+  return handle.configured ? <Account runtime={handle.runtime} /> : <SignInScreen account={null} />
+}
+function Account({ runtime }: { runtime: NativeRuntime }) {
+  const state = useNativeAccount(runtime.account),
+    initial = useRef(true)
+  const [link, setLink] = useState<{
+    scope: ReturnType<NativeRuntime['scope']>
+    hint: ReturnType<typeof navigationHint>
+  }>()
+  useEffect(() => {
+    if (state.status === 'signed-out' || state.status === 'signing-in') {
+      initial.current = false
+      setLink(undefined)
+    }
+  }, [state.status])
+  useEffect(() => {
+    if (state.status !== 'signed-in') return
+    const scope = runtime.scope()
+    let live = true,
+      received = false
+    const open = (url: string) => {
+      const hint = navigationHint(url)
+      if (live && scope.current() && hint) {
+        received = true
+        setLink({ scope, hint })
+      }
+    }
+    const listener = Linking.addEventListener('url', ({ url }) => open(url))
+    if (initial.current) {
+      initial.current = false
+      void Linking.getInitialURL().then(
+        (url) => {
+          if (url && !received) open(url)
+        },
+        () => {},
+      )
+    }
+    const stop = runtime.config.nativePush
+      ? listenForLaneTaps((t) => open(laneLink(t.hostId, t.laneId)))
+      : undefined
+    return () => {
+      live = false
+      listener.remove()
+      stop?.()
+    }
+  }, [runtime, state.status, state.status === 'signed-in' ? state.sessionId : null])
+  if (state.status !== 'signed-in') return <SignInScreen account={runtime.account} />
   return (
-    <SafeAreaProvider>
-      <MobileShell
-        data={data}
-        onCreate={create}
-        onSend={send}
-        contextLabel="Local preview"
-        contextDescription="Sample machines and lanes. Messages and changes stay in memory. No Host is connected and no agent is running."
-      />
-    </SafeAreaProvider>
+    <SignedIn
+      key={JSON.stringify([state.user.id, state.sessionId])}
+      runtime={runtime}
+      hint={link?.scope.current() ? link.hint : null}
+    />
+  )
+}
+type Hint = ReturnType<typeof navigationHint>
+function SignedIn({ runtime, hint }: { runtime: NativeRuntime; hint: Hint }) {
+  const [session, set] = useState<Session>()
+  useEffect(() => {
+    const owner = openSession(runtime)
+    set(owner)
+    return owner.dispose
+  }, [runtime])
+  return session ? (
+    <Directory session={session} runtime={runtime} hint={hint} />
+  ) : (
+    <ActivityIndicator />
+  )
+}
+function Directory({
+  session,
+  runtime,
+  hint,
+}: {
+  session: Session
+  runtime: NativeRuntime
+  hint: Hint
+}) {
+  const state = useSyncExternalStore(session.subscribe, session.snapshot)
+  if (!state.client || !state.clientId)
+    return (
+      <View style={s.page}>
+        <Text style={s.title}>Your machines</Text>
+        <Text accessibilityLiveRegion="polite" style={s.secondary}>
+          {state.message}
+        </Text>
+        <Button title="Refresh machines" onPress={() => void session.refresh().catch(() => {})} />
+        <Button
+          title="Sign out"
+          onPress={() => {
+            if (session.scope.current()) void runtime.account.signOut()
+          }}
+        />
+      </View>
+    )
+  return (
+    <LiveShell
+      key={state.clientId}
+      runtime={runtime}
+      session={session}
+      hint={hint}
+      message={state.message}
+      clientId={state.clientId}
+      revision={state.refreshRevision}
+      client={state.client}
+    />
   )
 }

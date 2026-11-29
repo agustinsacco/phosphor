@@ -1,0 +1,184 @@
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { parseRemoteLaneKey } from '@phosphor/shared/remote-host'
+import { MobileShell } from '../ui/MobileShell'
+import { MobileActionError, type MobileActions } from '../ui/model'
+import type { MobileClient } from '../data/mobile-client'
+import type { NativeRuntime } from '../native/runtime'
+import type { Session } from './session'
+import { navigationHint, verifiedHint } from './links'
+import { useLaneSurface } from './useLaneSurface'
+import { readKey, useRead, catalogs, laneRead } from './reads'
+import { bindCommands, changed } from './commands'
+import { project } from './project'
+import { attachmentPicker, pickerAvailable } from './picker'
+
+interface Props {
+  runtime: NativeRuntime
+  session: Session
+  client: MobileClient
+  clientId: string
+  revision: number
+  message: string
+  hint: ReturnType<typeof navigationHint>
+}
+export function LiveShell({ runtime, session, client, clientId, revision, message, hint }: Props) {
+  const snap = useSyncExternalStore(client.subscribe, client.getSnapshot),
+    surface = useLaneSurface(client)
+  const [local, bump] = useState(0),
+    reload = () => bump((v) => v + 1)
+  const prefix = readKey(snap, revision) + ':' + local,
+    all = useRead(prefix, () => catalogs(client, snap))?.value
+  const data = project(snap, clientId, all, pickerAvailable),
+    route = surface.route,
+    ids = route && parseRemoteLaneKey(route.key),
+    row = data.lanes.find((l) => l.key === route?.key)
+  const paneKey =
+    row && ids && route ? JSON.stringify([prefix, row.key, route.pane, route.item]) : null
+  const pane = useRead(paneKey, () =>
+    laneRead(client, ids!.hostId, ids!.laneId, route!.pane, route!.item),
+  )
+  if (row && route) {
+    Object.assign(row, pane?.value)
+    if (!pane || pane.failed)
+      row.paneStatus = {
+        ...row.paneStatus,
+        [route.pane]: pane?.failed ? 'Host read unavailable.' : 'Reading…',
+      }
+    row.terminals = surface.terminalRows(
+      row,
+      snap.hosts.find((h) => h.id === row.machineId)?.view?.connectionToken,
+    )
+  }
+  const [expanded, setExpanded] = useState<string>(),
+    watchLibrary = useCallback((id: string) => {
+      setExpanded(id)
+      return () => setExpanded(undefined)
+    }, [])
+  const itemId = route?.pane === 'Artifacts' ? route.item : expanded
+  const artifact = data.library.Artifacts.find(
+    (a) => a.id === itemId && (route?.pane !== 'Artifacts' || a.laneKey === row?.key),
+  )
+  const skill = data.library.Skills.find((a) => a.id === expanded)
+  const source = useRead(artifact ? JSON.stringify([prefix, artifact.id]) : null, async () => {
+    const v = await client.resources.artifactPreview(artifact!.machineId!, artifact!.id)
+    return [{ id: `v${v.version}`, source: v.text }]
+  })
+  if (artifact?.artifact) {
+    artifact.artifact.versions = source?.value ?? []
+    if (source?.failed) artifact.detail += ' · Source unavailable.'
+  }
+  const skillText = useRead(skill ? JSON.stringify([prefix, skill.id]) : null, () =>
+    client.resources.skill(skill!.machineId!, skill!.title, 'SKILL.md'),
+  )
+  if (skill && skillText?.value && !skillText.value.binary)
+    skill.detail += '\n\n' + skillText.value.content
+  const active = () =>
+    session.active() &&
+    session.snapshot().client === client &&
+    runtime.account.session()?.clientId === clientId
+  const picker = useMemo(
+    () =>
+      attachmentPicker(
+        runtime.identity.randomUUID,
+        () => session.scope.current() && runtime.account.session()?.clientId === clientId,
+      ),
+    [session, runtime, clientId],
+  )
+  const commands = bindCommands({
+    client,
+    snapshot: snap,
+    data,
+    runtime,
+    catalogs: all,
+    active,
+    picker,
+    reload,
+    terminal: surface.terminal,
+  })
+  const device = useDeviceActions(runtime, session, clientId, data.lanes)
+  const actions: MobileActions = {
+    ...device.actions,
+    ...commands,
+    watchLane: surface.watch,
+    watchLibrary,
+    pickAttachment: pickerAvailable ? picker.pick : undefined,
+    refresh: session.refresh,
+  }
+  data.notificationStatus = device.notificationStatus
+  data.settings = device.settings
+  return (
+    <MobileShell
+      data={data}
+      navigationHint={verifiedHint(hint, data)}
+      contextLabel={runtime.account.state().status === 'signed-in' ? 'Signed in' : 'Account'}
+      contextDescription={message}
+      actions={actions}
+      onCreate={commands.create}
+      onSend={commands.send}
+    />
+  )
+}
+import type { Lane, MobileSetting } from '../ui/model'
+function useDeviceActions(
+  runtime: NativeRuntime,
+  session: Session,
+  clientId: string,
+  lanes: readonly Lane[],
+) {
+  const [enabled, setEnabled] = useState(false),
+    [push, setPush] = useState('Not enabled.')
+  const running = lanes.filter((l) => l.state === 'working').length,
+    waiting = lanes.filter((l) => l.state === 'attention').length
+  useEffect(() => {
+    runtime.laneActivity.show({ running, waiting }, enabled && session.active())
+  }, [runtime, session, running, waiting, enabled])
+  useEffect(() => () => runtime.laneActivity.end(), [runtime])
+  const settings: MobileSetting[] = runtime.activitySupported()
+    ? [
+        {
+          id: 'laneActivity',
+          title: 'Lock screen lane counts',
+          detail: 'This session only. Shows counts, never lane names.',
+          value: enabled ? 'on' : 'off',
+          options: [
+            { id: 'off', name: 'Off' },
+            { id: 'on', name: 'On' },
+          ],
+        },
+      ]
+    : []
+  const actions: MobileActions = {
+    signOut: () => {
+      if (!session.scope.current()) changed()
+      return runtime.account.signOut()
+    },
+    setting: async (id, value) => {
+      if (
+        !session.active() ||
+        !settings.some((s) => s.id === id && s.options.some((o) => o.id === value))
+      )
+        changed()
+      setEnabled(value === 'on')
+    },
+    notificationPermission: runtime.config.nativePush
+      ? async () => {
+          const scoped = runtime.scope(
+            () => session.active() && runtime.account.session()?.clientId === clientId,
+          )
+          if (!scoped.current()) changed()
+          const result = await scoped.push.enable()
+          if (!scoped.current()) changed()
+          setPush(result)
+          if (result !== 'registered')
+            throw new MobileActionError('Push registration not confirmed.')
+        }
+      : undefined,
+  }
+  return {
+    actions,
+    settings,
+    notificationStatus: runtime.config.nativePush
+      ? push
+      : 'Device push relay unavailable in this build.',
+  }
+}
