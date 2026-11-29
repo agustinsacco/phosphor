@@ -106,7 +106,11 @@ it('keeps a file-only receipt identifiable when the create fails', () => {
   render(<LaneCreateRows hostId={MOCK_HOST_ID} repositoryId={REPO} />)
   const row = container.querySelector('[data-testid="lane-create-row"]')!
   expect(row.getAttribute('aria-label')).toBe('Starting lane…: parser.log')
-  act(() => useLaneCreatesStore.setState({ creates: { [create.id]: { ...pending, failure: 'At its limit.' } } }))
+  act(() =>
+    useLaneCreatesStore.setState({
+      creates: { [create.id]: { ...pending, failure: 'At its limit.' } },
+    }),
+  )
   expect(row.getAttribute('aria-label')).toBe('Couldn’t start: parser.log')
   expect(row.hasAttribute('data-activity')).toBe(false)
 })
