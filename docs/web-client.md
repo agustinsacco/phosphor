@@ -254,6 +254,16 @@ in both clients. The footer's Settings gear opens the Settings page for the
 machine in scope; the account menu offers Machines, Settings and Sign out. It
 shows no keyboard shortcut, because the browser does not install Desktop’s
 app-wide shortcut set (`appShortcuts`), and no Cancel while signing in (`cancelSignIn`).
+
+`CompactApp` takes its platform pair: the browser's (`COMPACT_PLATFORM`,
+`WIDE_BROWSER_PLATFORM`) by default, or the phone app's (`EXPO_PLATFORM`,
+`EXPO_WIDE_PLATFORM`). The phone app's page installs nothing and asks no
+notification permission (its native side owns both), offers Cancel while a sign-in
+waits on the system browser, and declares `deviceSettings` for its own device
+section; it admits no terminal and no Host configuration (`terminal`,
+`machineSettings`). Machine management (add, rename, reach, remove) needs only
+Control, not `machineSettings`, so the phone app keeps it. `dismissTopLayer()` in
+`components/Modal.tsx` closes what Escape would close, for a Back that is not a key.
 The Settings page frames Desktop's `SettingsSurface`: the same search field, section
 navigation and sections, listed by platform capability
 ([settings](settings.md#sections-and-capabilities)). The browser shows Appearance,
