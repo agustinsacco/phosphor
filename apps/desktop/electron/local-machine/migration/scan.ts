@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { basename, isAbsolute, join } from 'node:path'
 import { isWorktreeFolder } from '@phosphor/shared/worktree-segment'
 import type { SessionMeta, WorkspaceInfo, WorktreeInfo } from '@phosphor/shared/models'
 import { presentSessionFiles, visibleLane, visibleWorktrees } from '@phosphor/shared/visible-lanes'
@@ -63,8 +63,12 @@ interface FolderScan {
   readonly duplicateFolders: string[]
 }
 
-/** The recents (worktree folders never are), then each sandbox not already listed. */
-export function scanFolders(ports: ScanPorts): FolderScan {
+/**
+ * The recents (worktree folders never are), then each sandbox not already
+ * listed, then each folder a routine uses that neither listed (`routineFolders`,
+ * realpathed): a routine saved against any folder moves with its folder.
+ */
+export function scanFolders(ports: ScanPorts, routineFolders: readonly string[] = []): FolderScan {
   const folders: PlanFolderFact[] = []
   const folderRealpaths: Record<string, string> = {}
   const duplicateFolders: string[] = []
@@ -92,6 +96,9 @@ export function scanFolders(ports: ScanPorts): FolderScan {
     const real = ports.realpath(sandbox.path) ?? sandbox.path
     if (!seen.has(real)) add(sandbox.path, sandbox.name, true)
   }
+  for (const path of routineFolders)
+    if (isAbsolute(path) && !seen.has(path) && !isWorktreeFolder(path))
+      add(path, basename(path), insideSandboxes(path))
   return { folders, folderRealpaths, duplicateFolders: [...new Set(duplicateFolders)] }
 }
 
@@ -236,12 +243,15 @@ export function archiveFolder(
 
 /** The facts `buildPlan` maps. */
 export async function scanPlanFacts(ports: ScanPorts): Promise<PlanFacts> {
-  const { folders, folderRealpaths, duplicateFolders } = scanFolders(ports)
   const routines = scanRoutines({
     backupDir: ports.backupDir,
     consistent: ports.routinesCopy,
     realpath: ports.realpath,
   })
+  const { folders, folderRealpaths, duplicateFolders } = scanFolders(
+    ports,
+    routines?.fact.workspaces ?? [],
+  )
   const scanned = await scanSessions(ports, folders, routines?.laneIndex ?? new Set())
   const listing = await ports.archives()
   const archives: PlanArchiveFact[] = [...listing.entries]
