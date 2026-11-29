@@ -1,7 +1,10 @@
 # Phosphor mobile (iOS and Android)
 
 An Expo app for iPhone and Android phones. It is **not released**: there is no
-store listing, production build profile, or submit configuration.
+store listing, production build profile, or submit configuration. The entry screen
+uses local preview data: lane creation, chat drafts and diffs do not contact a
+Host. The Host adapter has separate contract tests. It is not wired to sign-in
+or the preview screens.
 
 | Piece           | Version                                                              | Source                           |
 | --------------- | -------------------------------------------------------------------- | -------------------------------- |
@@ -40,6 +43,7 @@ not touch it.
 npm ci --prefix apps/mobile
 npm run typecheck --prefix apps/mobile   # tsc for app + tests
 npm test --prefix apps/mobile            # Jest (jest-expo)
+npx vitest run apps/mobile/src           # from repo root: transport and model tests
 npm run check:deps --prefix apps/mobile  # Expo SDK version check
 npm run bundle --prefix apps/mobile      # Metro + Hermes bundles for iOS and Android, no native tools
 ```

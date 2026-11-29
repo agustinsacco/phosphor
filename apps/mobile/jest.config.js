@@ -8,7 +8,7 @@ const repoRoot = path.resolve(__dirname, '../..')
 module.exports = {
   preset: 'jest-expo',
   testPathIgnorePatterns: ['/node_modules/', '/dist/', '/.expo/', '/ios/', '/android/'],
-  testMatch: ['**/*.test.ts', '**/*.test.tsx', '**/*.test.js'],
+  testMatch: ['<rootDir>/test/**/*.test.{ts,tsx,js}'],
   moduleNameMapper: {
     '^@phosphor/shared/(.*)$': path.join(repoRoot, 'libs/shared/src/$1'),
     '^@phosphor/host-client/(.*)$': path.join(repoRoot, 'libs/host-client/src/$1'),

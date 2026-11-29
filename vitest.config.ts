@@ -24,6 +24,7 @@ export default defineConfig({
       'apps/desktop/scripts/**/*.test.ts',
       'apps/desktop/electron/**/*.test.ts',
       'apps/host/src/**/*.test.ts',
+      'apps/mobile/src/**/*.test.ts',
       'apps/control/src/**/*.test.ts',
       'apps/web/*.test.ts',
       'apps/web/src/**/*.test.ts',

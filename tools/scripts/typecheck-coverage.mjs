@@ -26,6 +26,8 @@ export const typecheckProjects = [
   'apps/host/tsconfig.json',
   'apps/control/tsconfig.json',
   'tsconfig.tools.json',
+  'apps/mobile/tsconfig.json',
+  'apps/mobile/tsconfig.tests.json',
   'apps/site/tsconfig.json',
 ]
 

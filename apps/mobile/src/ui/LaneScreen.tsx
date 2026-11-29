@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, type ComponentRef } from 'react'
 import { ScrollView, Text, TextInput, View } from 'react-native'
 import type { Lane, Machine } from './model'
 import { Icon } from './icons'
@@ -70,7 +70,7 @@ function Composer({
   )
 }
 function Transcript({ lane }: { lane: Lane }) {
-  const scroll = useRef<ScrollView>(null)
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
   const atEnd = useRef(true)
   return (
     <ScrollView

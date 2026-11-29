@@ -157,6 +157,12 @@ jobs:
       - name: Install site dependencies
         run: npm ci --prefix apps/site
 
+      - name: Install mobile dependencies
+        run: npm ci --prefix apps/mobile
+
+      - name: Verify Expo routes and platform bundles
+        run: npm test --prefix apps/mobile -- --runInBand && npm run bundle --prefix apps/mobile
+
       # Includes the all-file coverage audit, Host, Control and the site check.
       - name: Typecheck
         run: npm run typecheck
@@ -190,6 +196,9 @@ jobs:
       # The typecheck coverage audit's own unit test reads the site's install.
       - name: Install site dependencies
         run: npm ci --prefix apps/site
+
+      - name: Install mobile dependencies
+        run: npm ci --prefix apps/mobile
 
       # The tests' temp files go to RAM, one folder per runner: on the shared
       # drive a small fsync waited seconds behind other jobs' writeback and

@@ -49,6 +49,7 @@ function runnerFixture() {
     'apps/site/node_modules/typescript/lib/typescript.js',
     'apps/site/node_modules/@astrojs/check/package.json',
     'apps/site/node_modules/.bin/astro',
+    'apps/mobile/node_modules/typescript/bin/tsc',
   ])
     write(root, path, '{}')
   return root
@@ -143,7 +144,12 @@ describe('comprehensive typecheck runner', () => {
       typecheckProjects
         .filter((path) => path !== 'apps/site/tsconfig.json')
         .map((path) => [
-          join(root, 'node_modules/typescript-native/lib/tsc.js'),
+          join(
+            root,
+            path.startsWith('apps/mobile/')
+              ? 'apps/mobile/node_modules/typescript/bin/tsc'
+              : 'node_modules/typescript-native/lib/tsc.js',
+          ),
           '--noEmit',
           '-p',
           path,
@@ -155,7 +161,8 @@ describe('comprehensive typecheck runner', () => {
       cwd: join(root, 'apps/site'),
     })
     expect(typecheckProjects).toContain('libs/brain-runtime/tsconfig.json')
-    expect(typecheckProjects).toHaveLength(21)
+    expect(typecheckProjects).toContain('apps/mobile/tsconfig.tests.json')
+    expect(typecheckProjects).toHaveLength(23)
   })
 
   it.each([
@@ -167,6 +174,8 @@ describe('comprehensive typecheck runner', () => {
     'apps/web/tsconfig.tests.json',
     'apps/web/tsconfig.worker.json',
     'apps/web/e2e/tsconfig.json',
+    'apps/mobile/tsconfig.json',
+    'apps/mobile/tsconfig.tests.json',
     'site',
   ])('propagates %s check failure', (failed) => {
     const root = runnerFixture()

@@ -25,12 +25,20 @@ const jobCommands = {
   checks: [
     'npm ci',
     'npm ci --prefix apps/site',
+    'npm ci --prefix apps/mobile',
+    'npm test --prefix apps/mobile -- --runInBand && npm run bundle --prefix apps/mobile',
     'npm run typecheck',
     'npm run lint',
     'npx prettier --check .',
     'node tools/scripts/size-budget.mjs check',
   ],
-  unit: ['npm ci', 'npm ci --prefix apps/site', '|', 'npm test -- --maxWorkers=8'],
+  unit: [
+    'npm ci',
+    'npm ci --prefix apps/site',
+    'npm ci --prefix apps/mobile',
+    '|',
+    'npm test -- --maxWorkers=8',
+  ],
 }
 
 const documentedCommands = [
