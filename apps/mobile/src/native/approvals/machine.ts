@@ -2,6 +2,14 @@ import type { createHostConnection } from '@phosphor/host-client/connection'
 import { opsRun } from '@phosphor/host-client/ops'
 import { parseConfirmInfo } from '@phosphor/shared/host-protocol-ops'
 import type { ConfirmInfo } from '@phosphor/shared/ops'
+import {
+  askAndConfirm,
+  decidable,
+  lostPin,
+  oneLine,
+  type ReviewOutcome,
+  type ReviewSession,
+} from './session'
 
 type Connection = ReturnType<typeof createHostConnection>
 
@@ -106,4 +114,50 @@ function approvalRun(connection: (hostId: string) => Connection | undefined) {
       throw new Error(result.status === 'denied' ? result.code : 'Approval not confirmed.')
     return result.data
   }
+}
+
+/**
+ * Native review of one machine ask by reference: re-read `confirm.info` over the broker's own
+ * connection, show it, take the verdict and biometric, then send that exact decision once.
+ */
+export async function reviewMachineConfirm(
+  session: ReviewSession,
+  ref: { hostId: string; confirmId: string },
+): Promise<ReviewOutcome> {
+  const { deps } = session
+  const c = deps.connection(ref.hostId)
+  if (!c) return 'unavailable'
+  const generation = c.incarnation().generation
+  if (!decidable(deps, ref.hostId, c, generation) || !c.snapshot().ops) return 'unavailable'
+  const approvals = machineApprovals(deps.connection, deps.now)
+  const info = await session.race(
+    approvals.inspect(ref.hostId, { confirmId: ref.confirmId }).catch(() => null),
+  )
+  if (info === 'cancelled' || info === 'expired') return info
+  if (!info || info.confirmId !== ref.confirmId || info.origin.kind === 'agent') return 'changed'
+  if (info.state !== 'pending') return info.state === 'expired' ? 'expired' : 'changed'
+  if (info.expiresAt <= deps.now()) return 'expired'
+  session.expireAt(info.expiresAt)
+  // Relay targets are reviewed on their own machines. Never fan out an approval.
+  const relay = info.items.some((item) => item.confirmId)
+  const verdict = await askAndConfirm(session, {
+    title: info.title,
+    message:
+      `Requested by ${oneLine(info.origin.label)} · ${info.op}\n\n${info.message}` +
+      (relay ? '\n\nReview each target on its machine.' : ''),
+    approvable: !relay,
+  })
+  if (verdict !== 'approve' && verdict !== 'deny') return verdict
+  const pinned = () => {
+    if (!session.current() || !decidable(deps, ref.hostId, c, generation))
+      throw new Error('Review changed.')
+  }
+  try {
+    pinned()
+    await approvals.decide(ref.hostId, info, verdict === 'approve', pinned)
+  } catch {
+    return lostPin(session, info.expiresAt)
+  }
+  deps.decided?.()
+  return verdict === 'approve' ? 'approved' : 'denied'
 }

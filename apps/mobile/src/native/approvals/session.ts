@@ -45,3 +45,96 @@ export interface ExpoApprovalDeps {
   /** The realm removed this dialog when it asked; show it again after a cancelled review. */
   reopen?(handle: string, request: unknown): void
 }
+
+/** One open review: its pin, and a stop that wins every race once cancelled or expired. */
+export class ReviewSession {
+  private stopped?: 'cancelled' | 'expired'
+  private wake: Array<(outcome: 'cancelled' | 'expired') => void> = []
+  private timer?: ReturnType<typeof setTimeout>
+  constructor(
+    readonly deps: ExpoApprovalDeps,
+    readonly pin: ReviewAuthority,
+  ) {}
+
+  stop(outcome: 'cancelled' | 'expired') {
+    if (this.stopped) return
+    this.stopped = outcome
+    clearTimeout(this.timer)
+    for (const wake of this.wake.splice(0)) wake(outcome)
+  }
+  /** Expire the review at the Host's absolute deadline, also while the sheet is open. */
+  expireAt(deadline: number | null) {
+    if (deadline === null) return
+    this.timer = setTimeout(
+      () => this.stop('expired'),
+      Math.min(2 ** 31 - 1, Math.max(0, deadline - this.deps.now())),
+    )
+  }
+  /** Settles first with the stop, if any; the late value is ignored. */
+  race<T>(work: Promise<T>): Promise<T | 'cancelled' | 'expired'> {
+    if (this.stopped) return Promise.resolve(this.stopped)
+    return Promise.race([work, new Promise<'cancelled' | 'expired'>((r) => this.wake.push(r))])
+  }
+  get outcome() {
+    return this.stopped
+  }
+  /** The broker's authority is unchanged, and nothing stopped the review. */
+  current(): boolean {
+    const now = this.deps.authority()
+    return (
+      !this.stopped &&
+      !!now &&
+      now.owner === this.pin.owner &&
+      now.client === this.pin.client &&
+      now.document === this.pin.document &&
+      now.epoch === this.pin.epoch
+    )
+  }
+  dispose() {
+    clearTimeout(this.timer)
+    this.wake.length = 0
+  }
+}
+
+/** A ready connection that may decide: the same object and incarnation that was reviewed. */
+export function decidable(
+  deps: Pick<ExpoApprovalDeps, 'connection'>,
+  hostId: string,
+  c: HostConnection,
+  generation: number,
+): boolean {
+  const view = c.snapshot()
+  return (
+    deps.connection(hostId) === c &&
+    c.incarnation().generation === generation &&
+    view.state === 'ready' &&
+    view.capabilities.includes('sessions.read') &&
+    view.capabilities.includes('sessions.control')
+  )
+}
+
+/** Sheet, then biometric for Approve only (Deny needs none), each raced against the stop. */
+export async function askAndConfirm(
+  session: ReviewSession,
+  sheet: ReviewSheet,
+): Promise<'approve' | 'deny' | ReviewOutcome> {
+  const answer = await session.race(session.deps.ui.ask(sheet))
+  if (answer === 'cancel') return 'cancelled'
+  if (answer === 'cancelled' || answer === 'expired') return answer
+  if (answer === 'deny') return 'deny'
+  if (!sheet.approvable) return 'changed'
+  const result = await session.race(session.deps.gate.confirm(sheet.title))
+  if (result === 'approved') return 'approve'
+  if (result === 'busy' || result === 'unavailable' || result === 'expired') return result
+  return 'cancelled'
+}
+
+/** After a stop or a lost pin: report expiry if the deadline passed, otherwise a change. */
+export function lostPin(session: ReviewSession, deadline: number | null): ReviewOutcome {
+  if (session.outcome) return session.outcome
+  return deadline !== null && session.deps.now() >= deadline ? 'expired' : 'changed'
+}
+
+export function oneLine(text: string, chars = 80): string {
+  return text.replace(/\s+/g, ' ').trim().slice(0, chars)
+}
