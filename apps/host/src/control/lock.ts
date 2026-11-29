@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { errnoIs } from '@phosphor/session-runtime/fs-safety'
 import { publishLinkLock } from '@phosphor/session-runtime/owner-lock/link-lock'
+import { readProcessStart } from '@phosphor/session-runtime/owner-lock/process-start'
 import { checkIdentityDirectory, identityDirectory, IdentityFailure } from './identity'
 import {
   identityLinkLock,
@@ -25,6 +26,7 @@ const defaultPorts: LockPorts = {
       throw new IdentityFailure('Could not check the identity lock.')
     }
   },
+  processStart: (pid) => readProcessStart(pid),
 }
 
 export async function acquireIdentityLock(
@@ -40,10 +42,17 @@ export async function acquireIdentityLock(
   const token = randomBytes(32).toString('hex')
   const temp = join(directory, `${name}.${token}.tmp`)
   const state: LockState = { path, gatePath, token, name, directory, uid, ports }
+  const start = await ports.processStart?.(ports.pid)
+  const processStart = start && start.length <= 256 ? start : undefined
   await publishLinkLock(
     identityLinkLock(state),
     temp,
-    JSON.stringify({ pid: ports.pid, token, startedAt: new Date().toISOString() }) + '\n',
+    JSON.stringify({
+      pid: ports.pid,
+      token,
+      startedAt: new Date().toISOString(),
+      ...(processStart ? { processStart } : {}),
+    }) + '\n',
   )
   return () => releaseIdentityLock(state)
 }

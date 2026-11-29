@@ -351,10 +351,10 @@ it('refuses the write when shutdown begins during the Linux operator probe', asy
   let open = true
   const ports = fake('{}', ours)
   const probe = ports.probe.getMockImplementation()!
-  ports.probe.mockImplementation(async (file, args, options) => {
+  ports.probe.mockImplementation(async (file: string, args: readonly string[]) => {
     // A 410 closes the listener while the operator probe runs.
     if (args[0] === 'debug') open = false
-    return probe(file, args, options)
+    return probe(file, args)
   })
   const found = await runTailscale(context(), 'enable', ports, { open: () => open })
   expect(found.message).toContain('shutting down')

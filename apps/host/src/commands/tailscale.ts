@@ -19,6 +19,8 @@ export type TailscaleAction = 'status' | 'enable' | 'disable'
 export const isTailscaleAction = (value: unknown): value is TailscaleAction =>
   value === 'status' || value === 'enable' || value === 'disable'
 
+const SHUTTING_DOWN = { exitCode: EXIT.tempfail, message: 'This machine is shutting down.' }
+
 export interface WriteOptions {
   /** The running listener's port, rather than `api.port` on disk. */
   port?: number
@@ -36,8 +38,7 @@ async function writeRefusal(
   ports: typeof tailscalePorts,
   options: WriteOptions,
 ): Promise<{ exitCode: number; message: string } | null> {
-  if (options.open && !options.open())
-    return { exitCode: EXIT.tempfail, message: 'This machine is shutting down.' }
+  if (options.open && !options.open()) return SHUTTING_DOWN
   if (context.platform !== 'linux') return null
   const user = options.user ?? userInfo().username
   const operator = await tailscaleOperatorIs(
@@ -121,6 +122,8 @@ async function changeRoute(
     }
   const refused = await writeRefusal(context, config, executable, ports, options)
   if (refused) return refused
+  // Again after the operator probe: a shutdown or 410 may have begun while it ran.
+  if (options.open && !options.open()) return SHUTTING_DOWN
   const args =
     action === 'enable'
       ? ['serve', '--bg', `--https=${port}`, `http://127.0.0.1:${port}`]

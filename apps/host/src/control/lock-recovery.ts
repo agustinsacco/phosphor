@@ -3,6 +3,7 @@ import type { link } from 'node:fs/promises'
 import { isIsoTime } from '@phosphor/shared/control-api'
 import {
   acquireRecoveryGate as acquireLinkLockGate,
+  isLinkLockHolderLive,
   reclaimLinkLock,
   releaseLinkLock,
   snapshotLinkLock,
@@ -15,6 +16,8 @@ import { readIdentityFileSnapshot } from './identity'
 export interface LockPorts {
   pid: number
   isAlive: (pid: number) => boolean
+  /** The process's start time, so a reused pid reads as stale; absent decides on liveness alone. */
+  processStart?: (pid: number) => Promise<string | null>
   link?: typeof link
   lstat?: (path: string) => Promise<Stats>
   wait?: (ms: number) => Promise<void>
@@ -108,12 +111,14 @@ export function identityLinkLock(state: LockState): LinkLock<IdentityLockRecord>
     },
     read: () => readIdentityFileSnapshot(state.directory, state.uid, state.name),
     parse: parseLock,
-    isLive: (holder) => state.ports.isAlive(holder.pid),
+    isLive: (holder) => isLinkLockHolderLive(holder, state.ports),
     refuse: (refusal) => refuseIdentityLock(state, refusal),
   }
 }
 
-export function parseLock(text: string): { pid: number; token: string } | null {
+export function parseLock(
+  text: string,
+): { pid: number; token: string; processStart: string | null } | null {
   try {
     const value: unknown = JSON.parse(text)
     if (
@@ -130,7 +135,18 @@ export function parseLock(text: string): { pid: number; token: string } | null {
       'startedAt' in value &&
       isIsoTime(value.startedAt)
     )
-      return { pid: value.pid, token: value.token }
+      return {
+        pid: value.pid,
+        token: value.token,
+        // Older Hosts wrote no start time: liveness alone decides for them.
+        processStart:
+          'processStart' in value &&
+          typeof value.processStart === 'string' &&
+          value.processStart.length > 0 &&
+          value.processStart.length <= 256
+            ? value.processStart
+            : null,
+      }
   } catch {
     /* Malformed locks can be recovered. */
   }

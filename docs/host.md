@@ -592,9 +592,11 @@ The files live in `identity/` beside the config file, including when
   Login saves the key first, then the metadata, before printing the code.
   Approval commits the identity before removing these files. Expired, invalid or
   other-origin pending requests are discarded on the next login.
-- `.lock`: the pid, random ownership token and start time of a login or logout.
-  A complete, synced temporary file is linked atomically into place. A live pid
-  refuses another login or logout with exit 75. Dead or invalid locks are
+- `.lock`: the pid, random ownership token and start time of a login or logout,
+  and the holder's process start time when readable. A complete, synced temporary
+  file is linked atomically into place. A live pid refuses another login or logout
+  with exit 75, unless both process start times are known and differ: that pid now
+  belongs to another process, and the lock is stale, by the owner lock's rule. Dead or invalid locks are
   reclaimed under the `.lock-recovery` directory gate. A gate is waited on for
   at most one second, then exits 75. Only the process that created a gate
   removes it: a gate over 30 seconds old indicates a possible crash, and the message
@@ -983,7 +985,8 @@ the Host never writes on its own. They share one lock per Serve target,
 before the write, and on Linux checks the operator there before every write: a
 missing operator refuses with setup's text, `Run: sudo tailscale set --operator=<user>`.
 A second change waits for none: it exits 75 with "Another Tailscale change is
-running". A holder whose process is gone is reclaimed, as for the identity lock;
+running". A holder whose process is gone, or whose pid now belongs to another process, is
+reclaimed, as for the identity lock;
 a recovery folder a crash left behind names itself in the refusal (`rmdir <path>`).
 
 `machine.reach` publishes a [local service](local-service.md)'s route for the
@@ -991,11 +994,10 @@ loopback listener it has bound, at that listener's actual port, never a port rea
 again from disk. Before the listener binds it refuses `busy`. It is in-flight
 work: stopping the listener (shutdown or a 410) first refuses new publishes, tells
 one not yet at its write that the machine is shutting down, and waits for one
-already writing. Desktop runs it once as the owner right after its sign-in
-approves the service's enrollment, the consent that `phosphor setup` is on a
-headless Host. A refusal never fails sign-in; the machine stays enrolled with a
-null endpoint. Settings offers **Make reachable from other devices** for any
-service without an address. Unenrolling or signing out never removes a route.
+already writing; it checks again right before the write, after the operator
+probe. Nothing publishes on its own: signing in enrolls the service with a null
+endpoint, and Settings offers **Make reachable from other devices** for any service
+without an address. Unenrolling or signing out never removes a route.
 
 At start and every five minutes, the readiness refresh verifies the running
 machine's certified `Self.DNSName` and serve config. Only an HTTPS route with

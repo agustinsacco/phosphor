@@ -24,6 +24,24 @@ export interface LinkLockHolder {
   readonly token: string
 }
 
+/**
+ * The one liveness rule for a lock holder: live when its pid is alive and, if
+ * both start times are known, they match, so a reused pid reads as stale. An
+ * unknown start time cannot prove reuse, so liveness alone decides.
+ */
+export async function isLinkLockHolderLive(
+  holder: { readonly pid: number; readonly processStart?: string | null },
+  ports: {
+    isAlive(pid: number): boolean
+    processStart?(pid: number): Promise<string | null>
+  },
+): Promise<boolean> {
+  if (!ports.isAlive(holder.pid)) return false
+  if (!holder.processStart || !ports.processStart) return true
+  const current = await ports.processStart(holder.pid)
+  return current === null || current === holder.processStart
+}
+
 export type LinkLockRefusal<T> =
   /** A live process holds the lock. */
   | { readonly kind: 'held'; readonly holder: T }
