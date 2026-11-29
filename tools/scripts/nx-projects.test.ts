@@ -13,6 +13,7 @@ const projects = {
   'memory-engine': 'libs/memory-engine',
   'client-ui': 'libs/client-ui',
   web: 'apps/web',
+  mobile: 'apps/mobile',
   desktop: 'apps/desktop',
   host: 'apps/host',
   control: 'apps/control',
@@ -95,6 +96,7 @@ const dependencies = {
   'memory-engine': ['shared'],
   'client-ui': ['shared', 'pi-extensions'],
   web: ['client-ui', 'host-client', 'shared', 'host', 'control'],
+  mobile: ['host-client', 'shared'],
   desktop: [
     'runtime',
     'shared',
