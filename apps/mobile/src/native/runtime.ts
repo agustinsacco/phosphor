@@ -3,6 +3,7 @@ import type {
   MobileIdentity,
   MobileLifecycle,
   MobileMachine,
+  MobileSession,
 } from '../data/host-transport'
 import type { FrameSocket } from '@phosphor/shared/host-protocol'
 import { createNativeAccount, type NativeAccountPorts } from './account'
@@ -49,53 +50,90 @@ export function grantError(code: ControlFailureCode): Error {
 }
 
 type Account = ReturnType<typeof createNativeAccount>
-type Control = ReturnType<typeof createControlClient>
-
-/**
- * MobileHostPorts for one directory entry, bound to the signed-in session and
- * this install's client. Null until both exist. Dispose the host built from it
- * when the account's `sessionId` or the client changes.
- */
-function boundHostPorts(
-  deps: { account: Account; control: Control; identity: MobileIdentity; ports: NativeRuntimePorts },
-  machine: MobileMachine,
-  changed: () => void,
-): MobileHostPorts | null {
-  const session = deps.account.session()
-  if (!session?.clientId) return null
-  const { ownerId, sessionId, clientId } = session
-  return {
-    machine,
-    session: { ownerId, sessionId, clientId },
-    identity: deps.identity,
-    lifecycle: deps.ports.lifecycle,
-    socket: deps.ports.socket,
-    async issueGrant(request) {
-      const result = await deps.control.issueGrant(request)
-      if (result.ok) return result.value
-      throw grantError(result.code)
-    },
-    changed,
-    now: deps.ports.now,
-  }
-}
-
-/** Control registration for push, only when this build turns `nativePush` on. */
-function pushRegistrar(
-  config: NativeConfig,
+/** Scope retries as well as initial calls. The account vault already orders writes before logout. */
+function accountScope(
+  ports: NativeRuntimePorts,
   account: Account,
-  control: Control,
-): Pick<PushPorts, 'register' | 'unregister'> {
-  if (!config.nativePush) return {}
+  identity: MobileIdentity,
+  current: () => boolean,
+) {
+  function check() {
+    if (!current()) throw new Error('Session changed.')
+  }
+  const token = async (force: boolean) => {
+    check()
+    const result = await (force ? account.unauthorized() : account.accessToken())
+    check()
+    return result
+  }
+  const control = createControlClient({
+    controlUrl: ports.config.controlUrl,
+    trace: () => identity.randomHex(8),
+    fetch: async (url, init) => {
+      check()
+      const response = await ports.fetch(url, init)
+      check()
+      return response
+    },
+    auth: {
+      accessToken: () => token(false),
+      unauthorized: () => token(true),
+      expire: () => {
+        check()
+        return account.expire()
+      },
+    },
+  })
+  const registered = () => {
+    check()
+    const session = account.session()
+    if (!session?.clientId) throw new Error('Client unavailable.')
+    return { ...session, clientId: session.clientId } satisfies MobileSession
+  }
   return {
-    register: async (token: DevicePushToken) => {
-      const clientId = account.session()?.clientId
-      return clientId ? (await control.registerPush(clientId, token)).ok : false
+    current,
+    control,
+    ensureClient: () =>
+      ensureClient({
+        control,
+        current: () => {
+          check()
+          return account.session()?.clientId ?? null
+        },
+        save: (id) => {
+          check()
+          return account.setClientId(id)
+        },
+        label: ports.clientLabel,
+      }),
+    clientPorts() {
+      const session = registered()
+      return {
+        session,
+        identity,
+        lifecycle: ports.lifecycle,
+        socket: ports.socket,
+        now: ports.now,
+        async issueGrant(request: Parameters<typeof control.issueGrant>[0]) {
+          if (registered().clientId !== session.clientId || request.clientId !== session.clientId)
+            throw new Error('Client changed.')
+          const result = await control.issueGrant(request)
+          check()
+          if (!result.ok) throw grantError(result.code)
+          return result.value
+        },
+      }
     },
-    unregister: async () => {
-      const clientId = account.session()?.clientId
-      return clientId ? (await control.unregisterPush(clientId)).ok : true
-    },
+    push: createPushOptIn({
+      ...ports.push,
+      ...(ports.config.nativePush
+        ? {
+            register: async (token: DevicePushToken) =>
+              (await control.registerPush(registered().clientId, token)).ok,
+            unregister: async () => (await control.unregisterPush(registered().clientId)).ok,
+          }
+        : {}),
+    }),
   }
 }
 
@@ -114,26 +152,39 @@ export function composeNativeRuntime(ports: NativeRuntimePorts) {
     now: ports.now,
   }
   const account = createNativeAccount(accountPorts)
-  const control = createControlClient({ ...controlPorts, auth: account })
-  const deps = { account, control, identity, ports }
+  let generation = 0,
+    previous = ''
+  account.subscribe(() => {
+    const s = account.session(),
+      key = JSON.stringify([s?.ownerId, s?.sessionId])
+    if (key !== previous) {
+      generation++
+      previous = key
+    }
+  })
+  function scope(valid: () => boolean = () => true) {
+    const bound = generation
+    return accountScope(
+      ports,
+      account,
+      identity,
+      () => bound === generation && !!account.session() && valid(),
+    )
+  }
   return {
     config,
     account,
-    control,
     identity,
-    /** Registers or confirms this install's Control client after sign-in. */
-    ensureClient: () =>
-      ensureClient({
-        control,
-        current: () => account.session()?.clientId ?? null,
-        save: (clientId) => account.setClientId(clientId),
-        label: ports.clientLabel,
-      }),
-    hostPorts: (machine: MobileMachine, changed: () => void) =>
-      boundHostPorts(deps, machine, changed),
+    scope,
+    lifecycle: ports.lifecycle,
+    activitySupported: ports.liveActivity.supported,
+    ensureClient: () => scope().ensureClient(),
+    hostPorts(machine: MobileMachine, changed: () => void): MobileHostPorts | null {
+      return account.session()?.clientId ? { ...scope().clientPorts(), machine, changed } : null
+    },
     approval: createApprovalGate(ports.localAuth),
     haptic: createHaptics(ports.haptics),
-    push: createPushOptIn({ ...ports.push, ...pushRegistrar(config, account, control) }),
+    push: { enable: () => scope().push.enable(), disable: () => scope().push.disable() },
     laneActivity: createLaneActivity(ports.liveActivity),
   }
 }
