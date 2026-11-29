@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, useRef } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { ActivityIndicator, Linking, Text, View } from 'react-native'
 import {
   createNativeRuntime,
@@ -9,7 +9,7 @@ import {
   type NativeRuntimeHandle,
   type NativeRuntime,
 } from '../native'
-import { navigationHint } from '../app-client/links'
+import { bindNavigationLinks, type navigationHint } from '../app-client/links'
 import { openSession, type Session } from '../app-client/session'
 import { LiveShell } from '../app-client/LiveShell'
 import { Button } from './actions'
@@ -30,49 +30,29 @@ export default function MobileApp() {
   return handle.configured ? <Account runtime={handle.runtime} /> : <SignInScreen account={null} />
 }
 function Account({ runtime }: { runtime: NativeRuntime }) {
-  const state = useNativeAccount(runtime.account),
-    initial = useRef(true)
-  const [link, setLink] = useState<{
-    scope: ReturnType<NativeRuntime['scope']>
-    hint: ReturnType<typeof navigationHint>
-  }>()
-  useEffect(() => {
-    if (state.status === 'signed-out' || state.status === 'signing-in') {
-      initial.current = false
-      setLink(undefined)
-    }
-  }, [state.status])
-  useEffect(() => {
-    if (state.status !== 'signed-in') return
-    const scope = runtime.scope()
-    let live = true,
-      received = false
-    const open = (url: string) => {
-      const hint = navigationHint(url)
-      if (live && scope.current() && hint) {
-        received = true
-        setLink({ scope, hint })
-      }
-    }
-    const listener = Linking.addEventListener('url', ({ url }) => open(url))
-    if (initial.current) {
-      initial.current = false
-      void Linking.getInitialURL().then(
-        (url) => {
-          if (url && !received) open(url)
+  const state = useNativeAccount(runtime.account)
+  const [link, setLink] = useState<{ scope: { current(): boolean }; hint: Hint }>()
+  useEffect(
+    () =>
+      bindNavigationLinks({
+        phase: () => runtime.account.state().status,
+        scope: runtime.scope,
+        subscribeAccount: runtime.account.subscribe,
+        initial: () => Linking.getInitialURL(),
+        listen: (open) => {
+          const sub = Linking.addEventListener('url', ({ url }) => open(url))
+          const taps = runtime.config.nativePush
+            ? listenForLaneTaps((t) => open(laneLink(t.hostId, t.laneId)))
+            : undefined
+          return () => {
+            sub.remove()
+            taps?.()
+          }
         },
-        () => {},
-      )
-    }
-    const stop = runtime.config.nativePush
-      ? listenForLaneTaps((t) => open(laneLink(t.hostId, t.laneId)))
-      : undefined
-    return () => {
-      live = false
-      listener.remove()
-      stop?.()
-    }
-  }, [runtime, state.status, state.status === 'signed-in' ? state.sessionId : null])
+        open: (hint, scope) => setLink({ hint, scope }),
+      }),
+    [runtime],
+  )
   if (state.status !== 'signed-in') return <SignInScreen account={runtime.account} />
   return (
     <SignedIn
