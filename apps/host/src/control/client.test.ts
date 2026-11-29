@@ -343,3 +343,38 @@ describe('machine reach on the heartbeat', () => {
     ])
   })
 })
+
+describe('native push notify', () => {
+  it('signs exactly the kind and reference to the relay route and reads what control did', async () => {
+    const seen: { url: string; body: string; host: string | null }[] = []
+    const client = createControlClient('https://example.com', {
+      fetch: async (url, init) => {
+        seen.push({
+          url: String(url),
+          body: typeof init?.body === 'string' ? init.body : '',
+          host: new Headers(init?.headers).get(HOST_HEADERS.host),
+        })
+        return json({ outcome: 'unconfigured', sent: 0, failed: 0 })
+      },
+    })
+    const ref = 'A'.repeat(22)
+    await expect(
+      client.notifyPush(hostId, key, { v: 1, kind: 'failed', ref, laneId: 'x' } as never),
+    ).resolves.toEqual({ outcome: 'unconfigured', sent: 0, failed: 0 })
+    expect(seen).toEqual([
+      {
+        url: 'https://example.com/api/v1/hosts/self/push',
+        body: JSON.stringify({ v: 1, kind: 'failed', ref }),
+        host: hostId,
+      },
+    ])
+    expect(() => client.notifyPush(hostId, key, { v: 1, kind: 'failed', ref: 'short' })).toThrow()
+    await expect(
+      clientWith(json({ outcome: 'unconfigured', sent: 2, failed: 0 })).notifyPush(hostId, key, {
+        v: 1,
+        kind: 'finished',
+        ref,
+      }),
+    ).rejects.toMatchObject({ code: 'internal' })
+  })
+})

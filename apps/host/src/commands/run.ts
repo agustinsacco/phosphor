@@ -30,9 +30,11 @@ import type { ControlLink } from '../control/link'
 import {
   createReceiptSink,
   createRunLink,
+  runNativePush,
   runWebPush,
   type EnrolledControl,
   type ReceiptSink,
+  type StartNativePush,
   type StartWebPush,
 } from './run-control'
 import {
@@ -165,6 +167,9 @@ async function startRun(
   const webPush: StartWebPush = start.initial
     ? runWebPush(context, start.initial)
     : async () => undefined
+  const nativePush: StartNativePush | undefined = start.initial
+    ? runNativePush(context, start.initial)
+    : undefined
   const ops = runOps(context, parts, start.initial)
   const ports = {
     epoch,
@@ -173,6 +178,7 @@ async function startRun(
     store,
     sink,
     webPush,
+    nativePush,
     appServices: socket?.appServices,
     headroom: socket?.headroom,
     local: !!local,

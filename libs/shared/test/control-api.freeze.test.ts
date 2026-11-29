@@ -8,8 +8,10 @@ import {
   CONTROL_API_VERSION,
   CONTROL_MACHINE_ROUTES,
   CONTROL_ROUTES,
+  NATIVE_PUSH_ROUTES,
   machineReachRoute,
   machineRoute,
+  nativePushRoute,
 } from '@phosphor/shared/control-api'
 
 describe('control API routes', () => {
@@ -42,6 +44,13 @@ describe('control API routes', () => {
     })
     expect(machineReachRoute('00000000-0000-4000-8000-00000000000d')).toBe(
       '/api/v1/machines/00000000-0000-4000-8000-00000000000d/reach',
+    )
+  })
+
+  it('keeps the native push routes exactly, apart from CONTROL_ROUTES', () => {
+    expect(NATIVE_PUSH_ROUTES).toStrictEqual({ hostPush: '/api/v1/hosts/self/push' })
+    expect(nativePushRoute('00000000-0000-4000-8000-00000000000d')).toBe(
+      '/api/v1/clients/00000000-0000-4000-8000-00000000000d/push',
     )
   })
 

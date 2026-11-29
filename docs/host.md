@@ -2295,6 +2295,22 @@ reused per push-service origin for 12 hours, less an hour. Logs carry counts and
 reasons only (`push.subscribed`, `.gone`, `.revoked`, `.dropped`, `.failed`,
 `.refused`), never an endpoint, key or payload.
 
+## Native push relay
+
+An enrolled `run` also tells Control when a lane needs its owner, so Control can
+alert the owner's phones ([Control: Native push](control-plane.md#native-push)). On
+the same three attention kinds it signs `POST /api/v1/hosts/self/push` with
+`{v: 1, kind, ref}`: `ref` is 16 fresh random bytes, and the lane id, title and
+receipt never leave the Host. `apps/host/src/push/native-relay.ts` queues at most 32
+lanes (a lane's newer attention replaces its waiting one), sends one at a time
+with the control client's 10-second timeout, never inside the lane's publication,
+and retries an offline, 429 or 5xx answer once after 5 seconds with the same
+`ref` (Control deduplicates it). An `unconfigured` answer, or 404 from a Control
+without the route, pauses the relay for an hour and drops what is waiting. Logs
+carry outcomes and counts only (`push.native.notify`, `.unconfigured`, `.failed`,
+`.dropped`). A run that started unenrolled has no relay; a later enrollment gets
+it on the next start.
+
 ## Repository management and lane deletion
 
 `allowRepositoryChanges` is a boolean, default on. Turning it off refuses

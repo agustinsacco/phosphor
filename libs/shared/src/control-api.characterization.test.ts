@@ -43,7 +43,8 @@ import type {
 // Every runtime export, grouped by kind.
 const RUNTIME_EXPORTS = {
   object: `ARCHES CONTROL_ERROR_STATUS CONTROL_LIMITS CONTROL_MACHINE_ROUTES CONTROL_ROUTES
-    CONTROL_TRACE_HEADERS DOWNLOAD_ARTIFACTS HOST_HEADERS PLATFORMS USAGE_PRODUCTS`,
+    CONTROL_TRACE_HEADERS DOWNLOAD_ARTIFACTS HOST_HEADERS PLATFORMS USAGE_PRODUCTS
+    NATIVE_PUSH_ALERTS NATIVE_PUSH_KINDS NATIVE_PUSH_LIMITS NATIVE_PUSH_OUTCOMES NATIVE_PUSH_ROUTES`,
   string: `CONTROL_API_PREFIX DEFAULT_CONTROL_URL DOWNLOAD_PATH_PREFIX
     HOST_SIGNATURE_SCHEME USER_CODE_ALPHABET`,
   number: 'ADMIN_BREAKDOWN_ROWS ADMIN_SERIES_DAYS CONTROL_API_VERSION USER_CODE_LENGTH',
@@ -59,7 +60,7 @@ const RUNTIME_EXPORTS = {
     parseGrantIssueResponse parseHealthResponse parseHeartbeatRequest parseHeartbeatResponse
     parseHostRevocations parseHostSelfResponse parseMachineRenameRequest parseMachineView
     parseMachinesResponse parseMeResponse parseTimestamp parseUsagePing userCodeFromBytes
-    withinSkew`,
+    withinSkew isNativePushRef nativePushRoute parseNativePushData parseNativePushNotifyRequest parseNativePushNotifyResponse parseNativePushRegistration`,
 }
 
 const ID = '0b6f7c1e-2f4a-4c8e-9d1b-5a7e3c2f1d00'
@@ -73,7 +74,7 @@ describe('public inventory', () => {
     const kinds = Object.entries(RUNTIME_EXPORTS).flatMap(([kind, names]) =>
       names.split(/\s+/).map((name) => [name, kind]),
     )
-    expect(kinds).toHaveLength(73)
+    expect(kinds).toHaveLength(84)
     expect(
       Object.fromEntries(
         Object.keys(api).map((name) => [name, typeof api[name as keyof typeof api]]),

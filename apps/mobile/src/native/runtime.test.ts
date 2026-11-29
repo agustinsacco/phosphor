@@ -36,6 +36,8 @@ function setup(options: { nativePush?: boolean } = {}) {
       status: 200,
       body: { client: { id: clientId, label: JSON.parse(String(init.body)).label } },
     }),
+    [`PUT ${CONTROL}/api/v1/clients/${clientId}/push`]: () => ({ status: 204 }),
+    [`DELETE ${CONTROL}/api/v1/clients/${clientId}/push`]: () => ({ status: 204 }),
     [`POST ${CONTROL}/api/v1/grants`]: (init) => {
       grantRequests.push(JSON.parse(String(init.body)))
       return { status: 200, body: t.grant(clientId) }
@@ -140,6 +142,24 @@ describe('composeNativeRuntime', () => {
     const s = setup()
     expect(await s.runtime.push.enable()).toBe('unavailable')
     expect(s.calls.some((call) => call.url.includes('/push'))).toBe(false)
+  })
+
+  it("with nativePush on, registers this client's token after sign-in and clears it on opt-out", async () => {
+    const s = setup({ nativePush: true })
+    await s.runtime.account.restore()
+    expect(await s.runtime.push.enable()).toBe('failed')
+    await s.runtime.account.signIn()
+    await s.runtime.ensureClient()
+    expect(await s.runtime.push.enable()).toBe('registered')
+    const put = s.calls.find((call) => call.init.method === 'PUT')!
+    expect(put.url).toBe(`${CONTROL}/api/v1/clients/${s.clientId}/push`)
+    expect(JSON.parse(String(put.init.body))).toEqual({
+      platform: 'apns',
+      token: 'a'.repeat(64),
+      environment: 'development',
+    })
+    expect(await s.runtime.push.disable()).toBe(true)
+    expect(s.calls.at(-1)?.init.method).toBe('DELETE')
   })
 
   it('confirms approvals only through the biometric gate', async () => {

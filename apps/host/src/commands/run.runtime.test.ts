@@ -461,6 +461,41 @@ describe('run teardown', () => {
       await host.cleanup()
     }
   })
+  it('relays a lane attention to control as a kind and an opaque reference only', async () => {
+    const host = await fullHost()
+    const pushed: unknown[] = []
+    const laneId = '00000000-0000-4000-8000-0000000000aa'
+    try {
+      const result = await runHost({
+        ...host.context,
+        fetch: async (url, init) => {
+          if (!String(url).endsWith('/api/v1/hosts/self/push'))
+            return Response.json({ accepted: true, nextInSec: 30 })
+          pushed.push(JSON.parse(String(init?.body)))
+          return Response.json({ outcome: 'no-devices', sent: 0, failed: 0 })
+        },
+        wait: async () => {
+          if (pushed.length) return host.control.abort.abort()
+          hooks.lanes?.lanesTopic?.attention({
+            id: `${laneId}:1`,
+            laneId,
+            kind: 'needs-input',
+            attention: 1,
+            at: '2026-11-29T12:00:00.000Z',
+            title: 'A private title',
+          })
+          await vi.waitFor(() => expect(pushed).toHaveLength(1))
+          host.control.abort.abort()
+        },
+      })
+      expect(result, host.control.output.join('\n')).toBe(0)
+      expect(pushed).toEqual([
+        { v: 1, kind: 'needs-input', ref: expect.stringMatching(/^[\w-]{22}$/) },
+      ])
+    } finally {
+      await host.cleanup()
+    }
+  })
   it('shares the stops a signal began, and a repeat drain closes and releases nothing again', async () => {
     const host = await fullHost()
     let target: Drainable | undefined

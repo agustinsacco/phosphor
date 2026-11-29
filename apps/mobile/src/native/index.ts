@@ -32,7 +32,7 @@ export type { LaneActivityProps } from './live-activity'
 export type { NativePushTarget, PushOptIn } from './push'
 export type { NativeRuntime } from './runtime'
 export { laneLink, nativeIntentPath, parseNativeLink, type NativeLink } from './deep-links'
-export { listenForLaneTaps } from './expo-push-ports'
+export { listenForAttentionTaps } from './expo-push-ports'
 export { SignInScreen } from './onboarding/SignInScreen'
 export { useNativeAccount } from './onboarding/useNativeAccount'
 

@@ -19,7 +19,7 @@ import {
   createRunControllerPresence,
   createRunTerminals,
 } from './run-administration'
-import type { ReceiptSink, StartWebPush } from './run-control'
+import type { ReceiptSink, StartNativePush, StartWebPush } from './run-control'
 import type { RunConfig } from './run-state'
 import type { RunParts } from './run-teardown'
 import { createRunServices } from './run-services'
@@ -46,6 +46,8 @@ export interface RunMachinePorts {
   sink: ReceiptSink
   headroom?: DaemonHeadroom
   webPush: StartWebPush
+  /** Enrolled runs only: attention to control for the owner's phones. */
+  nativePush?: StartNativePush
   /** Agent control: run's slot, the identity control connects, and machine reach. */
   ops?: {
     slot: OpsAdapterPorts
@@ -228,6 +230,7 @@ export async function startRunMachine(
     log: log.write,
   })
   const webPush = parts.webPush
+  parts.nativePush = ports.nativePush?.({ lanesTopic: live.lanesTopic, log: log.write })
   const features = [...administrationFeatures(), ...(webPush ? [webPush.feature] : [])]
   const calls = createLaneCalls({
     features,

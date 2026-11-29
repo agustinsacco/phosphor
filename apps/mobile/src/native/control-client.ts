@@ -2,6 +2,7 @@ import {
   CONTROL_ROUTES,
   CONTROL_TRACE_HEADERS,
   isUuid,
+  nativePushRoute,
   parseClientRegisterRequest,
   parseClientRegisterResponse,
   parseControlError,
@@ -9,6 +10,7 @@ import {
   parseGrantIssueResponse,
   parseMachinesResponse,
   parseMeResponse,
+  parseNativePushRegistration,
   type ClientRegisterResponse,
   type ControlErrorCode,
   type GrantIssueRequest,
@@ -44,11 +46,7 @@ type Method = 'GET' | 'POST' | 'PUT' | 'DELETE'
 /** Methods whose success is 204 with an empty body. */
 const EMPTY_SUCCESS: readonly Method[] = ['PUT', 'DELETE']
 
-/**
- * Native push registration: the route proposed to Control (README, Push). Control
- * does not serve it yet, so the runtime calls it only when `nativePush` is on.
- */
-export const nativePushRoute = (clientId: string) => `${CONTROL_ROUTES.clients}/${clientId}/push`
+export { nativePushRoute }
 const NO_BODY = (value: unknown): Parsed<null> =>
   value === null ? { ok: true, value: null } : { ok: false, reason: 'body' }
 
@@ -140,14 +138,11 @@ export function createControlClient(ports: ControlClientPorts) {
       if (!isUuid(clientId)) return refused()
       return request(`${CONTROL_ROUTES.clients}/${clientId}`, 'DELETE', NO_BODY)
     },
+    /** This install's platform token; the runtime calls it only when `nativePush` is on. */
     registerPush(clientId: string, token: DevicePushToken): Promise<ControlResult<null>> {
-      if (!isUuid(clientId)) return refused()
-      const body = {
-        platform: token.platform,
-        token: token.token,
-        ...(token.environment ? { environment: token.environment } : {}),
-      }
-      return request(nativePushRoute(clientId), 'PUT', NO_BODY, body)
+      const parsed = parseNativePushRegistration(token)
+      if (!isUuid(clientId) || !parsed.ok) return refused()
+      return request(nativePushRoute(clientId), 'PUT', NO_BODY, parsed.value)
     },
     unregisterPush(clientId: string): Promise<ControlResult<null>> {
       if (!isUuid(clientId)) return refused()

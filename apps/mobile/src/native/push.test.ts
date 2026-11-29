@@ -1,27 +1,25 @@
 import { randomUUID } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import { laneLink, nativeIntentPath, parseNativeLink } from './deep-links'
-import { createPushOptIn, isDevicePushToken, parseNativePushData, type PushPorts } from './push'
+import { createPushOptIn, isDevicePushToken, nativePushTarget, type PushPorts } from './push'
 
-describe('parseNativePushData', () => {
-  it('accepts exactly {v, hostId, laneId, kind}, from APNs numbers or FCM strings', () => {
-    const hostId = randomUUID()
-    const laneId = randomUUID()
-    expect(parseNativePushData({ v: 1, hostId, laneId, kind: 'needs-input' })).toEqual({
-      hostId,
-      laneId,
+describe('nativePushTarget', () => {
+  const ref = 'A'.repeat(22)
+  it('reads exactly {v, kind, ref}: a notification never names a lane or machine', () => {
+    expect(nativePushTarget({ v: 1, kind: 'needs-input', ref })).toEqual({
       kind: 'needs-input',
+      ref,
     })
-    expect(parseNativePushData({ v: '1', hostId, laneId, kind: 'finished' })).not.toBeNull()
     for (const data of [
-      { v: 1, hostId, laneId, kind: 'approve' },
-      { v: 1, hostId, laneId, kind: 'failed', title: 'leak' },
-      { v: 2, hostId, laneId, kind: 'failed' },
-      { v: 1, hostId: 'x', laneId, kind: 'failed' },
+      { v: 1, kind: 'approve', ref },
+      { v: 1, kind: 'failed', ref, laneId: randomUUID() },
+      { v: 1, kind: 'failed', ref, title: 'leak' },
+      { v: 2, kind: 'failed', ref },
+      { v: 1, kind: 'failed', ref: 'short' },
       null,
       [],
     ])
-      expect(parseNativePushData(data)).toBeNull()
+      expect(nativePushTarget(data)).toBeNull()
   })
 })
 
@@ -42,7 +40,7 @@ describe('createPushOptIn', () => {
     }
   }
 
-  it('asks nothing and reports unavailable while Control has no relay', async () => {
+  it('asks nothing and reports unavailable while this build has nativePush off', async () => {
     const p = ports({ register: undefined })
     expect(await createPushOptIn(p).enable()).toBe('unavailable')
     expect(p.requestPermission).not.toHaveBeenCalled()
@@ -59,7 +57,7 @@ describe('createPushOptIn', () => {
       deviceToken: async () => Promise.reject(new Error('no google-services')),
     })
     expect(await createPushOptIn(noFirebase).enable()).toBe('unavailable')
-    const bad = ports({ deviceToken: async () => ({ platform: 'apns', token: 'zz' }) })
+    const bad = ports({ deviceToken: async () => ({ platform: 'apns', token: 'zz' }) as never })
     expect(await createPushOptIn(bad).enable()).toBe('failed')
   })
 

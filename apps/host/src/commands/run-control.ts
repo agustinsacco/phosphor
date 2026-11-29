@@ -16,6 +16,7 @@ import type { LaneService } from '../lanes/service'
 import type { OpsAdapterPorts } from '../ops/adapter'
 import type { HostClaudeAccounts } from '../providers/accounts'
 import type { HostWebPush, WebPushOptions } from '../push/web-push'
+import { createNativePushRelay, type NativePushRelay } from '../push/native-relay'
 import { healthWriter } from '../update/health'
 import { HOST_VERSION } from '../version'
 import type { RunContext } from './run'
@@ -59,6 +60,23 @@ export function runWebPush(context: RunContext, control: EnrolledControl): Start
       controlUrl: control.url,
       authority: control.authority,
       ...options,
+    })
+}
+
+/** Starts the native push relay for a machine's lanes: attention goes to control as a kind only. */
+export type StartNativePush = (options: {
+  lanesTopic: WebPushOptions['lanesTopic']
+  log: Parameters<typeof startRunWebPush>[1]['log']
+}) => NativePushRelay
+
+export function runNativePush(context: RunContext, control: EnrolledControl): StartNativePush {
+  return (options) =>
+    createNativePushRelay({
+      lanesTopic: options.lanesTopic,
+      notify: (body, signal) =>
+        control.client.notifyPush(control.identity.hostId, control.key, body, signal),
+      now: context.now,
+      log: (event, fields) => options.log('host', event, fields),
     })
 }
 

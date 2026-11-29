@@ -12,8 +12,9 @@ export interface NativeConfig {
   readonly controlUrl: string
   readonly supabase: { readonly url: string; readonly key: string }
   /**
-   * Native push registration with Control. Off until Control serves the native push
-   * routes (README, Push); while off, opting in reports `unavailable` and sends nothing.
+   * Native push registration with control. Off by default: turn it on only in a build
+   * whose control has APNs / FCM credentials and whose native project has push
+   * entitlements. While off, opting in reports `unavailable` and sends nothing.
    */
   readonly nativePush: boolean
 }

@@ -4,6 +4,7 @@ import { vi } from 'vitest'
 import { parseConfig } from './config'
 import { RATE_PURPOSE_CAPACITIES, RateLimiter } from './limits'
 import type { AppDeps } from './app'
+import { unconfiguredPushSender } from './push/sender'
 
 export const userId = '0b6f7c1e-2f4a-4c8e-9d1b-5a7e3c2f1d00'
 export const sessionId = '0b6f7c1e-2f4a-4c8e-9d1b-5a7e3c2f1d01'
@@ -66,5 +67,6 @@ export function dependencies(): AppDeps {
       rpc: vi.fn(async () => ({ enabled: true, maxHosts: 20 })),
     },
     limits: new RateLimiter(clock, RATE_PURPOSE_CAPACITIES),
+    push: unconfiguredPushSender,
   }
 }

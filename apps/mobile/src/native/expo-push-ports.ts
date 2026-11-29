@@ -2,7 +2,7 @@ import * as Application from 'expo-application'
 import * as Notifications from 'expo-notifications'
 import { Platform } from 'react-native'
 import {
-  parseNativePushData,
+  nativePushTarget,
   type DevicePushToken,
   type NativePushTarget,
   type PushPermission,
@@ -34,11 +34,11 @@ export const platformPush: Omit<PushPorts, 'register' | 'unregister'> = {
 }
 
 /**
- * Foreground notifications show in the list without sound. A tap with the
- * default action opens its lane; there are no other actions to honour.
- * Returns the unsubscribe.
+ * Foreground notifications show in the list without sound. A tap with the default action
+ * calls `open`, which should show the inbox: the notification names no lane. There are no
+ * other actions to honour. Returns the unsubscribe.
  */
-export function listenForLaneTaps(open: (target: NativePushTarget) => void): () => void {
+export function listenForAttentionTaps(open: (target: NativePushTarget) => void): () => void {
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
       shouldShowBanner: true,
@@ -49,7 +49,7 @@ export function listenForLaneTaps(open: (target: NativePushTarget) => void): () 
   })
   const handle = (response: Notifications.NotificationResponse | null) => {
     if (!response || response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return
-    const target = parseNativePushData(response.notification.request.content.data)
+    const target = nativePushTarget(response.notification.request.content.data)
     if (target) open(target)
   }
   // The tap that launched the app, then every later one.

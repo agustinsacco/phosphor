@@ -2,7 +2,8 @@
 
 `apps/control` is a plain Node 22 server. It serves the built Astro site and the
 shared JSON contract in `libs/shared/src/control-api.ts`. It stores identity
-and machine metadata only. It does not handle prompts, transcripts, files,
+and machine metadata only, plus each opted-in phone's push token
+([Native push](#native-push)). It does not handle prompts, transcripts, files,
 repository names or provider credentials. It brokers grants; lane execution and
 content travel directly between Desktop and Host.
 Hosts enroll through a code approved by a signed-in user, then report readiness
@@ -258,6 +259,51 @@ older control, so clients hide the switch instead of showing it off. Host-signed
 
 Turning off reach revokes the machine principal. Heartbeats distribute revoked IDs alongside revoked client IDs; if the machine lookup fails, control accepts the ordinary heartbeat without the extra fields. A failed reach lookup on the machine list likewise omits reach metadata. Existing grants are short-lived even if a heartbeat cannot deliver a revocation.
 
+## Native push
+
+`libs/shared/src/control-api/native-push.ts` defines the relay. A Host cannot hold
+Phosphor's APNs key or FCM credentials, so a phone registers its platform token
+here and a Host tells control that its owner has attention. `NATIVE_PUSH_ROUTES`
+and `nativePushRoute` sit apart from `CONTROL_ROUTES`:
+
+- `PUT /api/v1/clients/:id/push`, Bearer only, `{platform: 'apns', token,
+environment}` or `{platform: 'fcm', token}`: 204. The client must be the
+  caller's live native (`desktop` kind) client. The token is bound to the
+  caller's Supabase session id. A browser session gets 403 (browsers use Web
+  Push). Twenty devices per account (409 past it), 10 writes per minute per
+  account (429, shared with DELETE). Registering a token held by another client or
+  account moves it, so a phone never receives a former account's alerts.
+- `DELETE /api/v1/clients/:id/push`, Bearer only, empty body: 204, idempotent for
+  the owner's own client (404 for anyone else's).
+- `POST /api/v1/hosts/self/push`, Host-signed, `{v: 1, kind, ref}`: a
+  `NativePushNotifyResponse` `{outcome, sent, failed}`. `kind` is `finished`,
+  `needs-input` or `failed`; `ref` is 16 random bytes per attention event. The
+  Host and owner come from the signature. 60 calls per minute per Host.
+
+Delivery checks everything when it happens, in `control_native_push_targets`:
+the Host is not revoked, the account is enabled, each device's client is live and
+the Supabase session that registered it still exists. Tokens that fail are
+deleted. Revoking a client deletes its token at once; deleting the account
+cascades. A reference is claimed for ten minutes, so a Host's retry answers
+`duplicate` and sends nothing (at most once: a crash after the claim loses that
+alert). At most 20 devices are read per notify. A provider's "token gone" answer
+deletes that exact token, never a newer one.
+
+Control forwards no lane data. Each phone gets one generic alert per kind
+(`NATIVE_PUSH_ALERTS`, for example "A lane needs your input.") and data
+`{v: 1, kind, ref}`. Nothing names the lane, machine, title, prompt, path or
+operation, and the reference is fresh per event, so providers cannot link alerts
+to a lane. Tapping opens the app's inbox. Logs carry ids, the platform and counts,
+never a token.
+
+Push is off unless credentials are configured: with none, notify answers
+`unconfigured`, reads no devices and sends nothing. This build's server always
+runs unconfigured (`unconfiguredPushSender`). The Host's relay
+(`apps/host/src/push/native-relay.ts`) sends one notify at a time, lets a
+lane's newer attention replace its waiting one, retries a transport or 5xx failure
+once with the same reference, and pauses for an hour on `unconfigured` or a 404
+from a control without the route.
+
 ## Configuration and local use
 
 | Variable                   | Default                          | Constraint                                                                              |
@@ -392,6 +438,11 @@ physical-device acceptance.
   Supabase session id, the SHA-256 of its cookie handle and when it was last used.
 - `remote_request_nonces`: signed Host request nonces, per identity, until
   their signature could no longer verify.
+- `remote_client_push`: one push token per native client: owner, the Supabase
+  session id that registered it, platform, token and APNs gateway. Tokens are
+  unique per platform. No client grants or policies.
+- `remote_push_refs`: each Host's notify references for ten minutes, so a retry
+  sends nothing twice.
 - `remote_enrollments`: hashed user codes, public keys and machine metadata.
   Pending codes expire after ten minutes. Approval links the owner and Host
   atomically and leaves at least two minutes to collect the approved result.
@@ -411,7 +462,8 @@ Only the server writes. The `service_role` can execute the public `control_*`
 functions for account refresh, enrollment create/poll/lookup/approve, machine
 list/rename/revoke and Host key/self/self-revoke/heartbeat, client registration and
 revocation, grant issuance and revocation lookup, browser sessions and Host nonce
-claims, plus machine directory, grant issue, beat and reach reads/writes. These
+claims, machine directory, grant issue, beat and reach reads/writes, plus native
+push registration, removal, delivery targets and token cleanup. These
 functions use an empty search path. They are security invokers
 except the revocation lookup described in [Grants and revocation](#grants-and-revocation),
 account deletion, the admin check described in

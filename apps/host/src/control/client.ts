@@ -4,6 +4,9 @@ import {
   CONTROL_ROUTES,
   isPublicKey,
   isUuid,
+  NATIVE_PUSH_ROUTES,
+  parseNativePushNotifyRequest,
+  parseNativePushNotifyResponse,
   parseEnrollmentCreateRequest,
   parseEnrollmentCreateResponse,
   parseEnrollmentPollRequest,
@@ -13,6 +16,7 @@ import {
   parseHeartbeatResponse,
   type HeartbeatRequest,
   type EnrollmentCreateRequest,
+  type NativePushNotifyRequest,
 } from '@phosphor/shared/control-api'
 import { isControlUrl } from './url'
 import { executeRequest, type ClientPorts, type ClientState } from './client-request'
@@ -33,6 +37,12 @@ export function createControlClient(url: string, ports: ClientPorts = {}) {
     heartbeat: (hostId: string, key: KeyObject, body: HeartbeatRequest, signal?: AbortSignal) =>
       heartbeat(state, hostId, key, body, signal),
     revoke: (hostId: string, key: KeyObject) => revoke(state, hostId, key),
+    notifyPush: (
+      hostId: string,
+      key: KeyObject,
+      body: NativePushNotifyRequest,
+      signal?: AbortSignal,
+    ) => notifyPush(state, hostId, key, body, signal),
   }
 }
 
@@ -107,6 +117,27 @@ function revoke(state: ClientState, hostId: string, key: KeyObject) {
     body: '{}',
     parse: () => ({ ok: true, value: undefined }),
     empty: true,
+  })
+}
+
+/** Native push: a kind and an opaque reference, never the lane. Control answers what it did. */
+function notifyPush(
+  state: ClientState,
+  hostId: string,
+  key: KeyObject,
+  body: NativePushNotifyRequest,
+  signal?: AbortSignal,
+) {
+  const parsed = parseNativePushNotifyRequest(body)
+  if (!isUuid(hostId) || !parsed.ok) throw new ControlFailure('bad-request')
+  return executeRequest(state, {
+    method: 'POST',
+    path: NATIVE_PUSH_ROUTES.hostPush,
+    identity: { hostId },
+    key,
+    body: JSON.stringify(parsed.value),
+    parse: parseNativePushNotifyResponse,
+    signal,
   })
 }
 

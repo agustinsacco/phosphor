@@ -26,6 +26,7 @@ export function outcome(value: Record<string, unknown>, success: string): void {
       throw new ControlFailure('gone')
     case 'key-in-use':
     case 'host-limit':
+    case 'device-limit':
     case 'stale':
       throw new ControlFailure('conflict')
     case 'too-soon':

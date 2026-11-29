@@ -4,6 +4,7 @@ import { createApp } from './app'
 import { parseConfig } from './config'
 import { RATE_PURPOSE_CAPACITIES, RateLimiter } from './limits'
 import { createSupabase } from './supabase'
+import { unconfiguredPushSender } from './push/sender'
 
 const config = parseConfig(process.env)
 const clock = Date.now
@@ -15,6 +16,7 @@ const app = createApp({
   log: (entry) => console.log(JSON.stringify(entry)),
   supabase: createSupabase(config, fetch),
   limits: new RateLimiter(clock, RATE_PURPOSE_CAPACITIES),
+  push: unconfiguredPushSender,
   version: '0.1.0',
 })
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {

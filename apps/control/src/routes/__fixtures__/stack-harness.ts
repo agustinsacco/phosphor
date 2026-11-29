@@ -17,6 +17,7 @@ import { createSupabase } from '../../supabase'
 import { RateLimiter } from '../../limits'
 import type { signingKey } from '../../test-support'
 import { parsed, record } from '../shared'
+import { unconfiguredPushSender, type NativePushSender } from '../../push/sender'
 
 /** Set by tools/scripts/control-stack.mjs; absent, the stack suites are skipped. */
 export const stackEnv = {
@@ -29,7 +30,7 @@ type Signer = ReturnType<typeof signingKey>
 export type Stack = Awaited<ReturnType<typeof startStack>>
 
 /** A control server on port 0 against the isolated stack, recording what it creates. */
-export async function startStack() {
+export async function startStack(push: NativePushSender = unconfiguredPushSender) {
   const { url, key, secret } = stackEnv
   if (url !== 'http://127.0.0.1:54351' || !secret.startsWith('sb_secret_'))
     throw new Error('Not the isolated stack')
@@ -70,6 +71,7 @@ export async function startStack() {
       log: () => {},
       supabase,
       limits: new RateLimiter(Date.now),
+      push,
       version: 'stack-test',
     })
   const server = serve({ fetch: app().fetch, port: 0, hostname: '127.0.0.1' })

@@ -112,6 +112,32 @@ describe('createControlClient', () => {
     })
     expect(calls.map((call) => call.init.method)).toEqual(['DELETE', 'PUT'])
   })
+
+  it('registers and clears the push token with the shared contract, refusing a bad token locally', async () => {
+    const id = randomUUID()
+    const { impl, calls } = fakeFetch({
+      [`PUT ${CONTROL}${nativePushRoute(id)}`]: () => ({ status: 204 }),
+      [`DELETE ${CONTROL}${nativePushRoute(id)}`]: () => ({ status: 204 }),
+    })
+    const client = createControlClient({
+      controlUrl: CONTROL,
+      fetch: impl,
+      auth: auth(),
+      trace: () => '0'.repeat(16),
+    })
+    const token = { platform: 'apns', token: 'ab'.repeat(32), environment: 'development' } as const
+    expect(await client.registerPush(id, token)).toEqual({ ok: true, value: null })
+    expect(JSON.parse(String(calls[0]!.init.body))).toEqual(token)
+    expect(await client.unregisterPush(id)).toEqual({ ok: true, value: null })
+    expect(
+      await client.registerPush(id, {
+        platform: 'fcm',
+        token: 'f'.repeat(40),
+        environment: 'production',
+      } as never),
+    ).toEqual({ ok: false, code: 'bad-request' })
+    expect(calls.map((call) => call.init.method)).toEqual(['PUT', 'DELETE'])
+  })
 })
 
 describe('ensureClient', () => {

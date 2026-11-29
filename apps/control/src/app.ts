@@ -5,6 +5,7 @@ import {
   CONTROL_LIMITS,
   CONTROL_MACHINE_ROUTES,
   CONTROL_ROUTES,
+  NATIVE_PUSH_ROUTES,
   type ControlErrorBody,
 } from '@phosphor/shared/control-api'
 import { TraceEvents, type EventLog } from './events'
@@ -33,6 +34,8 @@ import { hosts, hostAuthentication } from './routes/hosts'
 import { grants } from './routes/grants'
 import { usage } from './routes/usage'
 import { admin } from './routes/admin'
+import { nativePush } from './routes/native-push'
+import type { NativePushSender } from './push/sender'
 
 export interface AppDeps {
   config: Config
@@ -42,6 +45,8 @@ export interface AppDeps {
   log: (entry: RequestLog | EventLog) => void
   supabase: Supabase
   limits: RateLimiter
+  /** APNs / FCM delivery for native push; `unconfiguredPushSender` when it has no credentials. */
+  push: NativePushSender
   version: string
 }
 const routeMethods: Record<string, readonly string[]> = {
@@ -66,6 +71,7 @@ const routeMethods: Record<string, readonly string[]> = {
   [CONTROL_ROUTES.adminStats]: ['GET'],
   [CONTROL_MACHINE_ROUTES.hostMachines]: ['GET'],
   [CONTROL_MACHINE_ROUTES.hostMachineGrants]: ['POST'],
+  [NATIVE_PUSH_ROUTES.hostPush]: ['POST'],
 }
 /** The methods a registered API path takes; undefined for a path no route owns. */
 function allowedMethods(path: string): readonly string[] | undefined {
@@ -76,6 +82,7 @@ function allowedMethods(path: string): readonly string[] | undefined {
   if (child(CONTROL_ROUTES.machines)) return ['PATCH', 'DELETE']
   if (child(CONTROL_ROUTES.machines, '/reach')) return ['PATCH']
   if (child(CONTROL_ROUTES.clients)) return ['DELETE']
+  if (child(CONTROL_ROUTES.clients, '/push')) return ['PUT', 'DELETE']
   return routeMethods[path]
 }
 export function createApp(deps: AppDeps) {
@@ -150,6 +157,7 @@ export function createApp(deps: AppDeps) {
   grants(app, deps, auth, events)
   usage(app, deps, events)
   admin(app, deps, auth, events)
+  nativePush(app, deps, auth, hostAuth, events)
   app.all('/*', (c) => {
     if (c.req.path.startsWith('/api/')) throw new ControlFailure('not-found')
     return serveStatic(
