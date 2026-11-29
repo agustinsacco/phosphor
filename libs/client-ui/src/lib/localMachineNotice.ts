@@ -72,10 +72,10 @@ function refusalCause(refusal: LocalMachineRefusal): string {
   return `Couldn’t move this Mac’s lanes to the Phosphor service (${code}).`
 }
 
-/** A move refused for something to change: what, and that the next launch tries again. */
+/** A move refused for something to change: what, and that Retry (or a day) checks again. */
 export function refusalLines(refusal: LocalMachineRefusal): string[] {
   return [
     refusalCause(refusal),
-    'Until then this Mac keeps running its lanes in Desktop. Phosphor tries the move again the next time Phosphor starts.',
+    'Until then this Mac keeps running its lanes in Desktop. Once it’s fixed, press Retry in Settings → Advanced and restart Phosphor; otherwise Phosphor checks again a day later.',
   ]
 }
