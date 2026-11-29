@@ -113,19 +113,20 @@ export interface LocalDaemonPorts {
    * starts and a running pi takes reads and interrupts only. Returns the fence's lift.
    */
   fenceRelease?(): () => void
-  /** Whether the runtime takes work: once the owner lock is held, a release waits for it. */
+  /** Once the owner lock is held, release waits for startup to finish and any runtime to be ready. */
   runtimeReady?(): boolean
 }
 
 /** A release's view of run's runtime, as `run` wires it. */
 export function runtimeReleasePorts(
   parts: Pick<RunParts, 'runtime'>,
+  machineStarted: () => boolean,
 ): Pick<LocalDaemonPorts, 'liveLanes' | 'busyReservedLanes' | 'fenceRelease' | 'runtimeReady'> {
   return {
     liveLanes: () => parts.runtime?.liveLanes() ?? 0,
     busyReservedLanes: () => parts.runtime?.busyReservedLanes() ?? 0,
     fenceRelease: () => parts.runtime?.life.fenceRelease() ?? (() => {}),
-    runtimeReady: () => parts.runtime?.life.state() === 'ready',
+    runtimeReady: () => machineStarted() && (parts.runtime?.life.state() ?? 'ready') === 'ready',
   }
 }
 

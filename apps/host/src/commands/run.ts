@@ -147,11 +147,12 @@ async function startRun(
   const opened = await openRunState(context, parts, sink, signal, !!start.mode)
   const { stateDirectory, store } = opened
   signal.throwIfAborted()
+  let machineStarted = false
   const local = start.mode
     ? createLocalDaemon(context, start.mode, {
         leases: () =>
           parts.socketLanes && !parts.runtimeDrain ? parts.runtime?.leases : undefined,
-        ...runtimeReleasePorts(parts),
+        ...runtimeReleasePorts(parts, () => machineStarted),
       })
     : undefined
   parts.restartInStandby = local?.restartRequested
@@ -195,6 +196,7 @@ async function startRun(
     ops,
   })
   local?.attach(link)
+  machineStarted = true
   return link
 }
 

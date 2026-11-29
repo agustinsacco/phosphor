@@ -108,7 +108,7 @@ async function daemonOver(host: HostRuntime) {
   const { daemon, restartRequested } = createLocalDaemon(
     machine.context(),
     MODE,
-    runtimeReleasePorts({ runtime: host }),
+    runtimeReleasePorts({ runtime: host }, () => true),
   )
   return {
     daemon,
