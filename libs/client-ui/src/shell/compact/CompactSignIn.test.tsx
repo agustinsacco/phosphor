@@ -43,3 +43,9 @@ it('characterizes the browser sign-in: GitHub, then the install offer and its iP
   expect(buttons()).toEqual(['Sign in with GitHub', 'Install Phosphor'])
   expect(el.textContent).toContain('On iPhone, sign in again from the Home Screen icon')
 })
+
+it('offers no installation where the client cannot be installed (regression)', () => {
+  render({ ...COMPACT_PLATFORM, installableApp: false })
+  expect(buttons()).toEqual(['Sign in with GitHub'])
+  expect(el.textContent).not.toContain('Home Screen')
+})
