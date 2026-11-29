@@ -1,8 +1,13 @@
-import type { HostConnectionView, HostLaneView } from '@shared/ipc'
+import type { HostConnectionView } from '@shared/ipc'
 import { canAddHostFolder } from '@/features/machines/HostFolderBrowser'
 import { openRemoteComposer } from '@/features/home/remoteComposer'
-import { hostLaneUrgency, laneTime, type LaneUrgency } from '@/features/home/boardSections'
-import { remoteLanePresentation, remoteLaneTitle } from '@/features/sessions/remoteLaneView'
+import {
+  hostLaneNeedsYou,
+  hostLaneUrgency,
+  laneTime,
+  type LaneUrgency,
+} from '@/features/home/boardSections'
+import { remoteLaneTitle } from '@/features/sessions/remoteLaneView'
 import { machineLabel, openRemoteLane } from '@/stores/remoteLanes'
 import type { Navigation } from '@/navigation/Navigation'
 import type { PaletteAction } from './paletteStore'
@@ -15,28 +20,29 @@ export interface PaletteLane {
 }
 
 /**
- * A Host lane as a lane picker's row: its bare title, "machine · folder" as the hint,
- * and its urgency. Qualified identities keep same-named lanes on different Hosts distinct.
+ * A Host's lanes as a lane picker's rows: each bare title, "machine · folder" as the
+ * hint, and its urgency. Qualified identities keep same-named lanes on different Hosts
+ * distinct. The machine and folder names resolve once per Host.
  */
-export function hostLanePaletteRow(
+export function hostLanePaletteRows(
   hostId: string,
   host: HostConnectionView,
-  lane: HostLaneView,
   navigate: Navigation['navigate'],
-): PaletteLane {
+): PaletteLane[] {
   const ready = host.state === 'ready'
-  const folder = host.repositories.find((r) => r.id === lane.repositoryId)?.name
-  return {
+  const machine = machineLabel(hostId)
+  const folders = new Map(host.repositories.map((r) => [r.id, r.name]))
+  return host.lanes.map((lane) => ({
     action: {
       id: `lane-${hostId}-${lane.laneId}`,
       label: remoteLaneTitle(null, lane.title),
-      hint: `${machineLabel(hostId)} · ${folder ?? 'Unavailable folder'}`,
-      needsYou: remoteLanePresentation(lane, ready).needsYou,
+      hint: `${machine} · ${folders.get(lane.repositoryId) ?? 'Unavailable folder'}`,
+      needsYou: hostLaneNeedsYou(lane),
       run: () => navigate({ to: 'lane', lane: { hostId, laneId: lane.laneId }, pane: 'chat' }),
     },
     urgency: hostLaneUrgency(lane, ready),
     updatedAt: laneTime(lane.updatedAt),
-  }
+  }))
 }
 
 /** Desktop's actions on one Host: its lanes as "Open lane:" rows, then its folders. */

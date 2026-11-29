@@ -2,7 +2,7 @@ import type { HostsSnapshot } from '@shared/ipc'
 import type { Navigation } from '@/navigation/Navigation'
 import type { Page } from '@/navigation/location'
 import { compareLaneUrgency } from '@/features/home/boardSections'
-import { hostFolderPaletteActions, hostLanePaletteRow } from './hostPaletteActions'
+import { hostFolderPaletteActions, hostLanePaletteRows } from './hostPaletteActions'
 import type { PaletteAction } from './paletteStore'
 
 /**
@@ -25,9 +25,7 @@ export function browserPaletteActions(
   ]
   const hostEntries = Object.entries(hosts)
   const lanes = hostEntries
-    .flatMap(([hostId, host]) =>
-      host.lanes.map((lane) => hostLanePaletteRow(hostId, host, lane, navigate)),
-    )
+    .flatMap(([hostId, host]) => hostLanePaletteRows(hostId, host, navigate))
     .sort(compareLaneUrgency)
     .map((row) => row.action)
   return [

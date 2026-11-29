@@ -3,6 +3,7 @@ import { laneMarker } from '@/lib/laneMarker'
 import { sessionTitle } from '@/lib/sessionTitle'
 import { relativeTimeShort, absoluteTime } from '@/lib/time'
 import type { SubtitleSegment } from './sessionSubtitle'
+import { hostLaneNeedsYou } from '@/features/home/boardSections'
 
 export function remoteLaneTitle(
   name?: string | null,
@@ -47,6 +48,6 @@ export function remoteLanePresentation(lane: HostLaneView, ready: boolean) {
     indicator,
     segments,
     activity: working ? ('working' as const) : undefined,
-    needsYou: lane.activity === 'failed' || lane.activity === 'needs-input',
+    needsYou: hostLaneNeedsYou(lane),
   } as const
 }

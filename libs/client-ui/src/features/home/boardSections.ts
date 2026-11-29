@@ -33,8 +33,13 @@ export const RECENT_LANES = 8
  */
 export function hostLaneUrgency(lane: HostLaneView, ready: boolean): LaneUrgency {
   if (!ready) return 'idle'
-  if (lane.activity === 'needs-input' || lane.activity === 'failed') return 'needs-you'
+  if (hostLaneNeedsYou(lane)) return 'needs-you'
   return lane.activity === 'working' ? 'working' : 'idle'
+}
+
+/** A Host lane asks for a person: it waits on input or failed. */
+export function hostLaneNeedsYou(lane: Pick<HostLaneView, 'activity'>): boolean {
+  return lane.activity === 'needs-input' || lane.activity === 'failed'
 }
 
 const URGENCY_ORDER: Record<LaneUrgency, number> = { 'needs-you': 0, working: 1, idle: 2 }
