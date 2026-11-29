@@ -1,6 +1,7 @@
 import { homedir } from 'node:os'
 import { app } from 'electron'
 import type { LocalMachineStatus, LocalRuntimeMode } from '@phosphor/shared/ipc'
+import { serviceSetupEnv } from '@phosphor/session-runtime/host-install/session-env'
 import { getLoginShellPath } from '@phosphor/session-runtime/pi/shell-env'
 import { log } from '../debug-log'
 import { createDaemonInstall, type DaemonInstall } from '../daemon/install'
@@ -155,11 +156,7 @@ function startServiceInstall(): void {
     platform: process.platform,
     arch: process.arch,
   })
-  const baseEnv: Record<string, string> = {}
-  for (const name of ['USER', 'LOGNAME', 'LANG', 'TMPDIR']) {
-    const value = process.env[name]
-    if (value) baseEnv[name] = value
-  }
+  const baseEnv = serviceSetupEnv(process.env, process.platform)
   install = createDaemonInstall(roots, {
     ownerKey: ownerKeyAccess.get,
     findPi: () => resolveBinary('pi'),
