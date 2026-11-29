@@ -65,7 +65,7 @@ test.describe('locked, with a service that already runs lanes', () => {
       })
     // The world remembers a last session: it is not resumed, and no lane can start.
     const start = page.locator('.start-composer')
-    await expect(start.locator('fieldset')).toBeDisabled()
+    await expect(start.locator('textarea')).toBeDisabled()
     await expect(start.getByText(READ_ONLY, { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'New lane', exact: true })).toBeDisabled()
     await expect(page.getByTestId('workspace-group-new-session').first()).toBeDisabled()

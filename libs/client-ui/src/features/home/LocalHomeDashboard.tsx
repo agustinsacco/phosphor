@@ -5,6 +5,7 @@ import { TooltipSummary } from '@/components/Tooltip'
 import { Button } from '@/components/form'
 import { StatTile } from '@/components/StatTile'
 import { formatCost, formatTokens } from '@/lib/format'
+import { LOCAL_READ_ONLY_LINE, useLocalReadOnly } from '@/stores/localReadOnly'
 import { LaneBoard, useLaneBoard } from './LaneBoard'
 import { Ledger } from './Ledger'
 import { boardHeadline } from './laneState'
@@ -73,6 +74,7 @@ export function LocalHomeDashboard({
   onNew: () => void
 }): React.JSX.Element {
   const laneBoard = useLaneBoard(workspacePath)
+  const readOnly = useLocalReadOnly()
   const headline = boardHeadline(laneBoard.board)
   return (
     <>
@@ -90,7 +92,13 @@ export function LocalHomeDashboard({
             {headline ?? 'Give each task a lane. Keep the work in view.'}
           </p>
         </div>
-        <Button onClick={onNew}>New lane</Button>
+        <Button
+          onClick={onNew}
+          disabled={readOnly}
+          title={readOnly ? LOCAL_READ_ONLY_LINE : undefined}
+        >
+          New lane
+        </Button>
       </div>
 
       <LaneBoard key={laneBoard.projectRoot} data={laneBoard} />

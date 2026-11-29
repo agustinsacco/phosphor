@@ -16,6 +16,7 @@ import { unwatchAllWorkspaces } from './fs/workspace-watcher'
 import { settleAccount } from './account'
 import { startUpdateChecks, stopUpdateChecks } from './updates/updater'
 import { disposeBrain } from './brain/runtime'
+import { inAppReadOnly } from './local-machine/mode'
 
 export interface StartupContext {
   /** Opens a main window; main.ts owns its chrome and navigation policy. */
@@ -37,13 +38,15 @@ export function startServices({ createWindow, mode }: StartupContext): void {
   // it waits for real use rather than interrupting a fresh install.
   recordAppLaunch()
   createWindow()
-  if (mode === 'in-app') startInAppRoutines(createWindow)
+  // Read-only in-app (the merge question is pending): no routine runs and no sweep removes a lane.
+  const writes = !inAppReadOnly()
+  if (mode === 'in-app' && writes) startInAppRoutines(createWindow)
   // No-op unless packaged: dev and E2E must never poll GitHub.
   startUpdateChecks()
   // Reclaims dead lanes on a timer. Unref'd, warms up before its first
   // sweep, and deletes nothing unless the user turned that on. In daemon
   // mode it sweeps through workspace leases on the service.
-  maintenanceScheduler.start()
+  if (writes) maintenanceScheduler.start()
 }
 
 /** Desktop's own routine scheduler, which only the in-app runtime runs. */

@@ -253,10 +253,10 @@ export function desktopGatePorts(postCommit: PostCommitSteps): GatePorts {
     unreachable: unreachableAccess(userData),
     e2eDaemon: hook.on,
     openChannel: (access) => openOwnerChannel({ ...access, uid: process.getuid?.() }),
-    decide: (mode, access) =>
+    decide: (mode, access, options) =>
       mode === 'daemon'
         ? decideLocalRuntimeMode('daemon', access)
-        : decideLocalRuntimeMode('in-app'),
+        : decideLocalRuntimeMode('in-app', options),
     runner: {
       userData,
       migrationDir: join(userData, MIGRATION_DIR),

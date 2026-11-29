@@ -4,6 +4,7 @@ import type { SessionMeta } from '@shared/models'
 import { PlusIcon, Spinner } from '@/components/icons'
 import { TooltipButton } from '@/components/Tooltip'
 import { sessionTitle } from '@/lib/sessionTitle'
+import { LOCAL_READ_ONLY_LINE, useLocalReadOnly } from '@/stores/localReadOnly'
 import { repoPullRequests, usePullRequestsStore } from '@/stores/pullRequests'
 import { usePrStatusStore } from '@/stores/prStatus'
 import { useSessionsStore } from '@/stores/sessions'
@@ -132,6 +133,7 @@ function LocalGroupControls({
   className: string
   selection: React.ComponentProps<typeof LaneGroupOptions>['selection']
 }): React.JSX.Element {
+  const readOnly = useLocalReadOnly()
   return (
     <>
       <LaneGroupOptions
@@ -145,7 +147,9 @@ function LocalGroupControls({
       <TooltipButton
         onClick={() => startLocalSession(group.workspacePath)}
         data-testid="workspace-group-new-session"
-        title="New session here"
+        disabled={readOnly}
+        aria-label="New session here"
+        title={readOnly ? LOCAL_READ_ONLY_LINE : 'New session here'}
         className={clsx(className, 'active:scale-90')}
       >
         <PlusIcon size={12} strokeWidth={2.5} />

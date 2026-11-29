@@ -169,6 +169,12 @@ export interface LocalMachineStatus {
    * names (folders, repositories, files), so the notice says what to change.
    */
   refusal?: LocalMachineRefusal
+  /**
+   * In-app with `consent-needed` under the locked policy (packaged builds, or
+   * the gated e2e hook): Desktop starts, resumes and edits no lane the service
+   * may own until the merge question is answered and Phosphor restarts.
+   */
+  readOnly?: true
 }
 
 export interface LocalMachineRefusal {

@@ -3,6 +3,7 @@ import type { SessionMeta } from '@shared/models'
 import { promptChoice, presentText } from '@/stores/prompt'
 import { useSessionsStore } from '@/stores/sessions'
 import { alignLaneMachineFilter } from '@/stores/remoteLanes'
+import { localReadOnly } from '@/stores/localReadOnly'
 import type { RecoverySource } from './worktreeRecovery'
 
 /** Reading retained history never requires a checkout or a pi process. */
@@ -24,9 +25,10 @@ export function openRestoreWorktree(workspace: string, meta: SessionMeta, resume
   useRestoreWorktree.setState({ target: { workspace, meta, resume } })
 }
 
+/** A removed worktree's lane, or any lane while This Mac is read-only, opens its saved conversation. */
 export function openSidebarConversation(workspace: string, meta: SessionMeta): void {
   alignLaneMachineFilter('local')
-  if (meta.worktreeRemoved) {
+  if (meta.worktreeRemoved || localReadOnly()) {
     useSavedConversation.setState({ meta, workspace })
     return
   }

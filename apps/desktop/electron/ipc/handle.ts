@@ -1,7 +1,8 @@
 import { ipcMain } from 'electron'
 import { REMOTE_UNAVAILABLE } from '@phosphor/host-client/lane-ops'
 import { LOCAL_ROUTE, resolvesSameMachine } from '@phosphor/shared/ipc-local-route'
-import { InAppRuntimeRefused, localRuntimeMode } from '../local-machine/mode'
+import { InAppRuntimeRefused, inAppReadOnly, localRuntimeMode } from '../local-machine/mode'
+import { refusesWhileReadOnly } from '../local-machine/read-only'
 import { sameMachineArgs } from '../local-machine/same-machine'
 import { isMachineChannel, refusesMachineResourceArgs } from './machine-resource-args'
 import { admitSender } from './sender-policy'
@@ -43,6 +44,7 @@ function sameMachineCall(channel: IpcInvokeChannel, args: unknown[]): unknown[] 
  * Register one typed IPC invoke handler. The sender is admitted before any
  * route. In daemon mode This Mac's keys resolve first for same-machine
  * channels, and an in-app-only handler is refused after the remote router.
+ * While This Mac is read-only, a lane writer is refused at the same point.
  */
 export function handle<C extends IpcInvokeChannel>(channel: C, handler: Handler<C>): void {
   ipcMain.handle(channel, (event, ...args: IpcInvokeMap[C]['args']) => {
@@ -55,6 +57,8 @@ export function handle<C extends IpcInvokeChannel>(channel: C, handler: Handler<
     rejectRemoteArguments(channel, args)
     if (daemon && isMachineChannel(channel) && LOCAL_ROUTE[channel] === 'in-app-only')
       throw new InAppRuntimeRefused(channel)
+    if (inAppReadOnly() && refusesWhileReadOnly(channel, args))
+      throw new InAppRuntimeRefused(channel, 'read-only')
     return handler(event, ...args)
   })
 }

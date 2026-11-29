@@ -57,7 +57,11 @@ export interface GatePorts {
   readonly e2eDaemon: boolean
   readonly openChannel: (access: LocalDaemonAccess) => Promise<OwnerChannel | null>
   readonly runner: GateRunnerPorts
-  readonly decide: (mode: LocalRuntimeMode, access: LocalDaemonAccess) => void
+  readonly decide: (
+    mode: LocalRuntimeMode,
+    access: LocalDaemonAccess,
+    options?: { readOnly: true },
+  ) => void
 }
 
 /** Bounds a quit's wait for a commit already requested; the next launch rolls it forward. */
@@ -112,6 +116,12 @@ async function decide(
     publish(gate, held.status)
     gate.ports.decide(held.mode, gate.ports.unreachable)
     return held.mode
+  }
+  // Under the locked policy a pending merge question keeps This Mac in-app, read-only.
+  if (mode === 'in-app' && gate.ports.locked && next.migration === 'consent-needed') {
+    publish(gate, { ...next, mode, readOnly: true })
+    gate.ports.decide(mode, gate.ports.access ?? gate.ports.unreachable, { readOnly: true })
+    return mode
   }
   publish(gate, { ...next, mode })
   gate.ports.decide(mode, gate.ports.access ?? gate.ports.unreachable)
