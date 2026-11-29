@@ -4,7 +4,7 @@ import { createAutoRun } from './auto-run'
 import { BRAIN_AUTO_RUN_LIMIT_REFUSAL } from '@phosphor/shared/brain-agent'
 
 afterEach(() => vi.useRealTimers())
-function fixture() {
+function fixture(automatic?: () => boolean) {
   vi.useFakeTimers()
   const snap = { jobs: [] as { state: string }[], prefs: { enabled: true, agentAuto: true } }
   let signature = '1:1'
@@ -25,7 +25,7 @@ function fixture() {
     },
     queue: { accepting: true },
     defrag: { start },
-    options: { agent: {} },
+    options: { agent: {}, ...(automatic ? { automatic } : {}) },
   } as unknown as Parameters<typeof createAutoRun>[0])
   return {
     auto,
@@ -131,4 +131,17 @@ it('doubles consecutive failure delays across a stopped run and caps them at six
     expect(start).toHaveBeenCalledTimes(i + 1)
     if (i === 0) auto.runEnded({ automatic: true, state: 'stopped' } as BrainAgentRun)
   }
+})
+
+it('schedules nothing while automatic runs are off, and resumes once they are on', () => {
+  let on = false
+  const { auto, start, tick } = fixture(() => on)
+  auto.readSaved()
+  tick(120000)
+  expect(start).not.toHaveBeenCalled()
+  expect(vi.getTimerCount()).toBe(0)
+  on = true
+  auto.readSaved()
+  tick(60000)
+  expect(start).toHaveBeenCalledWith({ automatic: true })
 })

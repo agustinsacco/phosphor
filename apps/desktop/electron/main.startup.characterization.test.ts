@@ -44,6 +44,9 @@ const fake = vi.hoisted(() => {
     pauseAll: () => {},
     wakeRoutines: () => {},
     mode: 'in-app' as 'in-app' | 'daemon' | 'quit',
+    /** In-app with the merge question pending (`inAppReadOnly`). */
+    readOnly: false,
+    routinesStarted: [] as unknown[],
     /** A launch gate still deciding: resolve it to finish startup. */
     gate: undefined as Promise<'in-app' | 'daemon' | 'quit'> | undefined,
   }
@@ -90,8 +93,15 @@ vi.mock('./window-state', () => ({
   showRestored: (window: { show(): void }) => window.show(),
   trackWindowState: () => {},
 }))
+vi.mock('./local-machine/mode', async (original) => ({
+  ...(await original<typeof import('./local-machine/mode')>()),
+  inAppReadOnly: () => fake.readOnly,
+}))
 vi.mock('./routines', () => ({
-  startRoutines: fake.record('startRoutines'),
+  startRoutines: (options?: unknown) => {
+    fake.calls.push('startRoutines')
+    fake.routinesStarted.push(options)
+  },
   stopRoutines: fake.record('stopRoutines', Promise.resolve()),
   wakeRoutines: fake.wakeRoutines,
   routineScheduler: () => ({ pauseAll: fake.pauseAll }),
@@ -212,6 +222,8 @@ async function launchMain(testUserData?: string): Promise<void> {
 let scratch: string | undefined
 beforeEach(() => {
   fake.mode = 'in-app'
+  fake.readOnly = false
+  fake.routinesStarted = []
   fake.packaged = true
   fake.userData = '/nonexistent/phosphor-startup-characterization/Phosphor'
 })
@@ -251,6 +263,32 @@ describe('main.ts startup order', () => {
       'app.on:activate',
     ])
     expect(fake.powerHandlers.get('resume')).toBe(fake.wakeRoutines)
+  })
+
+  it('read-only in-app prepares no pi config, schedules nothing and opens routines for reading', async () => {
+    fake.readOnly = true
+    await launchMain()
+    expect(fake.calls).toEqual([
+      'registerSchemesAsPrivileged',
+      'app.on:second-instance',
+      'app.on:window-all-closed',
+      'app.on:before-quit',
+      'initDebugLog',
+      'registerArtifactProtocol',
+      'registerFileProtocol',
+      'installPermissionPolicy',
+      'applyThemeSource',
+      'applySpellcheck',
+      'registerIpcHandlers',
+      'decideLocalRuntime',
+      'startArtifactSync',
+      'recordAppLaunch',
+      'createWindow',
+      'startRoutines',
+      'startUpdateChecks',
+      'app.on:activate',
+    ])
+    expect(fake.routinesStarted).toEqual([{ schedule: false }])
   })
 
   it('in daemon mode starts no in-app runtime: no pi config, artifact sync or routines', async () => {

@@ -25,6 +25,8 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
+const lockHolder = async () => ({ pid: 4242, program: 'phosphor run' })
+
 const gateWorld = (over: Partial<GatePorts> = {}) =>
   makeGateWorld(root, { locked: true, waitingLanes: () => 7, ...over })
 
@@ -105,9 +107,13 @@ describe('launch gate, locked policy', () => {
     expect(gate.status()).toMatchObject({ refusal: { code: 'budget' } })
   })
 
-  it('another service owns lanes: consent stays in-app with its notice, never locked', async () => {
+  it('Desktop’s own service owns lanes: consent stays in-app, read-only, never locked', async () => {
     const owning = fakeService({ standby: false })
-    const w = gateWorld({ readLock: async () => 'daemon', openChannel: async () => owning.channel })
+    const w = gateWorld({
+      readLock: async () => 'daemon',
+      openChannel: async () => owning.channel,
+      lockHolder,
+    })
     const gate = createLaunchGate(w.ports)
     expect(await gate.run()).toBe('in-app')
     expect(gate.status()).toEqual({
@@ -258,8 +264,12 @@ describe('launch gate, locked policy', () => {
     expect(scan).toHaveBeenCalledTimes(3)
   })
 
-  it('consent the owner key cannot give: in-app with the other-service notice, never locked', async () => {
-    const w = gateWorld({ readLock: async () => 'daemon', openChannel: async () => null })
+  it('consent the owner key cannot give: in-app read-only, naming the lock holder, never locked', async () => {
+    const w = gateWorld({
+      readLock: async () => 'daemon',
+      openChannel: async () => null,
+      lockHolder,
+    })
     const gate = createLaunchGate(w.ports)
     expect(await gate.run()).toBe('in-app')
     expect(gate.status()).toEqual({
@@ -267,6 +277,7 @@ describe('launch gate, locked policy', () => {
       migration: 'consent-needed',
       notice: 'other-daemon',
       readOnly: true,
+      otherService: { pid: 4242, role: 'phosphor run' },
     })
     expect(w.decide).toHaveBeenCalledWith('in-app', expect.anything(), { readOnly: true })
   })
@@ -337,8 +348,8 @@ describe('launch gate, locked policy', () => {
     expect(gate.status().blocked).toBeUndefined()
   })
 
-  it('consent with Desktop’s service in standby while something else holds the lock: in-app, never locked', async () => {
-    const w = gateWorld({ readLock: async () => 'daemon' })
+  it('Desktop’s service in standby while something else holds the lock: read-only, naming the holder', async () => {
+    const w = gateWorld({ readLock: async () => 'daemon', lockHolder })
     const gate = createLaunchGate(w.ports)
     expect(await gate.run()).toBe('in-app')
     expect(gate.status()).toEqual({
@@ -346,6 +357,7 @@ describe('launch gate, locked policy', () => {
       migration: 'consent-needed',
       notice: 'other-daemon',
       readOnly: true,
+      otherService: { pid: 4242, role: 'phosphor run' },
     })
     expect(w.decide).toHaveBeenCalledWith('in-app', expect.anything(), { readOnly: true })
   })

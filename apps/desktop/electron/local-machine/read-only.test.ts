@@ -9,6 +9,7 @@ it('names every in-app writer channel the service may own', () => {
     'app:renameSandbox',
     'git:addWorktree',
     'git:createLaneWorktree',
+    'git:removeWorktree',
     'maintenance:run',
     'pi:createSession',
     'routines:delete',

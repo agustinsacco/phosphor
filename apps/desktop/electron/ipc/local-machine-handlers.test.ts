@@ -166,6 +166,12 @@ it('only delegates the migration actions legal at the time of the click', async 
   expect(consent).toHaveBeenCalledOnce()
   expect(retry).not.toHaveBeenCalled()
   expect(h.restart).not.toHaveBeenCalled()
+  // Another service holds the lock and Desktop's owner key does not open it: no release to ask.
+  status = { ...status, readOnly: true, otherService: { pid: 4242, role: 'phosphor run' } }
+  await act('consent-migration')
+  expect(consent).toHaveBeenCalledOnce()
+  await act('export-diagnostics')
+  expect(h.diagnostics).toHaveBeenCalledWith(status)
   status = { mode: 'in-app', migration: 'failed' }
   await act('retry-migration')
   await act('export-diagnostics')

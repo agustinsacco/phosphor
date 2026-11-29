@@ -63,6 +63,22 @@ it('never reads or shows the local service card on the PWA', async () => {
   expect(read).not.toHaveBeenCalled()
   expect(el.textContent).toBe('')
 })
+it('names another service Desktop cannot reach, with what to do and diagnostics, never Continue setup', async () => {
+  current = {
+    mode: 'in-app',
+    migration: 'consent-needed',
+    notice: 'other-daemon',
+    readOnly: true,
+    otherService: { pid: 4242, role: 'phosphor run' },
+  }
+  await show()
+  expect(el.textContent).toContain(
+    'Another Phosphor service (pid 4242, phosphor run) runs this Mac’s lanes, and Phosphor can’t reach it. Add it as a machine or stop it, then restart Phosphor.',
+  )
+  expect(el.textContent).not.toContain('Continue setup')
+  await click('Export diagnostics')
+  expect(action).toHaveBeenCalledWith('export-diagnostics')
+})
 it('shows the consent notice and explicit action and limits restart to a committed in-app migration', async () => {
   current = { mode: 'in-app', migration: 'consent-needed' }
   await show()
