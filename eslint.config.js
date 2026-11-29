@@ -115,6 +115,7 @@ export default tseslint.config(
       'apps/host/dist/**',
       'apps/control/dist/**',
       'apps/web/dist/**',
+      'apps/mobile/webview/dist/**',
       'apps/site/shots-raw/**',
       'apps/site/test-results/**',
       'apps/site/playwright-report/**',

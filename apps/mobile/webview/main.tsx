@@ -1,0 +1,84 @@
+import { createRoot } from 'react-dom/client'
+import { MOBILE_BRIDGE_UPDATE } from '@phosphor/shared/mobile-bridge'
+import { realmBack } from './src/back'
+import { nativeRelay } from './src/relay'
+import { createRealmStub } from './src/stub'
+import { connectRealmWire } from './src/wire'
+import '@phosphor/client-ui/styles/index.css'
+
+const START_FAILED = 'Phosphor could not start. Close the app and open it again.'
+
+/** Until the shared shell loads, nothing is open for Back to close. */
+let dismissTopLayer = () => false
+let showStartup: ((error?: string) => void) | undefined
+
+/** Revoked: drop this owner's page storage and load a fresh document at Home. */
+function restartDocument() {
+  try {
+    localStorage.clear()
+    sessionStorage.clear()
+  } finally {
+    location.replace('/')
+  }
+}
+
+async function boot(): Promise<void> {
+  const relay = nativeRelay()
+  if (!relay) throw new Error('No native relay')
+  const stub = createRealmStub(connectRealmWire(relay), {
+    back: () => realmBack(() => dismissTopLayer()),
+    authorityChanged: restartDocument,
+    platform: /iPhone|iPad|Macintosh/.test(navigator.userAgent) ? 'darwin' : 'linux',
+  })
+  // The forwarding surface exists before any shared UI module is evaluated.
+  window.phosphor = stub.api
+  const { LoadingScreen, TooltipProvider, applyTheme, resolveTheme } =
+    await import('@phosphor/client-ui/bootstrap')
+  const prefs = await stub.api.invoke('app:getPrefs')
+  applyTheme(resolveTheme(prefs.theme))
+  const root = createRoot(document.getElementById('root')!)
+  showStartup = (error) =>
+    root.render(
+      <TooltipProvider>
+        <LoadingScreen
+          message="Checking your session…"
+          error={error}
+          onRetry={() => location.reload()}
+        />
+      </TooltipProvider>,
+    )
+  showStartup()
+  await stub.ready
+  const [{ CompactApp }, { EXPO_PLATFORM, EXPO_WIDE_PLATFORM }, modal] = await Promise.all([
+    import('@phosphor/client-ui/compact'),
+    import('@phosphor/client-ui/platform'),
+    import('@/components/Modal'),
+  ])
+  dismissTopLayer = modal.dismissTopLayer
+  // No service worker and no Notification: the native app owns installation and push.
+  root.render(<CompactApp platforms={{ compact: EXPO_PLATFORM, wide: EXPO_WIDE_PLATFORM }} />)
+}
+
+void boot().catch((error: unknown) => {
+  const message =
+    error instanceof Error && error.message === MOBILE_BRIDGE_UPDATE
+      ? MOBILE_BRIDGE_UPDATE
+      : START_FAILED
+  if (showStartup) {
+    showStartup(message)
+    return
+  }
+  // The shared chunk may be what failed. Keep an asset-free retry on the first-paint surface.
+  const content = document.createElement('main')
+  content.className = 'startup-screen startup-content'
+  const status = document.createElement('p')
+  status.setAttribute('role', 'alert')
+  status.className = 'startup-message'
+  status.textContent = message
+  const retry = document.createElement('button')
+  retry.className = 'startup-action'
+  retry.textContent = 'Try again'
+  retry.addEventListener('click', () => location.reload())
+  content.append(status, retry)
+  document.getElementById('root')!.replaceChildren(content)
+})

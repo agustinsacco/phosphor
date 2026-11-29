@@ -12,7 +12,9 @@
     "test": "jest",
     "check:deps": "expo install --check",
     "check:config": "expo config --type public --json",
-    "bundle": "expo export --platform ios --platform android --output-dir dist --clear"
+    "bundle": "expo export --platform ios --platform android --output-dir dist --clear",
+    "build:webview": "node ../../node_modules/vite/bin/vite.js build --config webview/vite.config.mts",
+    "eas-build-post-install": "npm run build:webview"
   },
   "dependencies": {
     "@expo/ui": "~58.0.30",
