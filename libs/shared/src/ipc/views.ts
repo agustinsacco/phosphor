@@ -7,7 +7,7 @@ import type {
   StoppedComposer,
   StreamCursor,
 } from '../host-protocol'
-import type { ControlErrorCode } from '../control-api'
+import type { ControlErrorCode, MachineView } from '../control-api'
 import type { LocalStatus, ServicePauseState } from '../host-protocol-owner'
 
 export type DesktopControlErrorCode = ControlErrorCode | 'signed-out' | 'offline'
@@ -92,6 +92,11 @@ export interface HostConnectionView {
   local?: true
   /** The enrolled Host id when `local` and enrolled; grants and `machine` principals use it. */
   enrolledHostId?: string
+  /**
+   * Only on a `local` enrolled connection: the directory's record for `enrolledHostId`.
+   * Main hides that record from `control:machines`, so This Mac is listed once.
+   */
+  directoryRecord?: MachineView
   /** Host serves agent-control catalog ops (`ops.run`). */
   ops?: boolean
   /** Only on a `local` connection: the daemon admitted this client as its owner. */

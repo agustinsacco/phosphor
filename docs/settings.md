@@ -941,7 +941,10 @@ and the raw editor.
 - **Reachable from other devices**, a Host or This Mac's service, once this client
   reaches it (`HostReachability`): whether the machine's published address lets
   your other devices connect, in the Machines page's words (`machineReachability`),
-  judged by the directory record, not this computer's own link. When the address
+  judged by the directory record, not this computer's own link. Desktop lists This
+  Mac once, so `control:machines` leaves out its service's enrolled record; the
+  service's local snapshot carries that record instead (`directoryRecord`,
+  `useDirectoryRecord`) and is pushed again whenever the directory refreshes. When the address
   is missing, someone with configuration access sees **Make
   reachable from other devices**. It runs the `machine.reach` op, which publishes the
   machine's own Tailscale Serve route ([host.md](host.md#tailscale)), then shows the

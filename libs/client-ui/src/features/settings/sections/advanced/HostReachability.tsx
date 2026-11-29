@@ -5,6 +5,7 @@ import { CopyCommand } from '@/features/machines/MachineControls'
 import { useMachinesStore } from '@/stores/machines'
 import { errorText } from '@shared/errors'
 import { useHostSection } from '../../machine/HostSection'
+import { useDirectoryRecord } from '../../machine/useDirectoryRecord'
 import { hostReachability } from './hostReachabilityView'
 
 type Attempt =
@@ -16,9 +17,7 @@ const PUBLISHED_NOTE_MS = 3 * 60_000
 /** Whether the machine's other devices can reach it, and the one action that publishes it. */
 export function HostReachability(): React.JSX.Element | null {
   const { machine, connection, allowed } = useHostSection()
-  // This Mac's socket slot is not its directory id; the enrolled id names its record.
-  const recordId = connection?.enrolledHostId ?? machine.id
-  const record = useMachinesStore((s) => s.machines.find((m) => m.id === recordId))
+  const record = useDirectoryRecord(machine.id, connection)
   const nowMs = useMachinesStore((s) => s.nowMs)
   const clockOffsetMs = useMachinesStore((s) => s.clockOffsetMs)
   const [attempt, setAttempt] = useState<Attempt>({ kind: 'idle' })

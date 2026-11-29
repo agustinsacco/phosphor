@@ -92,11 +92,14 @@ export function hostManagerSnapshot(
   for (const [id, c] of state.connections) result[id] = c.connection.snapshot()
   const alias = state.directory.get()
   if (alias) delete result[alias]
+  // The directory list refreshes through reconcile, which pushes a new snapshot with this record.
+  const directoryRecord = alias ? state.list?.machines.find((m) => m.id === alias) : undefined
   if (state.local)
     result[state.local.hostId] = {
       ...state.local.connection.snapshot(),
       local: true,
       ...(alias ? { enrolledHostId: alias } : {}),
+      ...(directoryRecord ? { directoryRecord } : {}),
     }
   const clientId = ports.clientId()
   return Object.fromEntries(

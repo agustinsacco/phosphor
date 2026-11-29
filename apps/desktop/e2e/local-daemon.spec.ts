@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test'
 import { readFile, rm } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { MACHINE } from '../../../libs/client-ui/src/features/machines/__fixtures__/control'
+import { accountControlFixture } from './fixtures/account-control'
 import { assertScratchRoots, resolveRoot, scratchViolations } from './fixtures/assert-scratch'
 import { launch, shutdown, type Harness } from './fixtures/local-app'
 import {
@@ -103,6 +106,62 @@ test.describe('local daemon', () => {
     const snapshot = await harness.page.evaluate(() => window.phosphor.invoke('hosts:snapshot'))
     expect(snapshot[daemon.machineId]).toBeUndefined()
   })
+})
+
+test('This Mac enrolled without an address offers to make itself reachable', async () => {
+  test.setTimeout(process.env.CI ? 120_000 : 60_000)
+  const hostId = randomUUID()
+  const daemon = await localDaemonFixture({ enrolledHostId: hostId })
+  let h: Awaited<ReturnType<typeof accountControlFixture>> | undefined
+  try {
+    const { PHOSPHOR_TEST_USER_DATA: _own, ...env } = daemon.desktopEnv
+    const record = {
+      ...MACHINE,
+      id: hostId,
+      label: 'This Mac',
+      platform: 'darwin' as const,
+      lastSeenAt: new Date().toISOString(),
+      state: 'running' as const,
+      endpoint: null,
+    }
+    // Another Host: its Reconnect re-reads the directory, as the 60 s fallback poll would.
+    const other = { ...MACHINE, id: randomUUID(), label: 'Other' }
+    h = await accountControlFixture([record, other], { env })
+    await h.signIn()
+    const { page } = h
+    await expect
+      .poll(async () => {
+        const view = (await page.evaluate(() => window.phosphor.invoke('hosts:snapshot')))[
+          daemon.machineId
+        ]
+        return view && { state: view.state, enrolledHostId: view.enrolledHostId }
+      })
+      .toEqual({ state: 'ready', enrolledHostId: hostId })
+    await page
+      .getByTestId('account-footer')
+      .getByRole('button', { name: 'Settings', exact: true })
+      .click()
+    const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
+    await settings
+      .getByRole('navigation', { name: 'Settings sections' })
+      .getByRole('button', { name: 'Advanced', exact: true })
+      .click()
+    const reach = settings.getByTestId('settings-host-reachability')
+    await expect(reach.getByText('Reachable from other devices', { exact: true })).toBeVisible()
+    await reach.getByRole('button', { name: 'Make reachable from other devices' }).click()
+    // The fixture's Tailscale is stopped, so the service's machine.reach answers why it cannot.
+    await expect(reach.getByRole('alert')).not.toBeEmpty()
+    // Once the directory reports an address, This Mac is reachable and the action is gone.
+    h.state.machines = [{ ...record, endpoint: 'https://this-mac.tail123.ts.net:47615' }, other]
+    await page.evaluate((id) => window.phosphor.invoke('hosts:reconnect', id), other.id)
+    await expect(reach.getByText('Reachable', { exact: true })).toBeVisible()
+    await expect(
+      reach.getByRole('button', { name: 'Make reachable from other devices' }),
+    ).toHaveCount(0)
+  } finally {
+    await h?.close()
+    await daemon.close()
+  }
 })
 
 test('the migration fixture world shows every lane in-app and its transcripts stay put', async () => {

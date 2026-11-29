@@ -53,6 +53,8 @@ function machine(): MachineView {
 function setup(options: { user?: string | null; machines?: number } = {}) {
   let user = options.user === undefined ? randomUUID() : options.user
   let accountChanged = () => {}
+  let machinesChanged = () => {}
+  const changed = vi.fn()
   const list = Array.from({ length: options.machines ?? 0 }, machine)
   const remote = vi.fn((_hostId: string, _endpoint: string | null) => fakeConnection())
   const machines = vi.fn(async () => ({
@@ -68,14 +70,19 @@ function setup(options: { user?: string | null; machines?: number } = {}) {
       accountChanged = cb
       return () => {}
     },
-    machinesChanged: () => () => {},
+    machinesChanged: (cb) => {
+      machinesChanged = cb
+      return () => {}
+    },
     machines,
     connection: remote,
     clearGrants: () => {},
-    changed: () => {},
+    changed,
   })
   return {
     manager,
+    changed,
+    directoryChanged: () => machinesChanged(),
     list,
     remote,
     machines,
@@ -197,4 +204,25 @@ it('uses the remembered alias before the local socket is ready, admitting only o
   await drain()
   expect(t.remote.mock.calls.map(([id]) => id)).toEqual([other])
   expect(t.manager.present(self)).toBe(false)
+})
+
+it('carries the alias’s directory record on the local slot and pushes it again when the directory changes', async () => {
+  const t = setup({ machines: 2 })
+  const self = { ...t.list[0]!, endpoint: null }
+  t.list[0] = self
+  t.manager.setLocal({ hostId: LOCAL, label: 'This Mac', create: () => fakeConnection() })
+  t.manager.directory(self.id)
+  await drain()
+  expect(t.manager.snapshot()[LOCAL]?.directoryRecord).toEqual(self)
+  expect(t.manager.snapshot()[t.list[1]!.id]?.directoryRecord).toBeUndefined()
+  t.changed.mockClear()
+  const endpoint = 'https://this-mac.ts.net:47615'
+  t.list[0] = { ...self, endpoint }
+  t.directoryChanged()
+  await drain()
+  await vi.advanceTimersByTimeAsync(250)
+  expect(t.changed).toHaveBeenCalled()
+  expect(t.manager.snapshot()[LOCAL]?.directoryRecord?.endpoint).toBe(endpoint)
+  t.manager.directory(null)
+  expect(t.manager.snapshot()[LOCAL]?.directoryRecord).toBeUndefined()
 })

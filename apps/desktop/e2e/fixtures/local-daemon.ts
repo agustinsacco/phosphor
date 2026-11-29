@@ -98,6 +98,12 @@ export interface LocalDaemonOptions {
   standby?: boolean
   /** Run the real phosphor tool inside the synthetic model. */
   agentOps?: boolean
+  /**
+   * Saves an enrolled identity under this Host id, as an approval would, and puts a
+   * Tailscale on PATH that reports Stopped: the daemon is enrolled with no endpoint.
+   * Its control port stays closed, so the heartbeat only retries; the TCP API may open.
+   */
+  enrolledHostId?: string
   repositories?:
     | string[]
     | ((
@@ -120,6 +126,7 @@ function daemonLayout(root: string) {
     stateHome,
     stateDir: join(stateHome, 'phosphor-host'),
     runtimeDir: join(root, 'run'),
+    bin: join(root, 'bin'),
     agentDir: join(root, 'agent'),
     userData: join(root, 'user-data'),
   }
@@ -153,6 +160,7 @@ async function writeDaemonWorld(layout: DaemonLayout, options: LocalDaemonOption
   const machineId = randomUUID()
   const now = new Date().toISOString()
   const apiPort = await closedPort()
+  const controlUrl = `http://127.0.0.1:${await closedPort()}`
   await json(layout.configPath, {
     version: 1,
     pi: {
@@ -169,7 +177,7 @@ async function writeDaemonWorld(layout: DaemonLayout, options: LocalDaemonOption
         ? await options.repositories(layout)
         : (options.repositories ?? []),
     // Nothing listens on either port: an unenrolled daemon reaches neither.
-    control: { url: `http://127.0.0.1:${await closedPort()}` },
+    control: { url: controlUrl },
     api: { port: apiPort },
   })
   await writeFile(join(configDir, HOST_SIDECARS.localKey), pkcs8(machine), { mode: 0o600 })
@@ -191,8 +199,36 @@ async function writeDaemonWorld(layout: DaemonLayout, options: LocalDaemonOption
   })
   await json(join(stateDir, HOST_SIDECARS.headroom), { version: 1, enabled: false })
   if (options.standby) await json(join(stateDir, HOST_SIDECARS.standby), { version: 1 })
+  if (options.enrolledHostId)
+    await writeEnrolledIdentity(layout, options.enrolledHostId, controlUrl)
   await writeFile(layout.ownerKeyPath, pkcs8(owner), { mode: 0o600 })
   return { machineId, apiPort }
+}
+
+/** The identity an approved enrollment saves, and a Tailscale that is installed but stopped. */
+async function writeEnrolledIdentity(layout: DaemonLayout, hostId: string, controlUrl: string) {
+  const identity = join(layout.configDir, 'identity')
+  await mkdir(identity, { recursive: true, mode: 0o700 })
+  await json(join(identity, 'host.json'), {
+    version: 1,
+    hostId,
+    label: 'This Mac',
+    ownerLogin: 'octo',
+    controlUrl,
+    savedAt: new Date().toISOString(),
+  })
+  await writeFile(
+    join(identity, `host-key.${hostId}.pem`),
+    pkcs8(generateKeyPairSync('ed25519').privateKey),
+    { mode: 0o600 },
+  )
+  await writeFile(
+    join(layout.bin, 'tailscale'),
+    '#!/bin/sh\necho \'{"BackendState":"Stopped"}\'\n',
+    {
+      mode: 0o700,
+    },
+  )
 }
 
 /** `phosphor run` in the foreground with every HOME-derived folder in scratch. */
@@ -204,7 +240,7 @@ function spawnDaemon(layout: DaemonLayout) {
     {
       env: {
         HOME: layout.home,
-        PATH: process.env.PATH ?? '/usr/bin:/bin',
+        PATH: `${layout.bin}:${process.env.PATH ?? '/usr/bin:/bin'}`,
         TMPDIR: layout.root,
         XDG_CONFIG_HOME: layout.configHome,
         XDG_STATE_HOME: layout.stateHome,
@@ -292,7 +328,8 @@ export async function localDaemonFixture(options: LocalDaemonOptions = {}) {
     const { machineId, apiPort } = await writeDaemonWorld(layout, options)
     daemon = spawnDaemon(layout)
     const socket = await ownerSocket(layout, machineId, daemon)
-    if (!(await refused(apiPort))) throw new Error('The daemon opened its TCP API.')
+    if (!options.enrolledHostId && !(await refused(apiPort)))
+      throw new Error('The daemon opened its TCP API.')
     return {
       root: layout.root,
       roots: { ...layout.roots, socket } as const,
