@@ -202,6 +202,7 @@ export interface BaselineLocalMachineStatus {
   }
   limits?: { folders: number; lanes: number; maxFolders: number; maxLanes: number }
   refusal?: { code: string; items?: string[]; count?: number }
+  readOnly?: true
 }
 
 export type BaselineLocalMachineAction =

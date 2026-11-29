@@ -58,9 +58,11 @@ async function scenario(daemon: LocalDaemon) {
 
 export type MigrationApp = Awaited<ReturnType<typeof scenario>>
 
-export const test = base.extend<{ migration: MigrationApp }>({
-  migration: async ({ browserName: _browserName }, use, info) => {
-    const daemon = await localDaemonFixture({ standby: true })
+export const test = base.extend<{ migration: MigrationApp; serviceStandby: boolean }>({
+  /** False: the service already runs lanes and holds the owner lock (N12, consent pending). */
+  serviceStandby: [true, { option: true }],
+  migration: async ({ serviceStandby }, use, info) => {
+    const daemon = await localDaemonFixture({ standby: serviceStandby })
     try {
       const app = await scenario(daemon)
       try {

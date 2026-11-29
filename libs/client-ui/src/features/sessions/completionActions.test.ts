@@ -1,8 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { SessionMeta } from '@shared/models'
-import { openSidebarConversation } from './completionActions'
+import { openSidebarConversation, useSavedConversation } from './completionActions'
 
-vi.mock('@/stores/sessions', () => ({ useSessionsStore: { getState: () => ({}) } }))
+const local = vi.hoisted(() => ({ readOnly: false, openDiskSession: vi.fn() }))
+vi.mock('@/stores/sessions', () => ({
+  useSessionsStore: { getState: () => ({ openDiskSession: local.openDiskSession }) },
+}))
+vi.mock('@/stores/localReadOnly', () => ({ localReadOnly: () => local.readOnly }))
 vi.mock('@/stores/remoteLanes', () => ({ alignLaneMachineFilter: vi.fn() }))
 vi.mock('@/stores/prompt', () => ({ promptChoice: vi.fn(), presentText: vi.fn() }))
 
@@ -20,4 +24,13 @@ it('does not require checkout restoration to read a removed lane', () => {
     'sessions:restoreWorktree',
     '/repo/.phosphor/worktrees/legacy',
   )
+})
+
+it('reads a lane’s saved conversation, with no pi, while This Mac is read-only', () => {
+  local.readOnly = true
+  const meta = { path: '/sessions/a.jsonl', cwd: '/repo' } as SessionMeta
+  openSidebarConversation('/repo', meta)
+  expect(useSavedConversation.getState()).toMatchObject({ meta, workspace: '/repo' })
+  expect(local.openDiskSession).not.toHaveBeenCalled()
+  local.readOnly = false
 })

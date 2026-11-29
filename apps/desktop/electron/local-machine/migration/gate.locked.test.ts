@@ -114,7 +114,9 @@ describe('launch gate, locked policy', () => {
       mode: 'in-app',
       migration: 'consent-needed',
       notice: 'other-daemon',
+      readOnly: true,
     })
+    expect(w.decide).toHaveBeenCalledWith('in-app', expect.anything(), { readOnly: true })
   })
 
   it('an unforeseen failure while deciding runs in-app, as before', async () => {
@@ -264,7 +266,9 @@ describe('launch gate, locked policy', () => {
       mode: 'in-app',
       migration: 'consent-needed',
       notice: 'other-daemon',
+      readOnly: true,
     })
+    expect(w.decide).toHaveBeenCalledWith('in-app', expect.anything(), { readOnly: true })
   })
 
   it('Retry with an authenticated standby service but no install record: records it, then relaunches', async () => {
@@ -341,7 +345,9 @@ describe('launch gate, locked policy', () => {
       mode: 'in-app',
       migration: 'consent-needed',
       notice: 'other-daemon',
+      readOnly: true,
     })
+    expect(w.decide).toHaveBeenCalledWith('in-app', expect.anything(), { readOnly: true })
   })
 
   it('an inventory that finishes after the budget publishes nothing', async () => {

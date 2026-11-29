@@ -70,3 +70,38 @@ it('names the refused action on the error', async () => {
     )
   }
 })
+
+it('read-only in-app refuses lane writes with a typed refusal and leaves other in-app work open', async () => {
+  const mode = await load()
+  mode.decideLocalRuntimeMode('in-app', { readOnly: true })
+  expect(mode.localRuntimeMode()).toBe('in-app')
+  expect(mode.inAppReadOnly()).toBe(true)
+  expect(() => mode.assertInAppRuntime('run pi in print mode')).not.toThrow()
+  expect(() => mode.decideLocalRuntimeMode('in-app')).not.toThrow()
+  expect(mode.inAppReadOnly()).toBe(true)
+  try {
+    mode.assertInAppLaneWrite('start an in-app lane')
+    expect.unreachable()
+  } catch (error) {
+    expect(error).toBeInstanceOf(mode.InAppRuntimeRefused)
+    expect(error).toMatchObject({
+      action: 'start an in-app lane',
+      reason: 'read-only',
+      message: mode.IN_APP_READ_ONLY,
+    })
+  }
+})
+
+it('lane writes are open in-app and refused in daemon mode', async () => {
+  const inApp = await load()
+  inApp.decideLocalRuntimeMode('in-app')
+  expect(inApp.inAppReadOnly()).toBe(false)
+  expect(() => inApp.assertInAppLaneWrite('edit a session file')).not.toThrow()
+  vi.resetModules()
+  const daemon = await load()
+  daemon.decideLocalRuntimeMode('daemon', access)
+  expect(daemon.inAppReadOnly()).toBe(false)
+  expect(() => daemon.assertInAppLaneWrite('edit a session file')).toThrow(
+    daemon.IN_APP_RUNTIME_REFUSED,
+  )
+})
