@@ -158,7 +158,9 @@ it('a refusal the user must fix: in-app, naming the folder, repo or routine and 
   await show()
   expect(el.textContent).toContain('/Users/me/link-to-app')
   expect(el.textContent).toContain('Remove the extra')
-  expect(el.textContent).toContain('next time Phosphor starts')
+  // An unchanged refusal is shown again, not retried, until Retry or a day passes.
+  expect(el.textContent).toContain('press Retry')
+  expect(el.textContent).not.toContain('next time Phosphor starts')
   expect(el.textContent).not.toContain('Couldn’t finish setting up')
   push({
     ...current,
