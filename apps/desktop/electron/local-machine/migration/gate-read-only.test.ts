@@ -81,3 +81,29 @@ it('retries a dropped probe three times before deciding', async () => {
   expect(await status(never)).toEqual(named)
   expect(never).toHaveBeenCalledTimes(4)
 })
+
+it('decides within its budget when the service never answers, and closes a late channel', async () => {
+  const owning = fakeService({ standby: false })
+  const close = vi.fn()
+  let openLate: (channel: OwnerChannel) => void = () => {}
+  const hanging = () =>
+    new Promise<OwnerChannel | null>((resolve) => {
+      openLate = resolve
+    })
+  const started = Date.now()
+  const found = await readOnlyStatus(
+    {
+      access: ACCESS,
+      openChannel: hanging,
+      lockHolder: holder,
+      ownershipRetryMs: 1,
+      ownershipBudgetMs: 50,
+    },
+    quitting,
+    NEXT,
+  )
+  expect(found).toEqual(named)
+  expect(Date.now() - started).toBeLessThan(1_000)
+  openLate({ ...owning.channel, close })
+  await vi.waitFor(() => expect(close).toHaveBeenCalled())
+})
