@@ -57,3 +57,11 @@ describe('createHaptics', () => {
     expect(ports.selection).not.toHaveBeenCalled()
   })
 })
+
+it('refuses passcode-only and weak-only enrollment without prompting', async () => {
+  for (const level of ['secret', 'biometric-weak'] as const) {
+    const { gate: g, authenticate } = gate({ level })
+    expect(await g.confirm('x')).toBe('unavailable')
+    expect(authenticate).not.toHaveBeenCalled()
+  }
+})
