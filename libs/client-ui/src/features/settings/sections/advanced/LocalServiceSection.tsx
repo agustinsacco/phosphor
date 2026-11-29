@@ -46,7 +46,66 @@ function installLine(install: LocalServiceInstall | undefined): string | null {
   }
 }
 
+function lockReason(status: LocalMachineStatus, button: Click) {
+  switch (status.blocked?.reason) {
+    case 'consent':
+      return (
+        <>
+          <p>{notice['other-daemon']}</p>
+          {button('consent-migration', 'Continue setup')}
+        </>
+      )
+    case 'unsupported':
+      return <p>The Phosphor service isn’t available for this computer yet.</p>
+    case 'failed':
+      return (
+        <>
+          <p>
+            {status.failure?.code === 'limits'
+              ? 'This Mac has more folders or lanes than the service can take (64 folders, 1,000 lanes).'
+              : 'Couldn’t move this Mac’s lanes to the Phosphor service.'}
+          </p>
+          {status.failure && (
+            <details>
+              <TooltipSummary>Setup details</TooltipSummary>
+              {status.failure.step}: {status.failure.code}
+            </details>
+          )}
+          {button('retry-migration', 'Retry')}
+          {button('export-diagnostics', 'Export diagnostics')}
+        </>
+      )
+    default:
+      return (
+        <>
+          <p role="status">{installLine(status.install) ?? 'Setting up the Phosphor service…'}</p>
+          {button('retry-migration', 'Retry')}
+        </>
+      )
+  }
+}
+
+/** Packaged builds: This Mac runs no lanes in Desktop until they move to the service. */
+function lockedRow(status: LocalMachineStatus, button: Click) {
+  const waiting = status.blocked?.waitingLanes
+  return (
+    <>
+      <p>
+        This Mac’s lanes are moving to the Phosphor service. Until they do, they don’t run in
+        Desktop; other machines still work.
+      </p>
+      {!!waiting && (
+        <p>
+          {waiting} {waiting === 1 ? 'lane is' : 'lanes are'} waiting to move. Nothing was deleted.
+        </p>
+      )}
+      {lockReason(status, button)}
+    </>
+  )
+}
+
 function migrationRow(status: LocalMachineStatus, button: Click) {
+  if (status.blocked) return lockedRow(status, button)
   if (status.mode === 'in-app' && status.migration === 'committed')
     return (
       <>
@@ -163,7 +222,7 @@ function ServiceCard({ machine, children }: { machine: string; children?: ReactN
       {label}
     </Button>
   )
-  const recovery = status?.mode === 'daemon' && status.service !== 'ready'
+  const recovery = status?.mode === 'daemon' && status.service !== 'ready' && !status.blocked
   const migration = status && migrationRow(status, button)
   const keyAccess = status?.ownerKeyAccess
   if (keyAccess || (!updating && (error || recovery || migration || message || action.error))) {
