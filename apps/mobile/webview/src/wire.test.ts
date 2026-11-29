@@ -91,4 +91,28 @@ describe('connectRealmWire', () => {
     expect(native.gaps).toEqual([])
     expect(native.of('invoke')).toMatchObject([{ channel: 'app:getPrefs', seq: 2 }])
   })
+
+  it('a post that fails partway through a message stops the wire', () => {
+    const native = createNativeEnd()
+    const wire = connectRealmWire(
+      {
+        ...native.relay,
+        post(text) {
+          if (text.includes('"type":"part"') && text.includes('"index":1'))
+            throw new Error('WebView gone')
+          native.relay.post(text)
+        },
+      },
+      DOC,
+    )
+    const failed = vi.fn()
+    wire.onFailure(failed)
+    native.ready()
+    const data = 'x'.repeat(2 * MOBILE_BRIDGE_LIMITS.envelopeBytes)
+    expect(() =>
+      wire.send({ type: 'invoke', channel: 'hosts:uploadAttachments', args: [data] }),
+    ).toThrow('WebView gone')
+    expect(failed).toHaveBeenCalledWith('invalid')
+    expect(() => wire.send({ type: 'ack', replyTo: 1 })).toThrow(/stopped/)
+  })
 })
