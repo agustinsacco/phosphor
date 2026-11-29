@@ -93,8 +93,8 @@ Brain state; it does not search other roots. Brain state is a `brain` entry, or 
 `brain-handover` entry holding anything but moves aborted before `verify`. Such a
 move never pinned the install or owned a Brain, so its exact aborted record, or the
 empty folder an aborted claim leaves, is history: it stays, and does not require a
-qualified bundle. A claim, any other state or entry, a link, a second hard link or a
-record that is not byte-for-byte the one `abort` writes still does. The Host, Desktop
+qualified bundle. A claim, any other state or entry, a link, an unreadable folder, a
+second hard link or a record that is not byte-for-byte the one `abort` writes still does. The Host, Desktop
 and the POSIX installer read it the same way.
 
 When Brain compatibility is required, the Host checks the candidate under the

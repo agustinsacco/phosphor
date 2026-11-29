@@ -240,7 +240,9 @@ aborted_before_verify() {
   case $2 in *[!0-9a-f-]*) return 1 ;; esac
   printf '%s\n' "$2" | LC_ALL=C grep -Eqx '[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}' || return 1
   handover_move=$1/$2
-  [ ! -L "$handover_move" ] && [ -d "$handover_move" ] || return 1
+  # An unreadable folder leaves its glob unexpanded, which must not read as empty.
+  [ ! -L "$handover_move" ] && [ -d "$handover_move" ] && [ -r "$handover_move" ] &&
+    [ -x "$handover_move" ] || return 1
   for handover_entry in "$handover_move"/* "$handover_move"/.[!.]* "$handover_move"/..?*; do
     [ -e "$handover_entry" ] || [ -L "$handover_entry" ] || continue
     [ "$handover_entry" = "$handover_move/state.json" ] || return 1
@@ -254,7 +256,7 @@ aborted_before_verify() {
   printf '%s\n' "$handover_line" | cmp -s - "$handover_record"
 }
 history_only_handover() {
-  [ ! -L "$1" ] && [ -d "$1" ] || return 1
+  [ ! -L "$1" ] && [ -d "$1" ] && [ -r "$1" ] && [ -x "$1" ] || return 1
   for handover_id in "$1"/* "$1"/.[!.]* "$1"/..?*; do
     [ -e "$handover_id" ] || [ -L "$handover_id" ] || continue
     aborted_before_verify "$1" "${handover_id##*/}" || return 1
