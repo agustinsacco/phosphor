@@ -138,3 +138,14 @@ it('regression: machine approvals use the shared confirm parser, so a non-string
     'Unreadable approval.',
   )
 })
+
+it('regression: a machine decision is sent once with replay off, so a reconnect cannot resend it', async () => {
+  const t = wire()
+  await t.approvals.decide(HOST, info(), true)
+  expect(t.send).toHaveBeenCalledExactlyOnceWith(
+    { type: 'ops.run', op: 'confirm.approve', args: { confirmId: info().confirmId } },
+    undefined,
+    undefined,
+    { replay: false },
+  )
+})
