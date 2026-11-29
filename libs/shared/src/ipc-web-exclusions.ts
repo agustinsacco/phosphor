@@ -53,4 +53,7 @@ const localRuntime = {
 export const LOCAL_MACHINE_WEB = {
   'app:localMachine': localRuntime,
   'app:localMachineAction': localRuntime,
+  // Drafts This Mac's move recovered live in Desktop's own preferences.
+  'app:recoveredDrafts': localRuntime,
+  'app:recoveredDraftAction': localRuntime,
 } as const

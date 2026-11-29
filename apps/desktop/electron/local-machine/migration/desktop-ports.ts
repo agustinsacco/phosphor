@@ -182,6 +182,21 @@ export function openServiceChannel(): Promise<OwnerChannel | null> {
   return access ? openOwnerChannel({ ...access, uid: process.getuid?.() }) : Promise.resolve(null)
 }
 
+/** The inputs a move plans from, as `fingerprint.ts` hashes them. */
+function moveFingerprint(userData: string): string {
+  return inputFingerprint({
+    userData,
+    routinesFile: routinesFileName(),
+    sessionsRoot: piSessionsRoot(),
+    folders: [
+      ...getPrefs().recentWorkspaces.map((w) => w.path),
+      ...listSandboxFolders(sandboxBase()).map((s) => s.path),
+    ],
+    sessionDir: sessionDirForCwd,
+    desktopVersion: app.getVersion(),
+  })
+}
+
 export function desktopGatePorts(postCommit: PostCommitSteps): GatePorts {
   const userData = app.getPath('userData')
   const permit = migrationPermit({ isPackaged: app.isPackaged, env: process.env })
@@ -213,18 +228,7 @@ export function desktopGatePorts(postCommit: PostCommitSteps): GatePorts {
     packaged: app.isPackaged,
     locked: lockedPolicy(),
     waitingLanes,
-    fingerprint: () =>
-      inputFingerprint({
-        userData,
-        routinesFile: routinesFileName(),
-        sessionsRoot: piSessionsRoot(),
-        folders: [
-          ...getPrefs().recentWorkspaces.map((w) => w.path),
-          ...listSandboxFolders(sandboxBase()).map((s) => s.path),
-        ],
-        sessionDir: sessionDirForCwd,
-        desktopVersion: app.getVersion(),
-      }),
+    fingerprint: () => moveFingerprint(userData),
     inventory: () =>
       scanInventory({
         scan,

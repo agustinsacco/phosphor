@@ -69,28 +69,45 @@ function RecoveredDraftList() {
       {message && <p role="alert">{message}</p>}
       <ul className="space-y-1">
         {list.drafts.map((draft) => (
-          <li key={draft.id} className="flex items-center gap-3">
-            <span className="text-text-secondary shrink-0">{draft.folder}</span>
-            <span className="min-w-0 flex-1 truncate">{draft.firstLine || 'Untitled draft'}</span>
-            <button
-              type="button"
-              disabled={!list.homeKey}
-              className="hover:bg-bg-tertiary rounded-md px-2 py-0.5"
-              onClick={() => void restore(draft)}
-            >
-              Restore
-            </button>
-            <button
-              type="button"
-              className="hover:bg-bg-tertiary rounded-md px-2 py-0.5"
-              onClick={() => void discard(draft)}
-            >
-              Discard
-            </button>
-          </li>
+          <RecoveredDraftRow
+            key={draft.id}
+            draft={draft}
+            canRestore={!!list.homeKey}
+            onRestore={() => void restore(draft)}
+            onDiscard={() => void discard(draft)}
+          />
         ))}
       </ul>
     </section>
+  )
+}
+
+function RecoveredDraftRow(props: {
+  draft: RecoveredDraftView
+  canRestore: boolean
+  onRestore: () => void
+  onDiscard: () => void
+}) {
+  return (
+    <li className="flex items-center gap-3">
+      <span className="text-text-secondary shrink-0">{props.draft.folder}</span>
+      <span className="min-w-0 flex-1 truncate">{props.draft.firstLine || 'Untitled draft'}</span>
+      <button
+        type="button"
+        disabled={!props.canRestore}
+        className="hover:bg-bg-tertiary rounded-md px-2 py-0.5"
+        onClick={props.onRestore}
+      >
+        Restore
+      </button>
+      <button
+        type="button"
+        className="hover:bg-bg-tertiary rounded-md px-2 py-0.5"
+        onClick={props.onDiscard}
+      >
+        Discard
+      </button>
+    </li>
   )
 }
 
