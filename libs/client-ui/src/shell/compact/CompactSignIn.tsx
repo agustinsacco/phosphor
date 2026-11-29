@@ -12,7 +12,7 @@ export function CompactSignIn({
   view: AccountView | null
   error: string | null
 }): React.JSX.Element {
-  const { installableApp } = usePlatform()
+  const { installableApp, cancelSignIn } = usePlatform()
   const [actionError, setActionError] = useState('')
   const [signingOut, setSigningOut] = useState(false)
   const signedOut = view?.account.status === 'signed-out' ? view.account : undefined
@@ -37,6 +37,18 @@ export function CompactSignIn({
       >
         Sign in with GitHub
       </Button>
+      {cancelSignIn && view?.account.status === 'signing-in' && (
+        <Button
+          onClick={() => {
+            setActionError('')
+            void window.phosphor
+              .invoke('account:cancelSignIn')
+              .catch(() => setActionError('Could not cancel sign-in. Try again.'))
+          }}
+        >
+          Cancel
+        </Button>
+      )}
       {warning && <p role="alert">{warning}</p>}
       {actionError && <p role="alert">{actionError}</p>}
       {signedOut?.notice === 'sign-out-unconfirmed' && (
