@@ -66,3 +66,21 @@ it.each([
   ])
     await expect(resolveId(id), id).rejects.toThrow()
 })
+
+it('rejects a foreign app after resolving relative and aliased imports', async () => {
+  const resolveId = await resolver({
+    ...webConfig,
+    resolve: {
+      ...webConfig.resolve,
+      alias: [
+        ...(webConfig.resolve?.alias as []),
+        { find: 'foreign-main', replacement: resolve(checkout, 'apps/host/src/main.ts') },
+      ],
+    },
+  })
+  const importer = resolve(checkout, 'apps/web/src/main.tsx')
+  for (const id of ['../../host/src/main.ts', 'foreign-main']) {
+    await expect(server!.pluginContainer.resolveId(id, importer)).rejects.toThrow('Foreign app')
+  }
+  expect((await resolveId(resolve(checkout, 'apps/web/src/main.tsx')))?.id).toBe(importer)
+})
