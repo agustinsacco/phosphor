@@ -31,6 +31,16 @@ describe('windowTitle', () => {
   })
 })
 
+it('keeps the named Codex limit in the dial caption and its full tooltip', () => {
+  const limit = window({
+    kind: 'weekly',
+    label: 'Reasoning pool · Weekly',
+    limit: { id: 'pool', name: 'Reasoning pool' },
+  })
+  expect(windowShortTitle(limit)).toBe('Reasoning pool · Weekly')
+  expect(windowTitle(limit)).toBe('Reasoning pool · Weekly')
+})
+
 describe('windowShortTitle', () => {
   it('fits under a dial, keeping the model name for the per-model window', () => {
     expect(windowShortTitle(window({}))).toBe('5-hour')

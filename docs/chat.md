@@ -1215,8 +1215,10 @@ Window labels come from `limit_window_seconds`, not primary/secondary order:
 some plans expose only a weekly primary. Dials show **percent used**, not the
 website's percent left, with reset countdowns. When supplied, workspace
 `spend_control.individual_limit` credit allowance renders remaining/total and
-its reset. Other credit balances, reset-credit redemption and model-specific
-additional limits are not displayed. These are account totals, not this
+its reset. Named `additional_rate_limits` show the same percent, duration and reset
+as the main windows. Each dial names the upstream limit (or its metered feature
+ID); Phosphor does not guess which models share a limit. Other credit balances
+and reset-credit redemption are not displayed. These are account totals, not this
 session's consumption. Main shares concurrent reads and caches successful
 HTTP results for 60 seconds, keyed by the current credential's fingerprint;
 auth is resolved on each read so another login cannot inherit the cache.
