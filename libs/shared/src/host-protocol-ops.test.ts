@@ -3,6 +3,7 @@ import { parseClientFrame } from './host-protocol'
 import {
   OPS_LIMITS,
   isOpName,
+  parseConfirmInfo,
   parseOpsJobData,
   parseOpsRunOp,
   parseOpsRunRequest,
@@ -150,5 +151,53 @@ describe('parseOpsRunResult', () => {
     const parsed = parseOpsRunResult(started)
     expect(parsed?.status === 'ok' && parseOpsJobData(parsed.data)).toStrictEqual({ jobId: 'j-1' })
     expect(parseOpsJobData({ jobId: 'a b' })).toBeNull()
+  })
+})
+
+describe('parseConfirmInfo', () => {
+  const INFO = {
+    confirmId: UUID,
+    digest: DIGEST,
+    state: 'pending',
+    origin: { kind: 'machine', label: 'Studio', lane: 'host:x/lane:y' },
+    op: 'archive.purge',
+    title: 'Purge archive',
+    message: 'Purge one archived lane.',
+    reason: 'Clean up',
+    items: [{ hostId: OTHER, op: 'archive.purge', ids: ['a'], labels: ['A'] }],
+    expiresAt: 1_900_000_000_000,
+    batchId: 'b',
+    dialogId: '',
+  }
+
+  it('keeps the frame, exact state and origin, reason and dialog id', () => {
+    expect(parseConfirmInfo(INFO)).toStrictEqual({
+      status: 'confirm',
+      confirmId: UUID,
+      digest: DIGEST,
+      title: INFO.title,
+      message: INFO.message,
+      items: INFO.items,
+      expiresAt: INFO.expiresAt,
+      op: INFO.op,
+      state: 'pending',
+      origin: { kind: 'machine', label: 'Studio' },
+      reason: 'Clean up',
+      dialogId: '',
+    })
+  })
+
+  it.each([
+    { state: ['pending'] },
+    { state: 'used' },
+    { origin: { kind: ['machine'], label: 'x' } },
+    { origin: { kind: 'machine' } },
+    { origin: null },
+    { reason: null },
+    { dialogId: 3 },
+    { op: 3 },
+    { items: [] },
+  ])('refuses %j', (change) => {
+    expect(parseConfirmInfo({ ...INFO, ...change })).toBeNull()
   })
 })
