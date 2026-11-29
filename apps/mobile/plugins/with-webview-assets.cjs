@@ -1,15 +1,35 @@
 const fs = require('node:fs')
 const path = require('node:path')
-const {
-  AndroidConfig,
-  IOSConfig,
-  withAndroidManifest,
-  withDangerousMod,
-  withXcodeProject,
-} = require('expo/config-plugins')
+const { IOSConfig, withDangerousMod, withXcodeProject } = require('expo/config-plugins')
 
 const folder = 'phosphor-realm'
 const manifest = 'phosphor-assets.json'
+
+// Native loaders share the same packaged route grammar and default-deny policy.
+// Match navigation/location.ts, excluding Brain and Terminal (not admitted in Expo v1).
+const id = '[A-Za-z0-9_-]{1,256}'
+const routes =
+  `^(?:/|/index\\.html|/unavailable|/(lanes|new|inbox)(/${id})?` +
+  `|/new/${id}/${id}|/lanes/${id}/${id}(/(chat|files|changes|artifacts|subagents))?` +
+  `|/pages/(machines|routines|skills|artifacts|archive|settings)(/${id})?)$`
+const csp =
+  "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+  "img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self'; connect-src 'none'; " +
+  "base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'"
+
+function canonical(file) {
+  try {
+    return fs.realpathSync(file)
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+    return path.join(canonical(path.dirname(file)), path.basename(file))
+  }
+}
+
+function contains(parent, child) {
+  const relative = path.relative(parent, child)
+  return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)
+}
 
 function collect(source, relative = '') {
   return fs.readdirSync(path.join(source, relative), { withFileTypes: true }).flatMap((entry) => {
@@ -27,12 +47,14 @@ function collect(source, relative = '') {
 function stage(projectRoot, destination) {
   const explicit = process.env.PHOSPHOR_REALM_DIST
   const source = path.resolve(projectRoot, explicit || 'webview/dist')
-  const relative = path.relative(source, destination)
-  if (relative === '' || (!relative.startsWith('../') && !path.isAbsolute(relative))) {
+  const actualSource = canonical(source)
+  const actualDestination = canonical(destination)
+  if (contains(actualSource, actualDestination) || contains(actualDestination, actualSource)) {
     throw new Error('Realm build must be outside its native destination')
   }
-  const files = !explicit && !fs.existsSync(source) ? [] : collect(source).sort()
-  if ((explicit || files.length) && !files.includes('index.html'))
+  const missing = !explicit && !fs.existsSync(source)
+  const files = missing ? [] : collect(source).sort()
+  if (!missing && !files.includes('index.html'))
     throw new Error('Realm build is missing index.html')
   fs.rmSync(destination, { recursive: true, force: true })
   fs.mkdirSync(destination, { recursive: true })
@@ -43,16 +65,11 @@ function stage(projectRoot, destination) {
   }
   fs.writeFileSync(
     path.join(destination, manifest),
-    JSON.stringify(files.map((file) => `/${file}`)),
+    JSON.stringify({ files: files.map((file) => `/${file}`), routes, csp }),
   )
 }
 
 module.exports = function withWebViewAssets(config) {
-  config = withAndroidManifest(config, (mod) => {
-    const activity = AndroidConfig.Manifest.getMainActivityOrThrow(mod.modResults)
-    activity.$['android:windowSoftInputMode'] = 'adjustResize'
-    return mod
-  })
   config = withDangerousMod(config, [
     'android',
     (mod) => {

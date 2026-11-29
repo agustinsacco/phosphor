@@ -15,24 +15,21 @@ final class RealmAssets: NSObject, WKURLSchemeHandler {
     {"trigger":{"url-filter":"^(blob:|data:)","resource-type":["image","media"]},"action":{"type":"ignore-previous-rules"}}
   ]
   """
-  private static let id = "[A-Za-z0-9_-]{1,256}"
-  private static let routes = "^(?:/|/index\\.html|/unavailable|/(lanes|new|inbox)(/\(id))?"
-    + "|/new/\(id)/\(id)|/lanes/\(id)/\(id)(/(chat|files|changes|artifacts|subagents))?"
-    + "|/pages/(machines|routines|skills|artifacts|archive|settings)(/\(id))?)$"
-  private static let csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-    + "img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self'; connect-src 'none'; "
-    + "base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'"
+  private struct Manifest: Decodable {
+    let files: Set<String>
+    let routes: String
+    let csp: String
+  }
   private let directory = Bundle.main.bundleURL.appendingPathComponent("phosphor-realm", isDirectory: true)
-  private lazy var paths: Set<String> = {
-    guard let bytes = try? Data(contentsOf: directory.appendingPathComponent("phosphor-assets.json")),
-          let files = try? JSONDecoder().decode([String].self, from: bytes) else { return [] }
-    return Set(files)
+  private lazy var manifest: Manifest? = {
+    guard let bytes = try? Data(contentsOf: directory.appendingPathComponent("phosphor-assets.json")) else { return nil }
+    return try? JSONDecoder().decode(Manifest.self, from: bytes)
   }()
-  var available: Bool { paths.contains("/index.html") }
+  var available: Bool { manifest?.files.contains("/index.html") == true }
 
-  static func isDocument(_ url: URL) -> Bool {
-    guard let path = bundlePath(url) else { return false }
-    return path.range(of: routes, options: .regularExpression) != nil
+  func isDocument(_ url: URL) -> Bool {
+    guard let path = Self.bundlePath(url), let routes = manifest?.routes else { return false }
+    return path.range(of: routes, options: .regularExpression) == (path.startIndex..<path.endIndex)
   }
 
   private static func bundlePath(_ url: URL) -> String? {
@@ -44,14 +41,14 @@ final class RealmAssets: NSObject, WKURLSchemeHandler {
 
   func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
     guard let url = task.request.url, task.request.httpMethod == "GET",
-          let path = Self.bundlePath(url) else { return refuse(task) }
-    let asset = Self.isDocument(url) ? "/index.html" : path
-    guard paths.contains(asset),
+          let path = Self.bundlePath(url), let manifest else { return refuse(task) }
+    let asset = isDocument(url) ? "/index.html" : path
+    guard manifest.files.contains(asset),
           let bytes = try? Data(contentsOf: directory.appendingPathComponent(String(asset.dropFirst())),
                                 options: .mappedIfSafe),
           let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [
             "Content-Type": Self.mime(asset),
-            "Content-Security-Policy": Self.csp,
+            "Content-Security-Policy": manifest.csp,
             "X-Content-Type-Options": "nosniff"
           ]) else { return refuse(task) }
     task.didReceive(response)

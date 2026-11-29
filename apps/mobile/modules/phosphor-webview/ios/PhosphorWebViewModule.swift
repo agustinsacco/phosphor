@@ -88,7 +88,7 @@ final class PhosphorWebView: ExpoView, WKNavigationDelegate, WKScriptMessageHand
   func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
     let allowed = action.targetFrame?.isMainFrame == true && action.request.httpMethod == "GET"
-      && action.request.url.map(RealmAssets.isDocument) == true && !action.shouldPerformDownload
+      && action.request.url.map(assets.isDocument) == true && !action.shouldPerformDownload
     decisionHandler(allowed ? .allow : .cancel)
   }
 
