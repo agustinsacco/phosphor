@@ -1,9 +1,18 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MACHINE_ID, planFacts } from './__fixtures__/plan-facts'
 import { fakeService } from './__fixtures__/fake-service'
+import { backupDirFor } from './backup'
 import { rollForward } from './commit'
 import {
   MIGRATION_DIR,
@@ -219,6 +228,34 @@ describe('runMigration', () => {
     expect((await runMigration(ports, { previous: null, machineId: MACHINE_ID })).kind).toBe(
       'committed',
     )
+  })
+
+  it('a new attempt removes the aborted attempt’s backup once its own is written', async () => {
+    const w = world()
+    const refused: RunnerPorts['scan'] = async (input) => ({
+      ...(await w.ports.scan(input)),
+      duplicateFolders: ['/x'],
+    })
+    const first = await runMigration(
+      { ...w.ports, scan: refused },
+      { previous: null, machineId: MACHINE_ID },
+    )
+    expect(first.kind).toBe('aborted')
+    const old = backupDirFor(w.ports.migrationDir, first.journal.migrationId)
+    expect(existsSync(old)).toBe(true)
+    const second = await runMigration(w.ports, { previous: first.journal, machineId: MACHINE_ID })
+    expect(second.kind).toBe('committed')
+    expect(existsSync(old)).toBe(false)
+    expect(existsSync(backupDirFor(w.ports.migrationDir, second.journal.migrationId))).toBe(true)
+  })
+
+  it('never removes the backup of a committed or reverted attempt', async () => {
+    const w = world()
+    const done = await runMigration(w.ports, { previous: null, machineId: MACHINE_ID })
+    const kept = backupDirFor(w.ports.migrationDir, done.journal.migrationId)
+    const reverted = { ...done.journal, state: 'reverted' as const }
+    await runMigration(w.ports, { previous: reverted, machineId: MACHINE_ID })
+    expect(existsSync(kept)).toBe(true)
   })
 
   it('a refused begin (another attempt staged) aborts with the service code', async () => {

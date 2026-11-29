@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeService } from './__fixtures__/fake-service'
 import {
   ACCESS,
@@ -223,6 +223,34 @@ describe('launch gate, locked policy', () => {
     const busy = createLaunchGate({ ...w.ports, openChannel: async () => owning.channel })
     await busy.run()
     expect(await busy.lockedRetry()).toBe('setup')
+  })
+
+  it('an unchanged refused inventory is not scanned again until it changes or the user retries', async () => {
+    const w = gateWorld()
+    const scan = vi.fn(async (input: Parameters<GatePorts['runner']['scan']>[0]) => ({
+      ...(await w.runner.ports.scan(input)),
+      duplicateFolders: ['/fixture/link-to-app'],
+    }))
+    let fingerprint = 'f1'
+    const ports = {
+      ...w.ports,
+      fingerprint: () => fingerprint,
+      runner: { ...w.runner.ports, scan },
+    }
+    const first = createLaunchGate(ports)
+    expect(await first.run()).toBe('in-app')
+    expect(scan).toHaveBeenCalledTimes(1)
+    const again = createLaunchGate(ports)
+    expect(await again.run()).toBe('in-app')
+    expect(scan).toHaveBeenCalledTimes(1)
+    expect(again.status()).toEqual(first.status())
+    expect(w.service.calls.filter((c) => c === 'owner.migrate.begin')).toHaveLength(0)
+    fingerprint = 'f2'
+    await createLaunchGate(ports).run()
+    expect(scan).toHaveBeenCalledTimes(2)
+    await createLaunchGate(ports).retry()
+    await createLaunchGate(ports).run()
+    expect(scan).toHaveBeenCalledTimes(3)
   })
 
   it('a break-glass revert keeps the in-app runtime for this release', async () => {
