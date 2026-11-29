@@ -592,11 +592,9 @@ The files live in `identity/` beside the config file, including when
   Login saves the key first, then the metadata, before printing the code.
   Approval commits the identity before removing these files. Expired, invalid or
   other-origin pending requests are discarded on the next login.
-- `.lock`: the pid, random ownership token and start time of a login or logout,
-  and the holder's process start time when readable. A complete, synced temporary
-  file is linked atomically into place. A live pid refuses another login or logout
-  with exit 75, unless both process start times are known and differ: that pid now
-  belongs to another process, and the lock is stale, by the owner lock's rule. Dead or invalid locks are
+- `.lock`: the pid, random ownership token and start time of a login or logout.
+  A complete, synced temporary file is linked atomically into place. A live pid
+  refuses another login or logout with exit 75. Dead or invalid locks are
   reclaimed under the `.lock-recovery` directory gate. A gate is waited on for
   at most one second, then exits 75. Only the process that created a gate
   removes it: a gate over 30 seconds old indicates a possible crash, and the message
@@ -985,8 +983,9 @@ the Host never writes on its own. They share one lock per Serve target,
 before the write, and on Linux checks the operator there before every write: a
 missing operator refuses with setup's text, `Run: sudo tailscale set --operator=<user>`.
 A second change waits for none: it exits 75 with "Another Tailscale change is
-running". A holder whose process is gone, or whose pid now belongs to another process, is
-reclaimed, as for the identity lock;
+running (pid N)", naming the lock file to remove if that pid is not phosphor
+(a crash whose pid was reused). A holder whose process is gone is reclaimed, as
+for the identity lock;
 a recovery folder a crash left behind names itself in the refusal (`rmdir <path>`).
 
 `machine.reach` publishes a [local service](local-service.md)'s route for the

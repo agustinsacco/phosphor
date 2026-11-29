@@ -266,6 +266,9 @@ describe('the Host-wide Tailscale lock', () => {
         const found = await runTailscale(context(), action, ports)
         expect(found).toMatchObject({ exitCode: 75 })
         expect(found.message).toContain('Another Tailscale change is running')
+        // A reused pid never clears on its own: the refusal names the pid and the file.
+        expect(found.message).toContain(`(pid ${process.pid})`)
+        expect(found.message).toContain('.tailscale-lock and retry')
         expect(ports.probe).not.toHaveBeenCalled()
       }
       expect((await runTailscale(context(), 'status', fake(ours))).exitCode).toBe(0)

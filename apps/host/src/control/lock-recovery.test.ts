@@ -43,17 +43,11 @@ afterEach(async () => {
   await rm(state.directory, { recursive: true, force: true })
 })
 
-it('parses the pid, token and start time from a valid snapshot', () => {
-  expect(parseLock(text)).toEqual({ pid: 456, token, processStart: null })
+it('parses only the pid and token from a valid snapshot', () => {
+  expect(parseLock(text)).toEqual({ pid: 456, token })
   expect(parseLock(JSON.stringify({ ...record, pid: 2147483647 }))).toEqual({
     pid: 2147483647,
     token,
-    processStart: null,
-  })
-  expect(parseLock(JSON.stringify({ ...record, processStart: 'start-a' }))).toEqual({
-    pid: 456,
-    token,
-    processStart: 'start-a',
   })
 })
 

@@ -3,7 +3,6 @@ import type { link } from 'node:fs/promises'
 import { isIsoTime } from '@phosphor/shared/control-api'
 import {
   acquireRecoveryGate as acquireLinkLockGate,
-  isLinkLockHolderLive,
   reclaimLinkLock,
   releaseLinkLock,
   snapshotLinkLock,
@@ -16,8 +15,6 @@ import { readIdentityFileSnapshot } from './identity'
 export interface LockPorts {
   pid: number
   isAlive: (pid: number) => boolean
-  /** The process's start time, so a reused pid reads as stale; absent decides on liveness alone. */
-  processStart?: (pid: number) => Promise<string | null>
   link?: typeof link
   lstat?: (path: string) => Promise<Stats>
   wait?: (ms: number) => Promise<void>
@@ -66,10 +63,12 @@ function refuseTailscaleLock(state: LockState, refusal: LinkLockRefusal<Identity
     )
   if (refusal.kind === 'directory')
     return new LockBusy(undefined, `Remove the directory ${state.path}, then retry.`)
-  return new LockBusy(
-    refusal.kind === 'held' ? refusal.holder.pid : undefined,
-    'Another Tailscale change is running. Try again in a moment.',
-  )
+  if (refusal.kind === 'held')
+    return new LockBusy(
+      refusal.holder.pid,
+      `Another Tailscale change is running (pid ${refusal.holder.pid}). Try again in a moment. If process ${refusal.holder.pid} is not phosphor, remove ${state.path} and retry.`,
+    )
+  return new LockBusy(undefined, 'Another Tailscale change is running. Try again in a moment.')
 }
 
 function refuseIdentityLock(state: LockState, refusal: LinkLockRefusal<IdentityLockRecord>) {
@@ -111,14 +110,12 @@ export function identityLinkLock(state: LockState): LinkLock<IdentityLockRecord>
     },
     read: () => readIdentityFileSnapshot(state.directory, state.uid, state.name),
     parse: parseLock,
-    isLive: (holder) => isLinkLockHolderLive(holder, state.ports),
+    isLive: (holder) => state.ports.isAlive(holder.pid),
     refuse: (refusal) => refuseIdentityLock(state, refusal),
   }
 }
 
-export function parseLock(
-  text: string,
-): { pid: number; token: string; processStart: string | null } | null {
+export function parseLock(text: string): { pid: number; token: string } | null {
   try {
     const value: unknown = JSON.parse(text)
     if (
@@ -135,18 +132,7 @@ export function parseLock(
       'startedAt' in value &&
       isIsoTime(value.startedAt)
     )
-      return {
-        pid: value.pid,
-        token: value.token,
-        // Older Hosts wrote no start time: liveness alone decides for them.
-        processStart:
-          'processStart' in value &&
-          typeof value.processStart === 'string' &&
-          value.processStart.length > 0 &&
-          value.processStart.length <= 256
-            ? value.processStart
-            : null,
-      }
+      return { pid: value.pid, token: value.token }
   } catch {
     /* Malformed locks can be recovered. */
   }
