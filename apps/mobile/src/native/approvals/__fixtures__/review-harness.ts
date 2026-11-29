@@ -46,9 +46,8 @@ export function confirmRecord(kind: Kind, change: Partial<ConfirmInfo> = {}): Co
 
 const ok = (data: unknown) => ({ status: 'ok', text: '', applies: 'now', data })
 
-/** A fake Host session, lane projection, biometric and native sheet around one ask. */
-export function reviewHarness(kind: Kind) {
-  const t = {
+function world(kind: Kind) {
+  return {
     kind,
     generation: 1,
     ready: true,
@@ -76,7 +75,10 @@ export function reviewHarness(kind: Kind) {
     sheets: [] as { title: string; message: string; approvable: boolean }[],
     reopened: [] as unknown[],
   }
-  const connection = {
+}
+
+function fakeConnection(t: ReturnType<typeof world>) {
+  return {
     snapshot: () => ({
       state: t.ready ? 'ready' : 'connecting',
       ops: true,
@@ -94,6 +96,12 @@ export function reviewHarness(kind: Kind) {
       return { requestId: 'r', status: 'done', data: ok({ ...t.record, state }) }
     }),
   } as unknown as HostConnection
+}
+
+/** A fake Host session, lane projection, biometric and native sheet around one ask. */
+export function reviewHarness(kind: Kind) {
+  const t = world(kind)
+  const connection = fakeConnection(t)
   let current: HostConnection | undefined = connection
   const pending = () =>
     t.dialogOpen
