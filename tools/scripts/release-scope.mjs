@@ -15,6 +15,7 @@ export const ALL_PROJECTS = [
   'brain-client',
   'brain-runtime',
   'memory-engine',
+  'mobile',
   'client-ui',
   'web',
   'control',

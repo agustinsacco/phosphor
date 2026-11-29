@@ -47,6 +47,7 @@ describe('actual Nx affected measurements (per-app inputs)', () => {
   const libraries = [
     'brain-client',
     'memory-engine',
+    'mobile',
     'client-ui',
     'web',
     'control',
@@ -76,6 +77,7 @@ describe('actual Nx affected measurements (per-app inputs)', () => {
       ['client-ui', 'desktop', 'control', 'web', 'site', 'tooling'],
     ],
     ['apps/web/src/main.tsx', ['web', 'site', 'tooling']],
+    ['apps/mobile/app/index.tsx', ['mobile', 'tooling']],
     ['apps/desktop/package-lock.json', desktop],
     ['tools/scripts/fix-node-pty.mjs', desktop],
     ['tools/scripts/install.sh', desktop],
@@ -100,6 +102,7 @@ describe('actual Nx affected measurements (per-app inputs)', () => {
         'control',
         'host',
         'host-client',
+        'mobile',
         'runtime',
         'brain-runtime',
         'web',
