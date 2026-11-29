@@ -163,6 +163,8 @@ export function createRemoteApi(options: RemoteApiOptions) {
     api,
     refresh,
     hosts,
+    /** Window 1's lane projection, for a trusted reviewer that reads dialogs by reference. */
+    lanes,
     control,
     hostsChanged: () => events.emit('hosts', undefined),
     dispose(beforeClear?: () => void) {
