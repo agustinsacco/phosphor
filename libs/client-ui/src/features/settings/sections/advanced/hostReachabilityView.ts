@@ -17,6 +17,8 @@ export interface HostReachabilityView {
   canMakeReachable: boolean
 }
 
+const LINUX_OPERATOR = 'sudo tailscale set --operator=$USER'
+
 /**
  * Whether other devices reach a machine this client already reaches. Until
  * then the Host gate explains the link, so this says nothing.
@@ -33,8 +35,11 @@ export function hostReachability(input: HostReachabilityInput): HostReachability
     tailscale !== 'missing' &&
     tailscale !== 'stopped' &&
     machineStatus(machine, now) !== 'down'
-  // This Mac's service has no `phosphor` command to type; its fix is the action or Tailscale.
   if (!reach.command || !(canMakeReachable || connection.local)) return { reach, canMakeReachable }
+  // Linux still needs setup's one-time operator setting before the action can publish.
+  if (machine.platform === 'linux' && reach.short === 'Not reachable yet')
+    return { reach: { ...reach, command: LINUX_OPERATOR }, canMakeReachable }
+  // This Mac's service has no `phosphor` command to type; its fix is the action or Tailscale.
   return {
     reach: { ...reach, command: undefined, detail: withoutCommand(reach.detail) },
     canMakeReachable,

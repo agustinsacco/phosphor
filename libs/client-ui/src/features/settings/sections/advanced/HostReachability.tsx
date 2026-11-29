@@ -25,6 +25,13 @@ export function HostReachability(): React.JSX.Element | null {
     allowed,
     now: (nowMs || Date.now()) + clockOffsetMs,
   })
+  // Any change in reachability returns the row to idle, so a later disable offers the action again.
+  const seen = `${record?.endpoint ?? ''}|${view?.reach.short ?? ''}`
+  const [seenBefore, setSeen] = useState(seen)
+  if (seenBefore !== seen) {
+    setSeen(seen)
+    setAttempt({ kind: 'idle' })
+  }
   if (!view) return null
   const { reach, canMakeReachable } = view
   const makeReachable = () => {
