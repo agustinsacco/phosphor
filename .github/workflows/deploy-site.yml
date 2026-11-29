@@ -25,6 +25,8 @@ on:
       - 'libs/client-ui/**'
       - 'libs/pi-extensions/**'
       - 'libs/host-client/**'
+      - 'libs/remote-api/**'
+      - 'tools/vite/**'
       - 'package.json'
       - 'package-lock.json'
       - 'tsconfig.base.json'

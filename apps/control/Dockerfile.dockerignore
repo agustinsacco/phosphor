@@ -31,6 +31,13 @@
 !libs/host-client/package.json
 !libs/host-client/src/
 !libs/host-client/src/**
+!libs/remote-api/
+!libs/remote-api/package.json
+!libs/remote-api/src/
+!libs/remote-api/src/**
+!tools/
+!tools/vite/
+!tools/vite/**
 !libs/client-ui/
 !libs/client-ui/package.json
 !libs/client-ui/src/

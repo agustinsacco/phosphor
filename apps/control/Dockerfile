@@ -29,6 +29,7 @@ COPY libs/shared/package.json ./libs/shared/
 COPY libs/session-runtime/package.json ./libs/session-runtime/
 COPY libs/pi-extensions/package.json ./libs/pi-extensions/
 COPY libs/host-client/package.json ./libs/host-client/
+COPY libs/remote-api/package.json ./libs/remote-api/
 COPY libs/client-ui/package.json ./libs/client-ui/
 RUN npm ci --ignore-scripts
 COPY apps/web/package*.json ./apps/web/
@@ -36,6 +37,8 @@ RUN npm ci --prefix apps/web --ignore-scripts
 COPY apps/web/ ./apps/web/
 COPY libs/shared/src/ ./libs/shared/src/
 COPY libs/host-client/src/ ./libs/host-client/src/
+COPY libs/remote-api/src/ ./libs/remote-api/src/
+COPY tools/vite/ ./tools/vite/
 COPY libs/client-ui/src/ ./libs/client-ui/src/
 # These self-contained wire helpers are shared with the UI, not a pi runtime.
 COPY libs/pi-extensions/pi-ext/lane-reload.ts libs/pi-extensions/pi-ext/swarm.ts libs/pi-extensions/pi-ext/subagent-snapshot.ts ./libs/pi-extensions/pi-ext/
