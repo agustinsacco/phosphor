@@ -15,6 +15,13 @@ jest.mock(
   },
 )
 
+// The real shell composes the native runtime; the route only picks which shell mounts.
+jest.mock('../src/shell/WebShell', () => ({
+  WebShell: function WebShell() {
+    return null
+  },
+}))
+
 const mockShell = jest.fn<'native' | 'web' | null, []>(() => 'native')
 jest.mock('../src/native/expo-account-ports', () => ({
   nativeConfig: () => {
@@ -36,7 +43,7 @@ describe('routes', () => {
   })
 
   it('index renders the WebView shell when shell is web', () => {
-    const { WebShell } = jest.requireActual('../src/shell/WebShell')
+    const { WebShell } = jest.requireMock('../src/shell/WebShell')
     const IndexRoute = jest.requireActual('../app/index').default
     mockShell.mockReturnValueOnce('web')
     expect(IndexRoute().type).toBe(WebShell)
