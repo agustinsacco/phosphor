@@ -190,6 +190,7 @@ export function useHostFilesSource(sessionId: string, workspacePath: string): Fi
       writeRefusal,
       refreshKey,
       native,
+      saveFiles,
       served,
     ],
   )
