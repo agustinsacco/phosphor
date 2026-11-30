@@ -186,3 +186,6 @@ subscriptions, so a lane opened again subscribes again.
   tries again.
 - The same owner relaunching keeps page storage; a first owner over `none` commits
   its tag without a reload. Without persistent broker storage every launch clears once.
+- `broker-storage.ts` is that persistent storage: one JSON record (at most 256 KiB) in
+  the app's document directory, read once at start and written behind, one write in
+  flight with later changes coalesced.
