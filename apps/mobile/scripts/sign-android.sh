@@ -27,8 +27,11 @@ debug=$(key_digest app/debug.keystore DEBUG_STORE_PASSWORD androiddebugkey)
 unset ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD
 apk=app/build/outputs/apk/release/app-release.apk
 aab=app/build/outputs/bundle/release/app-release.aab
-signature=$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk")
-actual=$(sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' <<< "$signature")
+signature=$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$apk")
+grep -qx 'Number of signers: 1' <<< "$signature"
+# New SDK tools label the certificate by scheme (e.g. "V2 Signer"), not just by number.
+actual=$(sed -nE 's/^(V[0-9.]+ Signer( #[0-9]+)?|Signer #[0-9]+) certificate SHA-256 digest: ([0-9a-f]+)$/\3/p' \
+  <<< "$signature" | sort -u)
 [[ "$actual" == "$expected" ]] || { echo '::error::APK certificate does not match the release key'; exit 1; }
 echo "APK certificate SHA-256: $actual"
 verification=$(jarsigner -verify "$aab")
