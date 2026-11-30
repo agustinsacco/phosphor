@@ -2,8 +2,8 @@ import { act } from 'react'
 import { BackHandler, Platform } from 'react-native'
 import { createRoot } from 'test-renderer'
 import type { NativeToRealm, RealmToNative } from '@phosphor/shared/mobile-bridge'
-import { RealmShell } from '../src/shell/RealmShell'
-import type { Broker, RealmEndpoint } from '../src/bridge/broker'
+import type { RealmEndpoint } from '../src/bridge/broker'
+import { RealmShell, type RealmBroker } from '../src/shell/RealmShell'
 
 type ViewProps = {
   onRealmMessage(event: { nativeEvent: { text: string } }): void
@@ -55,7 +55,7 @@ function fakeBroker() {
   const received: RealmToNative[] = []
   const disconnects = jest.fn()
   const admit = { value: true }
-  const broker: Pick<Broker, 'connect' | 'backRequest'> = {
+  const broker: RealmBroker = {
     connect(endpoint) {
       endpoints.push(endpoint)
       endpoint.onMessage((message) => {
@@ -80,7 +80,7 @@ const text = (root: Root, role: string) =>
     .concat(byRole(root, role)!.children.filter((c): c is string => typeof c === 'string'))
     .join('')
 
-async function mount(broker: Pick<Broker, 'connect' | 'backRequest'>) {
+async function mount(broker: RealmBroker) {
   const root = createRoot()
   await act(async () => root.render(<RealmShell broker={broker} />))
   return root

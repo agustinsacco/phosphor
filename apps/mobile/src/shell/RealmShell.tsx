@@ -2,7 +2,10 @@ import { MOBILE_BRIDGE_UPDATE, type RealmToNative } from '@phosphor/shared/mobil
 import { useEffect, useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { clearRealmStorage, RealmHost, type RealmHostHandle } from '../bridge/RealmHost'
-import type { Broker, RealmEndpoint } from './realm-types'
+import type { Broker, RealmEndpoint } from '../bridge/broker'
+
+/** What the shell needs of the broker (`createBroker`). */
+export type RealmBroker = Pick<Broker, 'connect' | 'backRequest'>
 
 type Failure = 'update' | 'unavailable' | 'stopped' | 'uncleared'
 const FAILURE_TEXT: Record<Failure, string> = {
@@ -27,6 +30,7 @@ interface ShellControls {
  */
 function createEndpoint(shell: ShellControls) {
   const handlers = new Set<(message: RealmToNative) => boolean>()
+  const starts = new Set<() => void>()
   let open = true
   const deliver = (sending: Promise<boolean> | undefined) => {
     void (sending ?? Promise.resolve(false)).then(
@@ -49,6 +53,10 @@ function createEndpoint(shell: ShellControls) {
       handlers.add(handler)
       return () => handlers.delete(handler)
     },
+    onDocumentStart(listener) {
+      starts.add(listener)
+      return () => starts.delete(listener)
+    },
     clearStorage: () => shell.clearStorage(),
     reload: () => shell.reload(),
   }
@@ -58,7 +66,11 @@ function createEndpoint(shell: ShellControls) {
     for (const handler of handlers) if (handler(message)) admitted = true
     return open && admitted
   }
-  return { endpoint, receive, close: () => (open = false) }
+  /** The native view began a top-level document (load start, reload, renderer restart). */
+  function started() {
+    if (open) for (const listener of starts) listener()
+  }
+  return { endpoint, receive, started, close: () => (open = false) }
 }
 
 /**
@@ -66,7 +78,7 @@ function createEndpoint(shell: ShellControls) {
  * An owner change clears the page storage with no view mounted, then reloads; a failed clear
  * keeps every document closed until the app restarts. A stopped realm offers Reload.
  */
-export function RealmShell({ broker }: { broker: Broker }) {
+export function RealmShell({ broker }: { broker: RealmBroker }) {
   const [document, setDocument] = useState(0)
   const [failure, setFailure] = useState<Failure>()
   // No view while the store is cleared, until the broker asks for the next document.
@@ -133,8 +145,9 @@ export function RealmShell({ broker }: { broker: Broker }) {
         if (reason === 'version') setFailure('update')
       }}
       onState={(state) => {
-        if (state === 'unavailable') setFailure('unavailable')
-        else if (state !== 'loading') setFailure('stopped')
+        if (state === 'loading') wire.current?.started()
+        else if (state === 'unavailable') setFailure('unavailable')
+        else setFailure('stopped')
       }}
       onBackRequest={() => broker.backRequest()}
     />
