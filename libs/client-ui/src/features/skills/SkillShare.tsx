@@ -19,6 +19,20 @@ import { useSkillCopy, type SkillCopy } from './useSkillCopy'
 
 type Share = ReturnType<typeof useSkillCopy>
 
+/** The Share menu's open state; opening it rereads each machine's skill names. */
+function useShareMenu(share: Share, machines: ReturnType<typeof useShareMachines>) {
+  const [open, setOpen] = useState(false)
+  const toggle = () => {
+    if (!open) {
+      // A finished copy gives way to the machine list; one in flight or waiting stays.
+      if (share.copy?.step === 'done' || share.copy?.step === 'failed') share.reset()
+      for (const machine of machines) if (machine.readable) void rereadSkillNames(machine.id)
+    }
+    setOpen(!open)
+  }
+  return { open, setOpen, toggle }
+}
+
 /**
  * Detail actions for sharing: Export, which keeps a zip on this device, and Share, which clones the skill into
  * another machine's global skills folder. The copy is independent: nothing stays linked.
@@ -39,16 +53,8 @@ export function SkillShareActions({
   const machines = useShareMachines(source)
   const presence = useSkillPresence(skill.name, machines)
   const share = useSkillCopy(skill, source)
-  const [open, setOpen] = useState(false)
+  const { open, setOpen, toggle } = useShareMenu(share, machines)
   const trigger = useRef<HTMLButtonElement>(null)
-  const toggle = () => {
-    if (!open) {
-      // A finished copy gives way to the machine list; one in flight or waiting stays.
-      if (share.copy?.step === 'done' || share.copy?.step === 'failed') share.reset()
-      for (const machine of machines) if (machine.readable) void rereadSkillNames(machine.id)
-    }
-    setOpen(!open)
-  }
   return (
     <>
       {onExport && (

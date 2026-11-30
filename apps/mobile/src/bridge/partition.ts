@@ -18,6 +18,61 @@ type Hash = (bytes: Uint8Array) => Promise<Uint8Array>
 export const realmOwnerTag = (owner: string, hash: Hash) =>
   sha256Hex(new TextEncoder().encode(`phosphor.mobile.owner.v1\0${owner}`), (bytes) => hash(bytes))
 
+interface PartitionState {
+  open: boolean
+  /** Each settle's run; a step from an older run changes nothing. */
+  run: number
+  /** A clear or a marker write is in flight: `retry` leaves it to finish. */
+  busy: boolean
+  /** The owner (or null, none) whose marker last admitted; undefined once closed. */
+  proven: string | null | undefined
+}
+
+/** Closing, admitting, and the two durable steps that may admit: a wipe and a first owner. */
+function partitionSteps(marker: OwnerMarker, slot: Slot, state: PartitionState) {
+  /** Synchronous: from here no document, not even the current page's `ready`, is admitted. */
+  function close() {
+    state.open = false
+    state.proven = undefined
+    slot.link?.forget()
+  }
+  function admit(owner: string | null) {
+    state.open = true
+    state.proven = owner
+    slot.link?.flush()
+    slot.link?.release()
+  }
+  async function durably(work: () => Promise<void>) {
+    state.busy = true
+    try {
+      await work()
+    } finally {
+      state.busy = false
+    }
+  }
+  async function wipe(mine: number, tag: string) {
+    const target = slot.endpoint
+    if (!target?.clearStorage || !target.reload) return
+    await durably(async () => {
+      await target.clearStorage!()
+      if (mine === state.run) await marker.write(tag)
+    })
+    if (mine !== state.run) return
+    state.open = true
+    target.reload()
+  }
+  async function adopt(mine: number, owner: string, tag: string) {
+    try {
+      await durably(() => marker.write(tag))
+    } catch (error) {
+      if (mine === state.run) close()
+      throw error
+    }
+    if (mine === state.run) admit(owner)
+  }
+  return { close, admit, wipe, adopt }
+}
+
 /**
  * Contract §3.5: page storage (the realm's localStorage) belongs to one owner, recorded by the
  * owner marker on its own durable path. Admission is closed until the marker proves the
@@ -33,55 +88,13 @@ export function createPartition(
   authority: () => Authority,
 ) {
   // Without a configuration there is no account, so no owner's storage can exist.
-  let open = !hash
-  let run = 0
-  /** A clear or a marker write is in flight: `retry` leaves it to finish. */
-  let busy = false
-  /** The owner (or null, none) whose marker last admitted; undefined once closed. */
-  let proven: string | null | undefined
-  /** Synchronous: from here no document, not even the current page's `ready`, is admitted. */
-  function close() {
-    open = false
-    proven = undefined
-    slot.link?.forget()
-  }
-  function admit(owner: string | null) {
-    open = true
-    proven = owner
-    slot.link?.flush()
-    slot.link?.release()
-  }
-  async function wipe(mine: number, tag: string) {
-    const target = slot.endpoint
-    if (!target?.clearStorage || !target.reload) return
-    busy = true
-    try {
-      await target.clearStorage()
-      if (mine === run) await marker.write(tag)
-    } finally {
-      busy = false
-    }
-    if (mine !== run) return
-    open = true
-    target.reload()
-  }
-  async function adopt(mine: number, owner: string, tag: string) {
-    busy = true
-    try {
-      await marker.write(tag)
-    } catch (error) {
-      if (mine === run) close()
-      throw error
-    } finally {
-      busy = false
-    }
-    if (mine === run) admit(owner)
-  }
+  const state: PartitionState = { open: !hash, run: 0, busy: false, proven: undefined }
+  const { close, admit, wipe, adopt } = partitionSteps(marker, slot, state)
   async function check(mine: number) {
     if (!hash || authority().phase === 'restoring') return
     const owner = authority().owner
     const want = owner ? await realmOwnerTag(owner, hash) : REALM_NO_OWNER
-    if (mine !== run || authority().owner !== owner) return
+    if (mine !== state.run || authority().owner !== owner) return
     const have = marker.read()
     if (have === want) return admit(owner)
     if (owner && have === REALM_NO_OWNER) return adopt(mine, owner, want)
@@ -90,14 +103,14 @@ export function createPartition(
   }
   function settle() {
     // Until this owner's marker is proven, nothing more reaches the adopted document.
-    if (hash && authority().owner !== proven) {
-      open = false
+    if (hash && authority().owner !== state.proven) {
+      state.open = false
       slot.link?.hold()
     }
-    check(++run).catch(() => undefined)
+    check(++state.run).catch(() => undefined)
   }
   return {
-    admitting: () => open,
+    admitting: () => state.open,
     /** `E++` after the link answered its calls at the epoch the realm still holds. */
     fence() {
       slot.link?.fence()
@@ -113,7 +126,7 @@ export function createPartition(
     settle,
     /** A closed partition tries again (a failed clear or write, or no realm when it settled). */
     retry() {
-      if (!open && !busy) settle()
+      if (!state.open && !state.busy) settle()
     },
   }
 }

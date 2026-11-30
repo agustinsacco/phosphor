@@ -119,6 +119,28 @@ function reopenIfPending(session: ReviewSession, ref: LaneRef, dialog: Pending) 
     session.deps.reopen?.(dialog.handle, dialog.request)
 }
 
+/** The first pinned fact of a lane review that moved, or null while it may still send. */
+function movedFact(
+  session: ReviewSession,
+  ref: LaneRef,
+  dialog: Pending,
+  generation: number,
+  deadline: number | null,
+): ChangedReason | null {
+  const { deps } = session
+  const c = dialog.connection
+  const now = deps.lanes().pendingDialog(1, ref.hostId, ref.laneId, ref.dialogId)
+  if (!session.current()) return 'pin-lost:authority'
+  if (!decidable(deps, ref.hostId, c, generation)) return 'pin-lost:connection'
+  if (!now || now.request !== dialog.request) return 'pin-lost:dialog'
+  if (now.connection !== c) return 'pin-lost:connection'
+  if (now.fence !== dialog.fence) return 'pin-lost:fence'
+  if (now.controller !== session.pin.client) return 'pin-lost:controller'
+  // Past the deadline `lostPin` reports `expired`, never this reason.
+  if (deadline !== null && deps.now() >= deadline) return 'pin-lost:authority'
+  return null
+}
+
 /**
  * Native review of one lane dialog by reference: the broker's projection supplies the dialog,
  * its freshness, fence and controller; a bound confirm is also matched to `confirm.info`. The
@@ -153,19 +175,7 @@ export async function reviewLaneDialog(
       reopenIfPending(session, ref, dialog)
     return verdict
   }
-  /** The first pinned fact that moved, or null while the review may still send. */
-  const moved = (): ChangedReason | null => {
-    const now = lanes.pendingDialog(1, ref.hostId, ref.laneId, ref.dialogId)
-    if (!session.current()) return 'pin-lost:authority'
-    if (!decidable(deps, ref.hostId, c, generation)) return 'pin-lost:connection'
-    if (!now || now.request !== dialog.request) return 'pin-lost:dialog'
-    if (now.connection !== c) return 'pin-lost:connection'
-    if (now.fence !== dialog.fence) return 'pin-lost:fence'
-    if (now.controller !== session.pin.client) return 'pin-lost:controller'
-    // Past the deadline `lostPin` reports `expired`, never this reason.
-    if (pin.deadline !== null && deps.now() >= pin.deadline) return 'pin-lost:authority'
-    return null
-  }
+  const moved = () => movedFact(session, ref, dialog, generation, pin.deadline)
   const lost = moved()
   if (lost) return lostPin(session, pin.deadline, lost)
   if (pin.record) {
