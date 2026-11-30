@@ -75,17 +75,21 @@ const positive = (value: unknown): value is number => uint(value) && value > 0
 const text = (value: unknown, limit: number) =>
   typeof value === 'string' && value.length > 0 && value.length <= limit
 
-function safeJson(value: unknown, depth = 0): boolean {
+const RESERVED_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
+/**
+ * Bounded depth and finite numbers both ways. `strictKeys` (realm → native only) also refuses
+ * reserved-word own keys: the realm is untrusted. Native payloads carry Host data keyed by
+ * arbitrary names (a Git status maps file paths), which `JSON.parse` keeps as own data
+ * properties, never prototypes, exactly as the PWA receives them.
+ */
+function safeJson(value: unknown, strictKeys: boolean, depth = 0): boolean {
   if (depth > 64) return false
   if (typeof value === 'number') return Number.isFinite(value)
-  if (Array.isArray(value)) return value.every((item) => safeJson(item, depth + 1))
+  if (Array.isArray(value)) return value.every((item) => safeJson(item, strictKeys, depth + 1))
   if (!object(value)) return true
   return Object.keys(value).every(
-    (key) =>
-      key !== '__proto__' &&
-      key !== 'constructor' &&
-      key !== 'prototype' &&
-      safeJson(value[key], depth + 1),
+    (key) => !(strictKeys && RESERVED_KEYS.has(key)) && safeJson(value[key], strictKeys, depth + 1),
   )
 }
 
@@ -232,7 +236,12 @@ export type BridgeDecode<T> =
 const invalid = { ok: false, reason: 'invalid' } as const
 const tooLarge = { ok: false, reason: 'too-large' } as const
 
-function parse<T>(raw: string, accepts: (value: Obj) => boolean): BridgeDecode<T> {
+/** `strictKeys` is the realm → native direction. */
+function parse<T>(
+  raw: string,
+  accepts: (value: Obj) => boolean,
+  strictKeys: boolean,
+): BridgeDecode<T> {
   let value: unknown
   try {
     value = JSON.parse(raw)
@@ -246,7 +255,7 @@ function parse<T>(raw: string, accepts: (value: Obj) => boolean): BridgeDecode<T
     !uint(value.epoch) ||
     !positive(value.seq) ||
     !accepts(value) ||
-    !safeJson(value)
+    !safeJson(value, strictKeys)
   )
     return invalid
   return { ok: true, message: value as T }
@@ -260,11 +269,11 @@ function fits(raw: string): boolean {
 }
 
 export function decodeRealmMessage(raw: string): BridgeDecode<RealmToNative> {
-  return fits(raw) ? parse(raw, realmMessage) : tooLarge
+  return fits(raw) ? parse(raw, realmMessage, true) : tooLarge
 }
 
 export function decodeNativeMessage(raw: string): BridgeDecode<NativeToRealm> {
-  return fits(raw) ? parse(raw, nativeMessage) : tooLarge
+  return fits(raw) ? parse(raw, nativeMessage, false) : tooLarge
 }
 
 /** One ordered stream per receiver; the broker also arbitrates cross-direction credit. */
@@ -316,6 +325,7 @@ export function createBridgeReassembler(direction: 'to-native' | 'to-realm') {
     const result = parse<RealmToNative | NativeToRealm>(
       raw,
       direction === 'to-native' ? realmMessage : nativeMessage,
+      direction === 'to-native',
     )
     if (!result.ok) return result
     const msg = result.message

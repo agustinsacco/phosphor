@@ -4,6 +4,10 @@ The native view transports JSON text, not executable source. `@phosphor/shared/m
 owns the wire envelope and byte limits, not channel authorization. The bridge accepts
 no credentials and the broker must independently decode and authorize admitted
 channel arguments/results, event topics, reviews and effects before any side effect.
+Both directions bound nesting depth and refuse non-finite numbers. Only realm → native
+payloads also refuse the own keys `__proto__`, `constructor` and `prototype`; native → realm
+payloads carry Host data keyed by arbitrary names (a Git status maps file paths), which
+`JSON.parse` keeps as plain own properties, as the PWA receives them.
 The RN entry does not mount the realm yet.
 
 | Input                            | Required receiver transition                                                                                                                             |
