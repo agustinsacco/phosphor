@@ -90,8 +90,29 @@ There is no app icon yet; builds use Expo's default.
 
 ## Packaged realm transport
 
-The default screen still uses the RN shell. The offline `RealmHost` view is
-available for the bundled DOM shell. Before prebuild, put the realm build in
+`expo.extra.phosphor.shell` picks the phone shell: `native` (the default, and every
+production build today) keeps the RN screens, while `web` hosts the shared compact shell
+in the packaged realm (`src/shell/`). Until the web shell's broker is wired in, `web`
+shows a "This build’s phone shell isn’t available yet" screen. Any other value makes
+the configuration invalid.
+
+`webview/` is the realm itself: `main.tsx` installs a forwarding `window.phosphor`
+(`webview/src/stub.ts`) before any UI loads, then renders `CompactApp` with the Expo
+platform. The page holds no credential, grant or verdict. It speaks bridge v1 only
+(`webview/src/wire.ts`), serves the image clipboard itself, and sends approvals
+(`confirm.approve`/`confirm.deny`, and every reply to a confirm or select dialog it
+was shown) as `approval.review` references for native review
+(`webview/src/approvals.ts`). Its
+Vite build refuses broker, remote-adapter, Host-transport and test-fake modules, and
+its CSP is the native loader's (`test/realm-policy.test.ts`). Build it with
+`npm run build:webview` before a web-shell build; it needs the repository's root
+install, never `apps/web`. Native-shell builds (EAS included) never run it. On sign-out
+or an owner change the shell unmounts the realm, deletes the WebView's data store
+(`clearRealmStorage`) and only then loads the next document; if the clear fails, no
+document opens until the app restarts. `webview/playwright.config.ts` runs the real entry in
+Chromium and WebKit over an in-page fake broker and the shared fake Host.
+
+Before prebuild, put the realm build in
 `webview/dist` or set `PHOSPHOR_REALM_DIST` (absolute or relative to this app).
 Without the default directory the view reports `unavailable`; an explicit path
 must contain `index.html`. The config plugin copies only regular package files,
@@ -123,7 +144,8 @@ broker yet; its fencing, page-storage and background rules are in
 ## What the app does
 
 **Configuration.** `app.json` `expo.extra.phosphor` holds public values only: the
-Control origin, Supabase's URL and publishable key, and `nativePush` (`false`).
+Control origin, Supabase's URL and publishable key, `nativePush` (`false`) and the
+optional `shell` (`native` or `web`).
 `src/native/config.ts` refuses a secret key, a non-https origin or a malformed flag.
 
 **Sign-in.** GitHub through Supabase PKCE in the system browser
@@ -253,12 +275,13 @@ None of this is done or verified by the repository:
 
 ## Code boundaries
 
-The mobile bundle may use repository code only from `@phosphor/shared` and
-`@phosphor/host-client`. `metro.boundary.js` enforces this in Metro's
-`resolveRequest`, so a violation fails `npm start` and `npm run bundle`:
+The mobile bundle may use repository code only from `@phosphor/shared`,
+`@phosphor/host-client` and `@phosphor/remote-api` (the broker's remote adapter).
+`metro.boundary.js` enforces this in Metro's `resolveRequest`, so a violation fails
+`npm start` and `npm run bundle`:
 
-- `@phosphor/shared/*` and `@phosphor/host-client/*` resolve through the
-  package's `exports`. An unexported subpath is refused.
+- `@phosphor/shared/*`, `@phosphor/host-client/*` and `@phosphor/remote-api` resolve
+  through the package's `exports`. An unexported subpath is refused.
 - Every other `@phosphor/*` package and the `@/` and `@shared/` aliases are refused.
 - Node built-ins (`fs`, `node:crypto`, …) are refused from app and library source.
 - Test-only files (`*.test.*`, `__fixtures__/`, `host-protocol-testing`) are refused.
@@ -267,12 +290,10 @@ The mobile bundle may use repository code only from `@phosphor/shared` and
   libraries' npm dependencies at the same ranges (`typebox`, `luxon`,
   `cron-parser`), and `tsconfig.json` `paths` points tsc at them.
   `test/shared-dependencies.test.ts` checks both.
-- Metro watches only `libs/shared` and `libs/host-client`. Expo's `tsconfigPaths`
-  is off, so Metro resolution has one owner: the boundary.
-- The broker in `src/bridge/` also imports `@phosphor/remote-api`. tsc resolves it
-  through `tsconfig.json` `paths`; Vitest resolves it through the root alias. The
-  default RN entry does not reach the broker, so the boundary does not admit that
-  package yet.
+- `webview/` (the realm, built by Vite) is refused and blocked from Metro's crawl.
+- Metro watches only `libs/shared`, `libs/host-client` and `libs/remote-api`. Expo's
+  `tsconfigPaths` is off, so Metro resolution has one owner: the boundary.
+- The broker in `src/bridge/` imports `@phosphor/remote-api`, which the boundary admits.
 
 ## Real-device acceptance
 

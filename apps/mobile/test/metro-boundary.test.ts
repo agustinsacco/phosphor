@@ -132,10 +132,41 @@ describe('resolveMobileRequest', () => {
     ).toThrow(MobileBoundaryError)
   })
 
-  it('watches only the two shared packages', () => {
+  it('watches only the three shared packages', () => {
     expect(watchFolders.map((dir) => path.relative(repoRoot, dir)).sort()).toEqual([
       'libs/host-client',
+      'libs/remote-api',
       'libs/shared',
     ])
+  })
+
+  it('admits @phosphor/remote-api exports for the broker', () => {
+    const metro = fakeMetro()
+    expect(
+      resolveMobileRequest(context(fromApp), '@phosphor/remote-api', 'android', metro.resolve),
+    ).toEqual({ type: 'sourceFile', filePath: path.join(repoRoot, 'libs/remote-api/src/index.ts') })
+  })
+
+  it('still refuses @phosphor/client-ui: the shared UI runs only in the WebView realm', () => {
+    expect(() =>
+      resolveMobileRequest(
+        context(fromApp),
+        '@phosphor/client-ui/compact',
+        'ios',
+        fakeMetro().resolve,
+      ),
+    ).toThrow(/only @phosphor\/shared, @phosphor\/host-client and @phosphor\/remote-api/)
+  })
+
+  it('refuses the WebView realm sources and build: Vite bundles them separately', () => {
+    for (const file of ['webview/main.tsx', 'webview/dist/assets/index.js'])
+      expect(() =>
+        resolveMobileRequest(
+          context(fromApp),
+          '../anything',
+          'ios',
+          fakeMetro(path.join(appRoot, file)).resolve,
+        ),
+      ).toThrow(/WebView realm/)
   })
 })

@@ -32,6 +32,7 @@ export default defineConfig({
       'apps/desktop/electron/**/*.test.ts',
       'apps/host/src/**/*.test.ts',
       'apps/mobile/src/**/*.test.ts',
+      'apps/mobile/webview/src/**/*.test.ts',
       'apps/control/src/**/*.test.ts',
       'apps/web/*.test.ts',
       'apps/web/src/**/*.test.ts',
@@ -52,6 +53,7 @@ export default defineConfig({
       // Release-pipeline shell helpers that CI depends on.
       'tools/scripts/**/*.test.ts',
       'tools/host-release/**/*.test.ts',
+      'tools/mobile-e2e/bench/*.test.ts',
       // Relocated suites coexist with adjacent tests during the migration.
       'apps/desktop/test/**/*.{test.ts,test.tsx}',
       'apps/host/test/**/*.test.ts',

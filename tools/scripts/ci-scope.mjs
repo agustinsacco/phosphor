@@ -12,6 +12,8 @@ import { ALL_PROJECTS } from './release-scope.mjs'
 export const JOB_PROJECTS = {
   e2e: ['desktop'],
   web: ['web'],
+  // The Expo WebView realm's Playwright suite, in the web job's browser matrix.
+  realm: ['mobile'],
   control: ['control', 'schema'],
   site: ['site'],
 }

@@ -101,7 +101,7 @@ const dependencies = {
   'memory-engine': ['shared'],
   'client-ui': ['shared', 'pi-extensions'],
   web: ['client-ui', 'host-client', 'remote-api', 'shared', 'host', 'control'],
-  mobile: ['host-client', 'remote-api', 'shared'],
+  mobile: ['client-ui', 'host-client', 'remote-api', 'shared'],
   desktop: [
     'runtime',
     'shared',

@@ -172,7 +172,8 @@ describe('comprehensive typecheck runner', () => {
     })
     expect(typecheckProjects).toContain('libs/brain-runtime/tsconfig.json')
     expect(typecheckProjects).toContain('apps/mobile/tsconfig.tests.json')
-    expect(typecheckProjects).toHaveLength(25)
+    expect(typecheckProjects).toContain('apps/mobile/webview/tsconfig.json')
+    expect(typecheckProjects).toHaveLength(26)
   })
 
   it.each([

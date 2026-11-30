@@ -29,6 +29,7 @@ jobs:
     outputs:
       e2e: ${{ steps.scope.outputs.e2e }}
       web: ${{ steps.scope.outputs.web }}
+      realm: ${{ steps.scope.outputs.realm }}
       control: ${{ steps.scope.outputs.control }}
       site: ${{ steps.scope.outputs.site }}
     steps:
@@ -46,7 +47,7 @@ jobs:
           if npm ci --ignore-scripts --no-audit --no-fund > /dev/null; then
             node tools/scripts/ci-scope.mjs "${{ github.event_name }}" >> "$GITHUB_OUTPUT"
           else
-            printf '%s=true\n' e2e web control site >> "$GITHUB_OUTPUT"
+            printf '%s=true\n' e2e web realm control site >> "$GITHUB_OUTPUT"
           fi
 
   # Linux runs the whole Desktop suite on every event. macOS runs only the tests
@@ -163,6 +164,10 @@ jobs:
       - name: Verify Expo routes and platform bundles
         run: npm test --prefix apps/mobile -- --runInBand && npm run bundle --prefix apps/mobile
 
+      # The packaged WebView realm (Vite, from the root install), with its import bans.
+      - name: Build the Expo WebView realm
+        run: npm run build:webview --prefix apps/mobile
+
       # Includes the all-file coverage audit, Host, Control and the site check.
       - name: Typecheck
         run: npm run typecheck
@@ -219,7 +224,7 @@ jobs:
   web-e2e:
     name: Web · ${{ matrix.browser }}
     needs: changes
-    if: needs.changes.outputs.web == 'true'
+    if: needs.changes.outputs.web == 'true' || needs.changes.outputs.realm == 'true'
     runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 15
     strategy:
@@ -240,6 +245,7 @@ jobs:
       - name: Install ${{ matrix.browser }}
         run: npx playwright install ${{ matrix.browser }}
       - name: Browser acceptance (${{ matrix.browser }})
+        if: needs.changes.outputs.web == 'true'
         run: npm run test:e2e:web -- --project=${{ matrix.browser }}
         env:
           # Node sizes its default heap from the runner's cgroup memory limit,
@@ -253,6 +259,19 @@ jobs:
         with:
           name: web-browser-results-${{ matrix.browser }}
           path: ${{ runner.temp }}/web-e2e/results/
+          retention-days: 7
+      # The shared compact shell through the Expo realm entry, under the packaged realm's CSP.
+      - name: Expo realm acceptance (${{ matrix.browser }})
+        if: needs.changes.outputs.realm == 'true'
+        working-directory: apps/mobile/webview
+        run: npx playwright test --config playwright.config.ts --project=${{ matrix.browser }}
+        env:
+          REALM_E2E_EVIDENCE: ${{ runner.temp }}/realm-e2e
+      - uses: actions/upload-artifact@v4
+        if: always() && needs.changes.outputs.realm == 'true'
+        with:
+          name: realm-browser-results-${{ matrix.browser }}
+          path: ${{ runner.temp }}/realm-e2e/results/
           retention-days: 7
 
   control-schema:

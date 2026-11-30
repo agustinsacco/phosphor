@@ -70,7 +70,7 @@ only lints changed files. Its rules are per-file and untyped; the typed rules ru
 Desktop/Host/Control/Web builds and Desktop/browser e2e, with a PASS/FAIL summary and log file.
 `SKIP_E2E=1` skips only e2e, never builds. `npm run check:pr` is the pre-PR
 check: typecheck, lint, formatting, the size ratchet and unit tests, then only the
-Desktop and Web e2e spec files the branch changes against `origin/main`
+Desktop, Web and Expo realm (`apps/mobile/webview/e2e`) e2e spec files the branch changes against `origin/main`
 (committed, uncommitted or new); `SKIP_E2E=1` skips those too. E2E exercises the Electron app against
 the pi stub; packaging builds are not part of unit validation.
 
@@ -315,12 +315,13 @@ Linux CI uses the project's three `[self-hosted, Linux, X64]` runners. The
 macOS e2e leg and the full nightly suite run only on GitHub-hosted `macos-15`.
 Each job installs what it needs and runs each mandatory command exactly once:
 
-- `changes`: on a pull request, which app jobs (`e2e`, `web-e2e`,
-  `control-schema`, `site`) the PR affects, from Nx
+- `changes`: on a pull request, which app jobs (`e2e`, `web-e2e` for Web or the
+  Expo realm, `control-schema`, `site`) the PR affects, from Nx
   (`tools/scripts/ci-scope.mjs`). Main pushes, workflow edits and any doubt run
   them all; `checks` and `unit` never wait on it.
 - `checks`: root, site and mobile installs, the mobile Jest suites and both Expo
   platform bundles (`npm test --prefix apps/mobile -- --runInBand && npm run bundle --prefix apps/mobile`),
+  the packaged WebView realm build (`npm run build:webview --prefix apps/mobile`),
   comprehensive typecheck (including the all-file audit and both mobile projects),
   `npm run lint` (ESLint, typed oxlint, dead mocks), `npx prettier --check .`,
   then the size ratchet.
@@ -330,7 +331,8 @@ Each job installs what it needs and runs each mandatory command exactly once:
   jobs' writeback and timed tests out. Desktop e2e keeps a disk `TMPDIR`,
   because `gio trash` refuses tmpfs.
 - `web-e2e`: the browser acceptance suite, one leg per engine (Chromium,
-  WebKit), each installing only its own browser. Like Desktop it retries a
+  WebKit), each installing only its own browser. When the phone app is affected the
+  same legs also run the Expo realm's suite (`apps/mobile/webview/playwright.config.ts`). Like Desktop it retries a
   failed test once on CI and reports it as flaky. It sets Node's heap to 4 GB:
   Node otherwise sizes it from the runner's cgroup memory limit, and the Web
   build in its global setup outgrew the result.

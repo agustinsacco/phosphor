@@ -3,7 +3,7 @@ import { ciScope, JOB_PROJECTS } from './ci-scope.mjs'
 
 const head = 'a'.repeat(40)
 const base = 'b'.repeat(40)
-const ALL = { e2e: true, web: true, control: true, site: true }
+const ALL = { e2e: true, web: true, realm: true, control: true, site: true }
 
 function runner({
   files = ['apps/site/src/pages/index.astro'],
@@ -33,16 +33,26 @@ describe('ciScope', () => {
     expect(ciScope('pull_request', runner()).jobs).toEqual({
       e2e: false,
       web: false,
+      realm: false,
       control: false,
       site: true,
     })
     expect(
       ciScope('pull_request', runner({ projects: ['desktop', 'control', 'web', 'tooling'] })).jobs,
-    ).toEqual({ e2e: true, web: true, control: true, site: false })
+    ).toEqual({ e2e: true, web: true, realm: false, control: true, site: false })
     expect(ciScope('pull_request', runner({ projects: ['schema', 'tooling'] })).jobs).toEqual({
       e2e: false,
       web: false,
+      realm: false,
       control: true,
+      site: false,
+    })
+    // The Expo WebView realm's browser suite runs whenever the phone app is affected.
+    expect(ciScope('pull_request', runner({ projects: ['mobile', 'tooling'] })).jobs).toEqual({
+      e2e: false,
+      web: false,
+      realm: true,
+      control: false,
       site: false,
     })
   })
@@ -50,7 +60,7 @@ describe('ciScope', () => {
   it('skips every optional job for a docs-only PR', () => {
     expect(
       ciScope('pull_request', runner({ files: ['docs/README.md'], projects: ['tooling'] })).jobs,
-    ).toEqual({ e2e: false, web: false, control: false, site: false })
+    ).toEqual({ e2e: false, web: false, realm: false, control: false, site: false })
   })
 
   it.each([
@@ -64,6 +74,6 @@ describe('ciScope', () => {
   })
 
   it('names one job per optional CI job', () => {
-    expect(Object.keys(JOB_PROJECTS).sort()).toEqual(['control', 'e2e', 'site', 'web'])
+    expect(Object.keys(JOB_PROJECTS).sort()).toEqual(['control', 'e2e', 'realm', 'site', 'web'])
   })
 })

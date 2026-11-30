@@ -5,5 +5,5 @@
   "sourceRoot": "apps/mobile/src",
   "projectType": "application",
   "tags": ["scope:client"],
-  "implicitDependencies": ["host-client", "remote-api", "shared"]
+  "implicitDependencies": ["client-ui", "host-client", "remote-api", "shared"]
 }

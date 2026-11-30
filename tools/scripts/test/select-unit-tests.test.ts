@@ -31,7 +31,7 @@ const unit = () => ({
 })
 
 describe('select-unit-tests explicit unit selection', () => {
-  it('loads project roots from project.json plus the documented release-tools exception', () => {
+  it('loads project roots from project.json plus the documented tool exceptions', () => {
     const directory = mkdtempSync(join(tmpdir(), 'unit-projects-'))
     try {
       for (const [name, path] of [
@@ -43,7 +43,7 @@ describe('select-unit-tests explicit unit selection', () => {
       }
       expect(loadProjectRoots(directory)).toEqual([
         { name: 'host', roots: ['apps/host'] },
-        { name: 'tooling', roots: ['tools/scripts', 'tools/host-release'] },
+        { name: 'tooling', roots: ['tools/scripts', 'tools/host-release', 'tools/mobile-e2e'] },
       ])
     } finally {
       rmSync(directory, { recursive: true, force: true })

@@ -4,7 +4,7 @@ import {
   type NativeToRealm,
   type RealmToNative,
 } from '@phosphor/shared/mobile-bridge'
-import { requireNativeView } from 'expo'
+import { requireNativeModule, requireNativeView } from 'expo'
 import {
   useEffect,
   useEffectEvent,
@@ -16,7 +16,11 @@ import {
 import { BackHandler, Platform, type ViewProps } from 'react-native'
 
 type RealmState = 'loading' | 'unavailable' | 'terminated' | 'stalled'
-export type RealmHostHandle = { send(message: NativeToRealm): Promise<boolean> }
+export type RealmHostHandle = {
+  send(message: NativeToRealm): Promise<boolean>
+  /** Already-serialized `NativeToRealm` text (the broker's own encoding), sent as is. */
+  post(text: string): Promise<boolean>
+}
 type NativeViewHandle = { send(text: string): Promise<boolean> }
 
 type NativeProps = ViewProps & {
@@ -26,6 +30,14 @@ type NativeProps = ViewProps & {
 }
 
 const NativeRealm = requireNativeView<NativeProps>('PhosphorWebView')
+
+/**
+ * Deletes the realm's page storage (DOM storage, IndexedDB, cookies, caches) from the native
+ * WebView data store. Call it with no realm view mounted, so no page writes behind it.
+ */
+export function clearRealmStorage(): Promise<void> {
+  return requireNativeModule<{ clearStorage(): Promise<void> }>('PhosphorWebView').clearStorage()
+}
 
 type RealmHostProps = ViewProps & {
   ref?: Ref<RealmHostHandle>
@@ -109,6 +121,9 @@ export function RealmHost({
     () => ({
       async send(message) {
         return (await native.current?.send(JSON.stringify(message))) ?? false
+      },
+      async post(text) {
+        return (await native.current?.send(text)) ?? false
       },
     }),
     [],

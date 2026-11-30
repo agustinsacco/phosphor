@@ -1,0 +1,26 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["node", "vite/client"],
+    "allowImportingTsExtensions": true,
+    // The React Native app's own node_modules sit nearer than the repository install the
+    // page bundles (vite.config.mts pins the same packages). Base paths are repeated.
+    "paths": {
+      "react": ["../../../node_modules/@types/react"],
+      "react/*": ["../../../node_modules/@types/react/*"],
+      "react-dom": ["../../../node_modules/@types/react-dom"],
+      "react-dom/*": ["../../../node_modules/@types/react-dom/*"],
+      "csstype": ["../../../node_modules/csstype"],
+      "@phosphor/remote-api": ["../../../libs/remote-api/src/index.ts"],
+      "@phosphor/remote-api/*": ["../../../libs/remote-api/src/*"],
+      "@phosphor/host-client/*": ["../../../libs/host-client/src/*"],
+      "@phosphor/shared/*": ["../../../libs/shared/src/*"],
+      "@shared/*": ["../../../libs/shared/src/*"],
+      "@/*": ["../../../libs/client-ui/src/*"]
+    }
+  },
+  "include": ["./**/*.ts", "./**/*.tsx", "./**/*.mts"],
+  "exclude": ["dist", "node_modules"]
+}

@@ -49,6 +49,7 @@ function setup(options: { nativePush?: boolean } = {}) {
       controlUrl: CONTROL,
       supabase: TARGET,
       nativePush: options.nativePush ?? false,
+      shell: 'native',
     },
     fetch: impl,
     random: nodeRandom,

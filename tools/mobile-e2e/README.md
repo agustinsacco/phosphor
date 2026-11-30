@@ -25,6 +25,12 @@ python3 "$here/flow.py"
   receipts, lifecycle and local authentication. APK package `works.phosphor.mobile.qa`
   cannot open network sockets; the production entry has no QA flag or launch
   argument. The harness checks the package, permission and revision in the APK.
+- QA stages `shell: 'native'`, the screens `flow.py` drives. `E2E_SHELL=web` stages the
+  WebView shell instead; only then does `build.sh` build the realm in the staging tree,
+  from the committed libraries and the checkout's root install (never `apps/web`), and
+  fail if it produced no `index.html`. No flow drives the web shell yet.
+- `bench/` compares the PWA's latency with the realm's on the owned device
+  ([bench/README.md](bench/README.md)).
 - UIAutomator locates elements by app package and visible/accessibility label;
   taps use the returned bounds. The test clears **only** the QA package,
   toggles airplane mode on its owned AVD and restores it, and verifies approval

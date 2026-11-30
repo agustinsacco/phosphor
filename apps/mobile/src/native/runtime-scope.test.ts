@@ -28,7 +28,7 @@ it.each([true, false])(
     })
     const pending = vi.fn(async () => gate.promise)
     const ports: NativeRuntimePorts = {
-      config: { controlUrl: CONTROL, supabase: TARGET, nativePush: true },
+      config: { controlUrl: CONTROL, supabase: TARGET, nativePush: true, shell: 'native' },
       fetch: async (url, init) => {
         if (String(url).startsWith(CONTROL)) await pending()
         return impl(url, init)
