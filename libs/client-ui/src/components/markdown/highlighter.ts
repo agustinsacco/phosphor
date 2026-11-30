@@ -2,6 +2,7 @@
  * Shiki singleton with dual light/dark themes driven by CSS variables, so
  * theme switching is instant (no re-highlight).
  */
+import type * as Shiki from 'shiki'
 import type { Highlighter, RegexEngine } from 'shiki'
 
 let highlighterPromise: Promise<Highlighter> | null = null
@@ -30,7 +31,7 @@ const SHIKI_THEMES = { light: 'vitesse-light', dark: 'vitesse-dark' } as const
  * realm), the JavaScript regex engine. That module loads only on the fallback; `forgiving`
  * skips the rare pattern it can't translate instead of failing the grammar.
  */
-async function regexEngine(shiki: typeof import('shiki')): Promise<RegexEngine> {
+async function regexEngine(shiki: typeof Shiki): Promise<RegexEngine> {
   try {
     return await shiki.createOnigurumaEngine(import('shiki/wasm'))
   } catch {

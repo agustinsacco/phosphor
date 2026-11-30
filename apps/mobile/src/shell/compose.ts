@@ -33,8 +33,8 @@ const NO_BIOMETRIC = { confirm: async () => 'unavailable' as const }
  * broker cancels its open review on every fence and endpoint change.
  */
 export function composeWebShell(runtime: NativeRuntime | null, ports: WebShellPorts): Broker {
-  let broker: Broker | undefined
-  const remote = () => broker?.remote() ?? null
+  // Late-bound: the reviewer reads the broker it is composed into, never during construction.
+  const remote = () => broker.remote()
   const approvals = createExpoApprovals({
     connection: (hostId) => remote()?.hosts.connection(hostId),
     lanes() {
@@ -44,11 +44,11 @@ export function composeWebShell(runtime: NativeRuntime | null, ports: WebShellPo
     },
     gate: runtime?.approval ?? NO_BIOMETRIC,
     ui: ports.ui,
-    authority: () => broker?.authority() ?? null,
+    authority: () => broker.authority(),
     now: ports.now ?? Date.now,
-    reopen: (handle, request) => broker?.reopenDialog(handle, request),
+    reopen: (handle, request) => broker.reopenDialog(handle, request),
   })
-  broker = createBroker({
+  const broker: Broker = createBroker({
     runtime,
     platform: ports.platform,
     socket: ports.socket,
