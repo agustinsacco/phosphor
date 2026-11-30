@@ -135,6 +135,27 @@ describe('approval reviews and device effects share the request lifetime', () =>
     expect(device.openUrl).not.toHaveBeenCalled()
   })
 
+  it.each(['disconnect', 'new document', 'dispose'] as const)(
+    'an external link confirmed after %s, with no replacement document, is not opened',
+    async (loss) => {
+      const confirm = deferred<boolean>()
+      const device = { confirmOpen: vi.fn(() => confirm.promise), openUrl: vi.fn(async () => {}) }
+      const { world, broker, realm, disconnect } = withPorts({ device })
+      await signedIn(world, realm)
+      realm.post({
+        type: 'device.effect',
+        effect: { kind: 'openExternal', url: 'https://x.test/' },
+      })
+      await vi.waitFor(() => expect(device.confirmOpen).toHaveBeenCalled())
+      if (loss === 'disconnect') disconnect()
+      else if (loss === 'new document') realm.start()
+      else broker.dispose()
+      confirm.resolve(true)
+      await tick()
+      expect(device.openUrl).not.toHaveBeenCalled()
+    },
+  )
+
   it('a saved file is shared with the MIME the realm validated', async () => {
     const share = vi.fn(async () => {})
     const device = { confirmOpen: async () => false, openUrl: async () => {}, share }
