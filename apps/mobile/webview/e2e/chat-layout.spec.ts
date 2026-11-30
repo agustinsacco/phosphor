@@ -70,7 +70,8 @@ async function chatAtPhoneSize(page: Page, shot: (state: string) => Promise<void
   await page.waitForTimeout(400)
   // One no-model notice, beside the composer, and never over the transcript.
   await expect(page.getByText('No models configured', { exact: true })).toHaveCount(1)
-  expect(await overlapsTranscript(page, '.no-models-notice')).toBe(false)
+  // Polled: WebKit settles the header's fractional height a frame after the lane opens.
+  await expect.poll(() => overlapsTranscript(page, '.no-models-notice')).toBe(false)
   await shot('tail')
 
   await page.getByText('Audit the auth refresh path').scrollIntoViewIfNeeded()
