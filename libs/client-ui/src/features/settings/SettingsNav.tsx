@@ -50,19 +50,7 @@ export function SettingsNav({
   )
   const machineSections = sections.filter((section) => section.scope === 'machine')
   return (
-    <nav
-      aria-label="Settings sections"
-      className={clsx(
-        '-mx-1 min-h-0 flex px-1 md:mx-0 md:px-0',
-        !compact && 'gap-0.5 overflow-x-auto md:block md:flex-1 md:overflow-y-auto',
-        compact && 'flex-none gap-1',
-        // Host Configure can add many sections: scroll the long strip, not the panel out of view.
-        compact &&
-          (machine
-            ? 'flex-nowrap overflow-x-auto [scrollbar-color:var(--px-scrollbar)_transparent] [scrollbar-width:thin]'
-            : 'flex-wrap overflow-visible'),
-      )}
-    >
+    <nav aria-label="Settings sections" className={navClass(compact, machine !== null)}>
       {sections.filter((section) => section.scope === 'device').map((section) => button(section))}
       {machine && (
         <div className="flex shrink-0 items-center gap-2 px-2.5 md:mb-1 md:mt-3">
@@ -89,6 +77,20 @@ export function SettingsNav({
         </Fragment>
       ))}
     </nav>
+  )
+}
+
+/** A column beside the panel; on a phone, a strip that wraps, or scrolls under Configure. */
+function navClass(compact: boolean, configuring: boolean): string {
+  return clsx(
+    '-mx-1 min-h-0 flex px-1 md:mx-0 md:px-0',
+    !compact && 'gap-0.5 overflow-x-auto md:block md:flex-1 md:overflow-y-auto',
+    compact && 'flex-none gap-1',
+    // Host Configure can add many sections: scroll the long strip, not the panel out of view.
+    compact &&
+      (configuring
+        ? 'flex-nowrap overflow-x-auto [scrollbar-color:var(--px-scrollbar)_transparent] [scrollbar-width:thin]'
+        : 'flex-wrap overflow-visible'),
   )
 }
 

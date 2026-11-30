@@ -52,26 +52,16 @@ export function SettingsSurface({
   const onKeyDown = useSearchShortcut(rootRef, inputRef)
   const panelRef = usePanelFollowsTab(`${machine?.id}/${effectiveTab}`, listing, query)
   const go = guardHostDrafts(kind === 'host' ? (machine?.id ?? null) : null)
+  const classes = surfaceClasses(compact, asideClassName)
 
   return (
     <div
       ref={rootRef}
       data-testid="settings-surface"
       onKeyDown={onKeyDown}
-      className={clsx(
-        'settings-surface flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden',
-        !compact && 'md:flex-row',
-      )}
+      className={classes.root}
     >
-      <aside
-        className={clsx(
-          'settings-aside border-border flex shrink-0 flex-col gap-2 border-b',
-          compact
-            ? 'bg-bg max-h-[52%] w-full overflow-y-auto px-3 pb-2 pt-1'
-            : 'bg-bg-secondary/50 px-3 py-3 md:w-52 md:border-b-0 md:border-r md:py-4 md:pr-3',
-          asideClassName,
-        )}
-      >
+      <aside className={classes.aside}>
         {title && (
           <div className="text-text-tertiary hidden px-2 font-mono text-sm font-semibold uppercase tracking-wider md:block">
             {title}
@@ -92,11 +82,7 @@ export function SettingsSurface({
           }
         />
         {!machine && (platform.machineSettings || platform.localLanes) && <NoMachineNotice />}
-        {platform.feedback && (
-          <div className="border-border mt-auto border-t px-2 pt-3" data-testid="settings-footer">
-            <FeedbackButton />
-          </div>
-        )}
+        {platform.feedback && <SettingsFooter />}
       </aside>
       <div
         ref={panelRef}
@@ -108,6 +94,34 @@ export function SettingsSurface({
           <SettingsPanel tab={effectiveTab} machine={machine} />
         )}
       </div>
+    </div>
+  )
+}
+
+/** The section list beside the panel; on a phone, above it at every width, on the page background. */
+function surfaceClasses(
+  compact: boolean,
+  asideClassName?: string,
+): { root: string; aside: string } {
+  return {
+    root: clsx(
+      'settings-surface flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden',
+      !compact && 'md:flex-row',
+    ),
+    aside: clsx(
+      'settings-aside border-border flex shrink-0 flex-col gap-2 border-b',
+      compact
+        ? 'bg-bg max-h-[52%] w-full overflow-y-auto px-3 pb-2 pt-1'
+        : 'bg-bg-secondary/50 px-3 py-3 md:w-52 md:border-b-0 md:border-r md:py-4 md:pr-3',
+      asideClassName,
+    ),
+  }
+}
+
+function SettingsFooter(): React.JSX.Element {
+  return (
+    <div className="border-border mt-auto border-t px-2 pt-3" data-testid="settings-footer">
+      <FeedbackButton />
     </div>
   )
 }
