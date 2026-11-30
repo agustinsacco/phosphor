@@ -57,6 +57,8 @@ function useRealmBack(
   const pending = useRef<{
     message: NonNullable<ReturnType<typeof onBackRequest>>
     timer: ReturnType<typeof setTimeout>
+    /** The page replied, but the broker refused it (a lifecycle fence): it is not stalled. */
+    answered: boolean
   } | null>(null)
   const clearBack = () => {
     if (pending.current) clearTimeout(pending.current.timer)
@@ -70,10 +72,11 @@ function useRealmBack(
     if (!message || !view) return false
     const stalled = () => {
       if (pending.current?.message !== message) return
+      const answered = pending.current.answered
       clearBack()
-      reportStalled()
+      if (!answered) reportStalled()
     }
-    pending.current = { message, timer: setTimeout(stalled, 1000) }
+    pending.current = { message, timer: setTimeout(stalled, 1000), answered: false }
     view
       .send(JSON.stringify(message))
       .then((sent) => {
@@ -92,15 +95,20 @@ function useRealmBack(
   }, [])
 
   /**
-   * The page answered this Back: it is alive, so the Back is settled. Only a reply the broker
-   * admitted at the request's own epoch may exit; one across a lifecycle fence (refused at the
-   * old epoch, or stamped with the new one) cancels the Back instead.
+   * The page answered this Back, so it is alive. Only a reply the broker admitted at the
+   * request's own epoch may exit; an admitted one stamped with a newer epoch cancels the Back.
+   * A refused reply (at the old epoch, across a lifecycle fence) settles nothing: an admitted
+   * reply may still follow, and if none does the Back lapses without declaring a stall.
    */
   function reply(message: Extract<RealmToNative, { type: 'back.result' }>, admitted: boolean) {
     const request = pending.current?.message
     if (request?.seq !== message.replyTo || request.document !== message.document) return
+    if (!admitted) {
+      pending.current!.answered = true
+      return
+    }
     clearBack()
-    if (admitted && request.epoch === message.epoch && !message.handled) BackHandler.exitApp()
+    if (request.epoch === message.epoch && !message.handled) BackHandler.exitApp()
   }
 
   return { clearBack, reply }
