@@ -5,7 +5,7 @@ import { useRemoteLanesStore, readOnlyLane } from '@/stores/remoteLanes'
 import { RemoteLaneControls } from '@/features/machines/RemoteLaneControls'
 import { LaneLock, useTakenBy } from '@/features/machines/LaneLock'
 import { MessageList } from './MessageList'
-import { Composer } from './Composer'
+import { Composer, type ComposerChrome } from './Composer'
 import { ForkPickerModal } from './ForkPickerModal'
 import { StatusStrip } from '@/features/extension-ui/StatusStrip'
 import { CrashBanner, NoModelsBanner, RewoundBanner } from './banners'
@@ -24,6 +24,7 @@ export function ChatView({
   sessionId,
   workspacePath,
   laneControls = 'row',
+  composerChrome = 'strips',
   covered = false,
 }: {
   sessionId: string
@@ -34,6 +35,11 @@ export function ChatView({
    * reader gets the same locked composer (LaneLock) where it types.
    */
   laneControls?: 'row' | 'header'
+  /**
+   * Where the composer keeps its secondary controls (model, thinking, Swarm, context,
+   * Rules, Subagents): strips around the box, or one options sheet (the phone's).
+   */
+  composerChrome?: ComposerChrome
   /**
    * Another pane shows over this chat, kept mounted for its reading position: the
    * transcript holds still and the composer, which portals its menus, is unmounted.
@@ -67,9 +73,10 @@ export function ChatView({
         {covered ? null : readOnly ? (
           <LaneLock sessionId={sessionId} takenBy={takenBy} onTaken={() => (took.current = true)} />
         ) : (
-          <Composer sessionId={sessionId} workspacePath={workspacePath} />
+          <Composer sessionId={sessionId} workspacePath={workspacePath} chrome={composerChrome} />
         )}
-        {!covered && <StatusStrip sessionId={sessionId} />}
+        {/* The options sheet carries the status strip's chips. */}
+        {!covered && composerChrome === 'strips' && <StatusStrip sessionId={sessionId} />}
         {rewindAvailable && !covered && <ForkPickerModal sessionId={sessionId} />}
       </div>
     </SessionFileTarget.Provider>

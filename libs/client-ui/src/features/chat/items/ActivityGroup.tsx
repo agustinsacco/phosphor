@@ -303,7 +303,7 @@ export const ActivityGroup = memo(function ActivityGroup({
            * is two containment signals for one group; the hairline alone is
            * enough and keeps the run visually subordinate to the prose.
            */}
-          <div className="border-border divide-border/50 mt-1 divide-y overflow-hidden rounded-md border">
+          <div className="activity-group-card border-border divide-border/50 mt-1 divide-y overflow-hidden rounded-md border">
             {rows.map(({ step, thought }) => {
               const findKey = stepFindKey(step)
               return (

@@ -65,6 +65,15 @@ test('the lane chat at phone size: tools, Markdown, agents and the composer', as
   await page.waitForTimeout(400)
   await shot(page, 'tool-detail', browserName)
 
+  if (process.env.REALM_UX_PREFIX !== 'before') {
+    await page.getByRole('button', { name: 'Composer options' }).click()
+    await expect(page.getByRole('dialog', { name: 'Composer options' })).toBeVisible()
+    await page.waitForTimeout(400)
+    await shot(page, 'options', browserName)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog', { name: 'Composer options' })).toBeHidden()
+  }
+
   await page.evaluate(() => window.fakeBroker.script('running-agents'))
   await expect(page.getByText('Delegating both.')).toBeVisible()
   await page.getByText('Delegating both.').scrollIntoViewIfNeeded()

@@ -16,7 +16,7 @@ export function useSessionModelActions(sessionId: string): {
   const retry = () => void loadSessionModels(sessionId, () => sessionIsOpen(sessionId))
   return {
     machine,
-    actions: [{ label: 'Retry models', run: retry }, signIn],
+    actions: [{ label: 'Retry models', run: retry, retry: true }, signIn],
     retry,
   }
 }

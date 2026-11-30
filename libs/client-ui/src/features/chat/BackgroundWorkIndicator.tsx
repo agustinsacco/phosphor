@@ -153,3 +153,36 @@ function CurrentWorkSummary({ sessionId }: { sessionId: string }): React.JSX.Ele
     </ComposerNotice>
   )
 }
+
+/**
+ * The phone's current work: nothing while no agent works, else one quiet line
+ * ("2 agents working ›") that opens the Subagents pane. Its headline counts what the
+ * summary's does; the summary's rows and ticker are in that pane.
+ */
+export function AgentsWorkingChip({ sessionId }: { sessionId: string }): React.JSX.Element {
+  const { entries } = useCurrentWork(sessionId)
+  const active = entries.reduce((sum, entry) => sum + entry.active, 0)
+  const attention = entries.filter((entry) => entry.active && entry.attention).length
+  if (active === 0) return <></>
+  return (
+    <div className="mx-auto flex w-full max-w-3xl px-1 pb-1" data-testid="agents-working-chip">
+      <TooltipButton
+        type="button"
+        tooltip={false}
+        aria-label={`${plural(active, 'agent')} working, view subagents`}
+        onClick={() => openSubagents(sessionId)}
+        className="hit-slop text-text-secondary flex min-w-0 items-center gap-1.5 rounded px-1 text-sm"
+      >
+        <span
+          aria-hidden
+          className={`tool-running-dot size-1.5 shrink-0 rounded-full ${attention ? 'bg-warning' : 'bg-accent'}`}
+        />
+        <span role="status" className="truncate">
+          {plural(active, 'agent')} working
+          {attention > 0 && ` · ${attention} ${attention === 1 ? 'needs' : 'need'} you`}
+        </span>
+        <ChevronIcon expanded={false} size={9} strokeWidth={3} className="text-text-tertiary" />
+      </TooltipButton>
+    </div>
+  )
+}

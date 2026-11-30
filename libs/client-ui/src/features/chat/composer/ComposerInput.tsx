@@ -27,6 +27,11 @@ interface ComposerInputProps extends Omit<ComposerFieldProps, 'onPasteFiles'> {
   commandStatus?: 'idle' | 'loading' | 'ready' | 'error'
   commandError?: string
   modelPicker: ReactNode
+  /**
+   * The phone's options button, after Attach. Its sheet holds the model, Swarm and the
+   * readouts, so the row shows no Swarm switch of its own; the card still shows Swarm's state.
+   */
+  options?: ReactNode
   actions: ReactNode
   scopeStatus?: ReactNode
   children?: ReactNode
@@ -55,6 +60,7 @@ export function ComposerInput({
   commandStatus,
   commandError,
   modelPicker,
+  options,
   actions,
   scopeStatus,
   children,
@@ -163,7 +169,9 @@ export function ComposerInput({
             {platform.localVoice && (
               <DictateButton textareaRef={field.textareaRef} onChange={change} />
             )}
+            {options}
             {swarm &&
+              !options &&
               ('sessionId' in swarm ? (
                 <SwarmSwitch sessionId={swarm.sessionId} />
               ) : (
