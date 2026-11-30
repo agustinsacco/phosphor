@@ -95,3 +95,10 @@ it('says why when the Host is down or does not offer control', () => {
     featureNotOffered('sessions.control'),
   )
 })
+
+it('a client that cannot keep files offers no Export HTML', () => {
+  const labels = (saveFiles?: boolean) =>
+    currentSessionMenuItems(SESSION, false, undefined, saveFiles).map((item) => item.label)
+  expect(labels()).toContain('Export HTML…')
+  expect(labels(false)).not.toContain('Export HTML…')
+})

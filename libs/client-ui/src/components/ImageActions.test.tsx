@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   COMPACT_PLATFORM,
   DESKTOP_PLATFORM,
+  EXPO_PLATFORM,
   WIDE_BROWSER_PLATFORM,
   PlatformProvider,
   type Platform,
@@ -126,4 +127,18 @@ it('keeps Desktop lightbox markup image-only', () => {
   )
   expect(container.children).toHaveLength(1)
   expect(container.firstElementChild?.tagName).toBe('IMG')
+})
+
+it('the phone app, which cannot keep files, offers no Save image', () => {
+  vi.useFakeTimers()
+  render(EXPO_PLATFORM)
+  const trigger = container.querySelector('button')!
+  const down = new MouseEvent('pointerdown', { bubbles: true, clientX: 20, clientY: 20 })
+  Object.defineProperty(down, 'pointerType', { value: 'touch' })
+  act(() => {
+    trigger.dispatchEvent(down)
+    vi.advanceTimersByTime(500)
+  })
+  expect(document.body.textContent).not.toContain('Save image')
+  expect(buttons().map((b) => b.textContent)).not.toContain('Save image')
 })
