@@ -25,8 +25,7 @@ import { useNameTransition } from '@/features/sessions/nameTransition'
 import { formatShortcut } from '@/lib/shortcuts'
 import { useLaneWorkBadge } from '@/features/chat/workBadge'
 import { LaneLinks } from '@/features/sessions/LaneLinks'
-import { useRemoteLaneTitle } from '@/features/sessions/RemoteLanePresentation'
-import { UNTITLED_LANE } from '@/features/sessions/remoteLaneView'
+import { useRemoteLaneName } from '@/features/sessions/RemoteLanePresentation'
 import { NotificationsButton } from '@/features/notifications/NotificationsButton'
 import { HostTelemetryButton } from '@/features/telemetry/HostTelemetryButton'
 
@@ -146,9 +145,9 @@ function MachineFilesButton({
  * height and gutters on the home screen, where there is no session to describe.
  */
 function ActiveSessionControls({ sessionId }: { sessionId: string }): React.JSX.Element {
-  // A listed Host lane reads as it does everywhere else (useRemoteLaneTitle).
+  // A listed Host lane reads as it does everywhere else (useRemoteLaneName).
   const hostLane = useSessionHostLane(sessionId)
-  const hostTitle = useRemoteLaneTitle(hostLane?.lane, hostLane?.hostId, sessionId)
+  const hostTitle = useRemoteLaneName(hostLane?.lane, hostLane?.hostId, sessionId)
   // pi never auto-titles, so fall back to the thread's own first prompt — the
   // same chain the sidebar uses (see lib/sessionTitle). Not read for a listed Host lane.
   const localTitle = useChatStore((s) => {
@@ -163,7 +162,7 @@ function ActiveSessionControls({ sessionId }: { sessionId: string }): React.JSX.
     })
   })
   // Desktop names a lane nothing names yet as any new session, Host lane or not.
-  const title = (hostTitle === UNTITLED_LANE ? undefined : hostTitle) ?? localTitle
+  const title = hostTitle ?? localTitle
   const naming = useNameTransition(sessionId)
   const rightPane = useLayoutStore((s) => sessionPanes(s, sessionId).pane)
 

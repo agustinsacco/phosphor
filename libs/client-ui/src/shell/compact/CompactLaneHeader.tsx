@@ -22,8 +22,7 @@ import { SCREENS } from '@/navigation/screens'
 import type { LanePane, Location } from '@/navigation/location'
 import { useChatStore } from '@/stores/chat'
 import { LaneLinks } from '@/features/sessions/LaneLinks'
-import { useRemoteLaneTitle } from '@/features/sessions/RemoteLanePresentation'
-import { UNTITLED_LANE } from '@/features/sessions/remoteLaneView'
+import { useRemoteLaneName, useRemoteLaneTitle } from '@/features/sessions/RemoteLanePresentation'
 import { useMachinesStore } from '@/stores/machines'
 import { machineLabel, useRemoteLanesStore } from '@/stores/remoteLanes'
 import { hostPhaseLabel, hostReady } from '@/stores/hostReadiness'
@@ -171,6 +170,8 @@ function HostLaneMenu({
   children: (actions: { items: ContextMenuItem[]; error: string | null }) => React.ReactNode
 }): React.JSX.Element {
   const ready = useRemoteLanesStore((s) => hostReady(s.hosts[hostId]))
+  // Undefined when nothing names the lane: the rename starts empty, never from a placeholder.
+  const name = useRemoteLaneName(lane, hostId)
   const actions = useRemoteLaneActions({
     hostId,
     lane,
@@ -181,7 +182,7 @@ function HostLaneMenu({
       onClose()
       void promptText({
         title: 'Rename lane',
-        initialValue: actions.title === UNTITLED_LANE ? '' : actions.title,
+        initialValue: name ?? '',
         submitLabel: 'Rename',
       }).then((name) => (name ? actions.saveName(name) : false))
     },

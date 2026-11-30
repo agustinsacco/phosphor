@@ -8,14 +8,21 @@ import { hostLaneNeedsYou } from '@/features/home/boardSections'
 /** What `remoteLaneTitle` reads when nothing (name, Host title, first prompt) names the lane. */
 export const UNTITLED_LANE = 'Untitled lane'
 
+/** What names a Host lane (its live name, Host title, first prompt), or undefined: nothing does. */
+export function remoteLaneName(
+  name?: string | null,
+  summary?: string | null,
+  first?: string,
+): string | undefined {
+  return sessionTitle({ explicitName: name?.trim() || summary, firstUserText: first }) ?? undefined
+}
+
 export function remoteLaneTitle(
   name?: string | null,
   summary?: string | null,
   first?: string,
 ): string {
-  return (
-    sessionTitle({ explicitName: name?.trim() || summary, firstUserText: first }) ?? UNTITLED_LANE
-  )
+  return remoteLaneName(name, summary, first) ?? UNTITLED_LANE
 }
 
 /** A Host lane's marker by This Mac's rule: its explicit choice, else derived from its branch or folder. */

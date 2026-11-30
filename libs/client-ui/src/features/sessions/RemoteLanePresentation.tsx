@@ -13,24 +13,19 @@ import { SelectableIndicator, type LaneSelect } from './LaneSelect'
 import { PinIcon } from '@/components/icons'
 import { LaneWorkspaceBadge } from './LaneWorkspaceBadge'
 import { laneRowBody } from './laneRowBody'
-import { remoteLanePresentation, remoteLaneTitle } from './remoteLaneView'
+import { remoteLaneName, remoteLanePresentation, UNTITLED_LANE } from './remoteLaneView'
 import { useHostLaneOpenInFlight } from '@/stores/hostLaneOpen'
 
 /**
  * A Host lane's one title on every surface (row, phone and wide headers, Desktop's top
  * bar): subscribed transcript metadata wins over a lagging Host scan unless the lane
  * stopped or failed, then the Host's title, then the first prompt. Undefined while the
- * Host has not listed the lane. It subscribes to the resolved string only, so a streaming
- * delta that changes neither input re-renders nothing. A caller that knows the lane's
- * session passes it (`sessionId`) instead of having the live sessions searched.
+ * Host has not listed the lane, or when nothing names it: each surface then shows its own
+ * placeholder. It subscribes to the resolved string only, so a streaming delta that changes
+ * neither input re-renders nothing. A caller that knows the lane's session passes it
+ * (`sessionId`) instead of having the live sessions searched.
  */
-export function useRemoteLaneTitle(lane: HostLaneView, hostId?: string, sessionId?: string): string
-export function useRemoteLaneTitle(
-  lane: HostLaneView | undefined,
-  hostId?: string,
-  sessionId?: string,
-): string | undefined
-export function useRemoteLaneTitle(
+export function useRemoteLaneName(
   lane: HostLaneView | undefined,
   hostId?: string,
   sessionId?: string,
@@ -53,10 +48,26 @@ export function useRemoteLaneTitle(
         ? undefined
         : chat?.meta?.sessionName
     // The first prompt is the last resort: looked up only when nothing else names the lane.
-    if ((name?.trim() || lane.title)?.trim()) return remoteLaneTitle(name, lane.title)
+    if ((name?.trim() || lane.title)?.trim()) return remoteLaneName(name, lane.title)
     const first = chat?.items.find((item) => item.kind === 'user')
-    return remoteLaneTitle(name, lane.title, first?.kind === 'user' ? first.text : undefined)
+    return remoteLaneName(name, lane.title, first?.kind === 'user' ? first.text : undefined)
   })
+}
+
+/** `useRemoteLaneName`, with "Untitled lane" when nothing names a listed lane. */
+export function useRemoteLaneTitle(lane: HostLaneView, hostId?: string, sessionId?: string): string
+export function useRemoteLaneTitle(
+  lane: HostLaneView | undefined,
+  hostId?: string,
+  sessionId?: string,
+): string | undefined
+export function useRemoteLaneTitle(
+  lane: HostLaneView | undefined,
+  hostId?: string,
+  sessionId?: string,
+): string | undefined {
+  const name = useRemoteLaneName(lane, hostId, sessionId)
+  return lane ? (name ?? UNTITLED_LANE) : undefined
 }
 
 type RemoteLanePresentationProps = Omit<React.ComponentProps<typeof LaneRow>, 'children'> & {
