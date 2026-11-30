@@ -1,20 +1,12 @@
 import type { createHostConnection } from '@phosphor/host-client/connection'
 import type { RemoteLanes } from '@phosphor/host-client/remote-lanes'
+import type { ReviewOutcome } from '@phosphor/shared/mobile-bridge'
 import type { ApprovalResult } from '../approval'
 
 export type HostConnection = ReturnType<typeof createHostConnection>
 
-/** What the realm learns from a review. Only trusted code ever sends the verdict. */
-export type ReviewOutcome =
-  | 'approved'
-  | 'denied'
-  | 'cancelled'
-  | 'expired'
-  | 'changed'
-  | 'busy'
-  | 'unavailable'
-  /** Sent, but the Host's answer was lost and one re-read could not settle it. Never resent. */
-  | 'unknown'
+/** What the realm learns from a review (bridge contract). Only trusted code sends the verdict. */
+export type { ReviewOutcome }
 
 /** The broker's authority when a review opens; any change before the send cancels it. */
 export interface ReviewAuthority {

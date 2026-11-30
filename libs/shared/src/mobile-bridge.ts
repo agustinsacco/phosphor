@@ -17,6 +17,13 @@ export type BridgeStamp = { v: 1; document: string; epoch: number; seq: number }
 type Message<T> = BridgeStamp & T
 export type ApprovalRef =
   { hostId: string; confirmId: string } | { hostId: string; laneId: string; dialogId: string }
+/**
+ * The trusted reviewer's answer to `approval.review`: an outcome, never a verdict the realm
+ * could send itself. `unknown`: the decision was sent but its receipt was lost and one re-read
+ * could not settle it; it is never resent.
+ */
+export type ReviewOutcome =
+  'approved' | 'denied' | 'cancelled' | 'expired' | 'changed' | 'busy' | 'unavailable' | 'unknown'
 export type DeviceEffect =
   | { kind: 'haptic'; style: 'selection' }
   | { kind: 'save'; name: string; mime: string; bytes: string }

@@ -1,12 +1,5 @@
 import type { OpsDenyCode, OpsRunResult } from '@phosphor/shared/host-protocol-ops'
-import type { ApprovalRef } from '@phosphor/shared/mobile-bridge'
-
-/**
- * The broker's answer to `approval.review` (contract §4.1). `unknown` (APPROVALS' addition): the
- * decision was sent but its receipt was lost, so nothing says whether it applied.
- */
-export type ReviewOutcome =
-  'approved' | 'denied' | 'cancelled' | 'expired' | 'changed' | 'unknown' | 'busy' | 'unavailable'
+import type { ApprovalRef, ReviewOutcome } from '@phosphor/shared/mobile-bridge'
 
 const NOT_ANSWERED = 'Not answered on this phone.'
 
