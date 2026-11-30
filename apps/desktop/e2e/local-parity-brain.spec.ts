@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test'
+import { appendFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { test, laneRow, serviceView, savedTitle } from './fixtures/local-parity'
 
@@ -11,6 +12,18 @@ test.use({ parityBrain: true })
 test("queue a service lane for knowledge extraction in Desktop's Brain", async ({
   parity: { page, daemon, transcript },
 }) => {
+  // Brain reads a lane with its own model; pi records one in every prompted lane's transcript.
+  await appendFile(
+    transcript,
+    JSON.stringify({
+      type: 'model_change',
+      id: 'reader-model',
+      parentId: 'saved-card',
+      timestamp: '2026-09-01T00:00:05Z',
+      provider: 'fake',
+      modelId: 'fake-model',
+    }) + '\n',
+  )
   const [saved] = (await serviceView(page, daemon))!.lanes
   const row = laneRow(page, daemon, saved!.laneId)
   await expect(row).toBeVisible()
@@ -27,10 +40,10 @@ test("queue a service lane for knowledge extraction in Desktop's Brain", async (
   const menu = page.getByTestId('context-menu')
   await expect(menu.getByRole('button', { name: 'Never let Brain read this lane' })).toBeVisible()
   await menu.getByRole('button', { name: 'Queue for knowledge extraction', exact: true }).click()
-  await expect(page.getByText(`Queued ${savedTitle} for knowledge extraction`)).toBeVisible()
   const job = async () =>
     (await page.evaluate(() => window.phosphor.invoke('brain:status'))).jobs.find(
       (j) => basename(j.sessionPath) === basename(transcript),
     )
+  // The row's title is the service's (none here); Brain's job takes the transcript's own.
   await expect.poll(async () => (await job())?.title).toBe(savedTitle)
 })
