@@ -1,7 +1,17 @@
 import { useSyncExternalStore } from 'react'
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { ink } from '../../ui/primitives'
 import type { ReviewSheets } from './review-sheets'
+
+// The review's own dark palette: drawn natively, so the page can never restyle it.
+const ink = {
+  surface: '#2a2721',
+  raised: '#322e27',
+  border: '#3a352c',
+  text: '#ece7db',
+  secondary: '#aca496',
+  amber: '#eca03d',
+  danger: '#dd7663',
+} as const
 
 /**
  * The native review: a system modal above the WebView, so the realm can neither draw over it

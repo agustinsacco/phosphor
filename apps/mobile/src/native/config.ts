@@ -17,11 +17,6 @@ export interface NativeConfig {
    * entitlements. While off, opting in reports `unavailable` and sends nothing.
    */
   readonly nativePush: boolean
-  /**
-   * `web` hosts the shared compact shell in the packaged WebView realm; `native` (the default)
-   * keeps the React Native screens until the owner signs off the new shell.
-   */
-  readonly shell: 'native' | 'web'
 }
 
 const ORIGIN =
@@ -40,11 +35,10 @@ export function isHttpsOrigin(value: unknown): value is string {
 export function parseNativeConfig(extra: unknown): NativeConfig | null {
   const phosphor = isRecord(extra) ? extra.phosphor : undefined
   if (!isRecord(phosphor) || !isRecord(phosphor.supabase)) return null
-  const { controlUrl, nativePush, shell = 'native' } = phosphor
+  const { controlUrl, nativePush } = phosphor
   const { url, key } = phosphor.supabase
   if (!isHttpsOrigin(controlUrl) || !isHttpsOrigin(url)) return null
   if (typeof key !== 'string' || !PUBLISHABLE_KEY.test(key)) return null
   if (nativePush !== undefined && typeof nativePush !== 'boolean') return null
-  if (shell !== 'native' && shell !== 'web') return null
-  return { controlUrl, supabase: { url, key }, nativePush: nativePush === true, shell }
+  return { controlUrl, supabase: { url, key }, nativePush: nativePush === true }
 }

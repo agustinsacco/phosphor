@@ -40,12 +40,4 @@ describe('parseNativeConfig', () => {
     for (const phosphor of variants) expect(parseNativeConfig({ phosphor })).toBeNull()
     expect(parseNativeConfig(undefined)).toBeNull()
   })
-
-  it('shell defaults to native; web accepted; other values refuse the config', () => {
-    expect(parseNativeConfig(good)?.shell).toBe('native')
-    for (const shell of ['native', 'web'] as const)
-      expect(parseNativeConfig({ phosphor: { ...good.phosphor, shell } })?.shell).toBe(shell)
-    for (const shell of ['WEB', '', true, null])
-      expect(parseNativeConfig({ phosphor: { ...good.phosphor, shell } })).toBeNull()
-  })
 })

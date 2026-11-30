@@ -23,15 +23,9 @@ const plugin = jest.requireActual<(config: object) => object>('../plugins/with-r
 
 afterEach(() => jest.clearAllMocks())
 
-it('leaves the default native shell unchanged', () => {
-  const config = { extra: { phosphor: { shell: 'native' } } }
-  expect(plugin(config)).toBe(config)
-  for (const mod of [mockStyles, mockManifest, mockNativeFiles, mockInfoPlist])
-    expect(mod).not.toHaveBeenCalled()
-})
-
 it('matches the iOS launch storyboard and root to the initial dark realm', () => {
-  plugin({ extra: { phosphor: { shell: 'web' } } })
+  plugin({})
+  for (const mod of [mockStyles, mockManifest]) expect(mod).toHaveBeenCalledTimes(1)
   const info = mockInfoPlist.mock.calls[0]![1]({ modResults: {} })
   expect(info.modResults.RCTRootViewBackgroundColor).toBe(0xff1e1c18)
   const [platform, render] = mockNativeFiles.mock.calls[0]![1]

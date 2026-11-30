@@ -42,16 +42,14 @@ class StageTest(unittest.TestCase):
             self.assertIn('fetch: peer.fetch', staged_index)
             self.assertNotIn('fetch: expoFetch', staged_index)
 
-    def test_qa_keeps_the_native_shell_unless_asked_for_web(self):
-        for env, shell in (({}, 'native'), ({'E2E_SHELL': 'web'}, 'web')):
-            with TemporaryDirectory() as scratch:
-                result, app = self.stage(scratch, env)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                config = json.loads((app / 'app.json').read_text())
-                self.assertEqual(config['expo']['extra']['phosphor']['shell'], shell)
+    def test_qa_is_a_separate_offline_package_of_the_one_shell(self):
         with TemporaryDirectory() as scratch:
-            result, _ = self.stage(scratch, {'E2E_SHELL': 'WEB'})
-            self.assertNotEqual(result.returncode, 0)
+            result, app = self.stage(scratch)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            expo = json.loads((app / 'app.json').read_text())['expo']
+            self.assertEqual(expo['android']['package'], 'works.phosphor.mobile.qa')
+            self.assertIn('android.permission.INTERNET', expo['android']['blockedPermissions'])
+            self.assertNotIn('shell', expo['extra']['phosphor'])
 
     def test_the_peer_keeps_its_machine_identity_across_directory_reads(self):
         # A changed enrolledAt is a re-enrolled machine: the client drops its Host connection,

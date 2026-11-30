@@ -4,7 +4,6 @@ No runtime/Metro flags in the real app. Reusing the real entry here matters: thi
 is not another router or a second rendering of the shell with pre-loaded data.
 """
 import json
-import os
 import shutil
 from pathlib import Path
 from subprocess import check_output
@@ -17,11 +16,7 @@ config = json.loads((app / 'app.json').read_text())
 qa = config['expo']
 qa.update(name='Phosphor QA', scheme='phosphor-qa')
 qa['android'].update(package='works.phosphor.mobile.qa', blockedPermissions=['android.permission.INTERNET'])
-# flow.py drives the React Native screens; E2E_SHELL=web stages the WebView shell instead.
-shell = os.environ.get('E2E_SHELL', 'native')
-if shell not in ('web', 'native'):
-    raise SystemExit('E2E_SHELL must be web or native')
-qa['extra']['phosphor'] = dict(controlUrl='https://control.qa.invalid', nativePush=False, shell=shell,
+qa['extra']['phosphor'] = dict(controlUrl='https://control.qa.invalid', nativePush=False,
                              supabase=dict(url='https://auth.qa.invalid', key='sb_publishable_qaonlyfixture'))
 (app / 'app.json').write_text(json.dumps(config, indent=2))
 # Copy precisely the two model entry points and their implementation (no Jest or conformance suites).

@@ -32,7 +32,7 @@ describe('app.json', () => {
     expect(phosphor.nativePush).toBe(false)
   })
 
-  it('production shell is native until the parity gate', () => {
+  it('has no shell switch: the WebView realm is the only shell', () => {
     expect(app.expo.extra.phosphor).not.toHaveProperty('shell')
   })
 })
