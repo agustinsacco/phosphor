@@ -18,6 +18,26 @@ function memoryStore() {
     deleteItem: async (key: string) => void data.delete(key),
   }
 }
+/**
+ * The owner marker's disk: `tag` is what a relaunch reads. `reject` fails the next writes;
+ * `gate` holds them until it settles, as a write the process may die before.
+ */
+export function fakeOwnerMarker(tag: string | null = REALM_NO_OWNER) {
+  const marker = {
+    tag,
+    writes: [] as string[],
+    reject: false,
+    gate: null as Promise<void> | null,
+    read: () => marker.tag,
+    async write(next: string) {
+      marker.writes.push(next)
+      if (marker.reject) throw new Error('disk full')
+      if (marker.gate) await marker.gate
+      marker.tag = next
+    },
+  }
+  return marker
+}
 export function memoryPrefs(seed: Record<string, string> = {}) {
   const data = new Map(Object.entries(seed))
   return {
@@ -161,7 +181,8 @@ function fixtureControl(
  */
 export function brokerWorld(
   options: {
-    prefs?: ReturnType<typeof memoryPrefs>
+    prefs?: BrokerDeps['storage']
+    marker?: ReturnType<typeof fakeOwnerMarker>
     /** A previous world's vault, owner and client: this launch restores its session. */
     relaunch?: Relaunch
   } = {},
@@ -194,6 +215,7 @@ export function brokerWorld(
     socket: createNativeSocketOpener(native),
     // A clean install's tag: tests that need absent or foreign tags pass their own.
     storage: options.prefs ?? memoryPrefs({ [REALM_OWNER_KEY]: REALM_NO_OWNER }),
+    ownerMarker: options.marker ?? fakeOwnerMarker(),
     now: () => clock.now,
     device: { confirmOpen: async () => false, openUrl: async () => {} },
     approvals: {
