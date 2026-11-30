@@ -33,8 +33,10 @@ export type BrowserHandlers = {
     ...args: IpcInvokeMap[C]['args']
   ) => IpcInvokeMap[C]['result'] | Promise<IpcInvokeMap[C]['result']>
 }
+const SAVE_REFUSED = 'This device can’t keep files.'
 /** Export keeps a Host skill on this device: validated and zipped in the page, then downloaded. */
 function saveSkillBundle(bundle: unknown, save: DeviceEffects['save']) {
+  if (!save) throw new Error(SAVE_REFUSED)
   const { fileName, data } = zipSkillBundle(bundle)
   const saved = save(fileName, data)
   const outcome = { savedTo: fileName }

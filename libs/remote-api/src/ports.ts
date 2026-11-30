@@ -10,8 +10,11 @@ export interface NotifySink {
 }
 
 export interface DeviceEffects {
-  save(name: string, bytes: Uint8Array<ArrayBuffer>): void | Promise<void>
+  /** Keep a file on this device. Absent: this client can't, and refuses before reading bytes. */
+  save?(name: string, bytes: Uint8Array<ArrayBuffer>): void | Promise<void>
   preview?: {
+    /** The largest preview `create` takes, when below the browser's; reads stop at it. */
+    maxBytes?: number
     create(bytes: Uint8Array<ArrayBuffer>, mime: string): string
     revoke(url: string): void
   }

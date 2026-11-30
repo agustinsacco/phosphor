@@ -52,7 +52,10 @@ export function createDeviceEffects(ports: DevicePorts, live: () => EffectPin | 
     await ports.share({ name, mime, bytes })
   }
   const effects: DeviceEffects = {
-    save: (name, bytes) => share(name, 'application/octet-stream', bytes),
+    // Absent without a share port: the adapter refuses a download before reading its bytes.
+    ...(ports.share && {
+      save: (name: string, bytes: Uint8Array) => share(name, 'application/octet-stream', bytes),
+    }),
     async openExternal(value) {
       const url = httpsUrl(value)
       const pinned = live()
@@ -62,6 +65,7 @@ export function createDeviceEffects(ports: DevicePorts, live: () => EffectPin | 
       await ports.openUrl(url)
     },
     preview: {
+      maxBytes: PREVIEW_BYTES,
       create(bytes, mime) {
         if (bytes.byteLength > PREVIEW_BYTES) throw new Error(PREVIEW_TOO_LARGE)
         const token = `${STASH_PREFIX}${++next}`

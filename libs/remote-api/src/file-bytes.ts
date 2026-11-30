@@ -53,7 +53,8 @@ export function createBrowserFileBytes(ports: {
   return {
     async download(value: unknown): Promise<{ savedTo: string }> {
       const request = parseDownloadRequest(value)
-      if (!request || downloads.has(request.id)) throw new Error(ERRORS.failed)
+      const save = ports.effects.save
+      if (!request || !save || downloads.has(request.id)) throw new Error(ERRORS.failed)
       const abort = new AbortController()
       downloads.set(request.id, abort)
       let sentAt = 0
@@ -73,7 +74,7 @@ export function createBrowserFileBytes(ports: {
         })
         if (abort.signal.aborted) throw new Error(ERRORS.cancelled)
         const name = request.path.split('/').pop()!
-        const saved = ports.effects.save(name, bytes)
+        const saved = save(name, bytes)
         if (saved) await saved
         return { savedTo: name }
       } catch (error) {
@@ -118,7 +119,7 @@ function createPreviews(read: WholeFileRead, preview: DeviceEffects['preview']) 
       previews.set(file.sessionId, entry)
       try {
         const bytes = await read(file.sessionId, file.path, {
-          maxBytes: BROWSER_FILE_BYTES.previewBytes,
+          maxBytes: Math.min(BROWSER_FILE_BYTES.previewBytes, preview.maxBytes ?? Infinity),
           tooLarge: PREVIEW_REFUSED,
           signal: entry.abort.signal,
         })
