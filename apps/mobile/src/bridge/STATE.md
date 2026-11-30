@@ -162,6 +162,8 @@ subscriptions, so a lane opened again subscribes again.
 - A `ready` is answered on seq 1 with `{platform, epoch}` once page storage is settled.
 - A tap is kept, at most one, until a document is admitted and the directory read; an
   owner change drops it. `openLink` returns false when it was neither delivered nor kept.
+  The realm then holds the latest `openLane` event until the shell's listener attaches
+  (after its authenticated mount), and drops it on `authority-changed`.
 
 ### Events and latency (`forward.ts`, `wire.ts`)
 
