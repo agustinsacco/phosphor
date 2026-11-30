@@ -31,6 +31,8 @@ on:
       - 'package-lock.json'
       - 'tsconfig.base.json'
       - 'libs/shared/src/**'
+      - 'libs/shared/package.json'
+      - 'libs/session-runtime/package.json'
       - 'tools/scripts/site-image.sh'
       - '.infra/phosphor-site/**'
       - '.github/workflows/deploy-site.yml'

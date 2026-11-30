@@ -1,0 +1,53 @@
+name: Prepare Android release build
+description: Generate the committed Expo project and package its WebView realm
+inputs:
+  read-only-cache:
+    description: Do not save Gradle caches from signing jobs
+    default: 'false'
+  version:
+    description: Optional Android release version name
+    default: ''
+  version-code:
+    description: Optional Android release version code
+    default: ''
+outputs:
+  android:
+    description: Absolute path to the generated Android project
+    value: ${{ steps.prepare.outputs.android }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22.23.4
+        cache: npm
+        cache-dependency-path: |
+          package-lock.json
+          apps/mobile/package-lock.json
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: 17
+    - uses: gradle/actions/setup-gradle@v4
+      with:
+        cache-read-only: ${{ inputs.read-only-cache }}
+    - name: Install Android build tools
+      shell: bash
+      run: |
+        set -euo pipefail
+        "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+          'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1' </dev/null
+    - name: Install Vite and workspace dependencies (no Desktop install)
+      shell: bash
+      run: npm ci --ignore-scripts --no-audit --no-fund
+    - name: Stage, bundle the realm and prebuild
+      id: prepare
+      shell: bash
+      env:
+        MOBILE_VERSION: ${{ inputs.version }}
+        MOBILE_VERSION_CODE: ${{ inputs.version-code }}
+      run: |
+        set -euo pipefail
+        stage=$(mktemp -d /tmp/phandroid.XXXXXX)
+        bash apps/mobile/scripts/prepare-android.sh "$stage"
+        echo "android=$stage/apps/mobile/android" >> "$GITHUB_OUTPUT"

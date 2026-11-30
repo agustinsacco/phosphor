@@ -9,6 +9,8 @@
     "deploy": [
       "{workspaceRoot}/apps/control/**/*",
       "{workspaceRoot}/libs/shared/src/**/*",
+      "{workspaceRoot}/libs/shared/package.json",
+      "{workspaceRoot}/libs/session-runtime/package.json",
       "{workspaceRoot}/tools/scripts/site-image.sh",
       "{workspaceRoot}/.infra/phosphor-site/**/*",
       "{workspaceRoot}/.github/workflows/deploy-site.yml",

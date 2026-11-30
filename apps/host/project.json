@@ -6,6 +6,13 @@
   "projectType": "application",
   "tags": ["scope:host"],
   "implicitDependencies": ["runtime", "shared", "host-client", "pi-extensions"],
+  "namedInputs": {
+    "release": [
+      "{workspaceRoot}/tools/host-release/**/*",
+      "{workspaceRoot}/tools/scripts/release-scope.mjs",
+      "{workspaceRoot}/.github/workflows/release-host.yml"
+    ]
+  },
   "targets": {
     "typecheck": {
       "executor": "nx:run-commands",
@@ -31,7 +38,7 @@
     "build": {
       "executor": "nx:run-commands",
       "cache": false,
-      "inputs": ["default", "^default", "rootInstall"],
+      "inputs": ["default", "^default", "rootInstall", "release"],
       "options": {
         "command": "node apps/host/scripts/build.mjs",
         "cwd": "."

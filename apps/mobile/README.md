@@ -1,9 +1,8 @@
 # Phosphor mobile (iOS and Android)
 
-An Expo app for iPhone and Android phones. It is **not released**: there is no
-store listing, production build profile or submit configuration, and nothing here
-has been observed end to end on a physical phone (see
-[Real-device acceptance](#real-device-acceptance)).
+An Expo app for iPhone and Android phones. Android is distributed as a signed
+APK on GitHub Releases. There is no store listing or iOS release. Physical-phone
+acceptance is tracked separately (see [Real-device acceptance](#real-device-acceptance)).
 
 The default entry is the real client, not sample data. A build signs in with GitHub
 through Supabase, registers itself with Control, takes a grant and talks to the
@@ -62,7 +61,8 @@ npm run bundle --prefix apps/mobile      # Metro + Hermes bundles for iOS and An
 
 CI runs the install, `npm test -- --runInBand`, `npm run bundle`, both tsc projects
 (through the root typecheck) and the Vitest files (through the root `npm test`).
-It builds no native app.
+When Nx reports Mobile affected, CI also packages the realm and assembles an
+arm64 Android release APK with the debug key. That APK is not published.
 
 `npm start` serves a **development build** (`expo-dev-client`), not Expo Go: the
 app needs native modules Expo Go does not have (`modules/phosphor-socket`,
@@ -87,6 +87,55 @@ the Metro port on your machine (same network, or `--tunnel`).
 
 Identifiers: `works.phosphor.mobile` on both platforms, URL scheme `phosphor`.
 There is no app icon yet; builds use Expo's default.
+
+## Android releases
+
+After green push CI on `main`, [Mobile Release](../../.github/workflows/release-mobile.yml)
+compares the validated commit with the newest `mobile-vX.Y.Z` tag. If Nx
+reports Mobile affected, the workflow packages the WebView realm and builds a
+signed APK and AAB from that commit. The version advances one patch by default;
+for a larger bump, dispatch from `main` with a higher version. Exact-SHA CI and
+scope still apply. Automatic runs respect the `Skip-Release: true` trailer.
+
+On a Pixel, open the repository's [GitHub Releases](https://github.com/agustinsacco/Phosphor/releases)
+on the phone, choose the newest `mobile-vX.Y.Z` entry, and download
+`Phosphor-X.Y.Z.apk` (not the AAB). Open the downloaded APK and, when Android
+prompts, allow **Install unknown apps → Allow from this source** for the app
+opening it (e.g. Chrome or Files). Then tap **Install**. You can turn that
+permission off afterward. Download updates from the same page, not the
+repository's Desktop `latest` URL. A previous debug-signed install of the same
+package must be uninstalled first (which clears its local data).
+
+### One-time signing setup (repository owner)
+
+Use Bash, `gh` authenticated as a repository admin and JDK 17. Keep an encrypted
+backup of the keystore and password: Android updates require the same signing
+key. Generate the key **once** in a private directory outside this repository:
+
+```bash
+umask 077
+repo=agustinsacco/Phosphor
+mkdir -p "$HOME/.local/share/phosphor-signing"
+keystore="$HOME/.local/share/phosphor-signing/android-release.p12"
+keytool -genkeypair -storetype PKCS12 -keystore "$keystore" \
+  -alias phosphor-android -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Phosphor Android'
+gh api --method PUT "repos/$repo/environments/android-release" >/dev/null
+base64 < "$keystore" | tr -d '\n' | gh secret set ANDROID_KEYSTORE_BASE64 --env android-release --repo "$repo"
+printf '%s' phosphor-android | gh secret set ANDROID_KEY_ALIAS --env android-release --repo "$repo"
+read -r -s -p 'Keystore password: ' password; printf '\n'
+printf '%s' "$password" | gh secret set ANDROID_KEYSTORE_PASSWORD --env android-release --repo "$repo"
+printf '%s' "$password" | gh secret set ANDROID_KEY_PASSWORD --env android-release --repo "$repo"
+unset password
+```
+
+In **Settings → Environments → android-release**, restrict deployments to
+`main` (and configure approval if wanted). The password commands use the same
+password for both entries because this recipe uses PKCS12. The workflow
+creates `ANDROID_KEYSTORE_PATH` on the runner, checks all four secrets and
+compares both artifacts' signatures with the release certificate before upload.
+The APK certificate SHA-256 appears in the workflow log; `checksums.txt` in
+the release lists both file hashes. Neither the keystore nor the passwords are
+committed or published.
 
 ## Packaged realm transport
 

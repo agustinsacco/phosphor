@@ -316,9 +316,9 @@ macOS e2e leg and the full nightly suite run only on GitHub-hosted `macos-15`.
 Each job installs what it needs and runs each mandatory command exactly once:
 
 - `changes`: on a pull request, which app jobs (`e2e`, `web-e2e` for Web or the
-  Expo realm, `control-schema`, `site`) the PR affects, from Nx
-  (`tools/scripts/ci-scope.mjs`). Main pushes, workflow edits and any doubt run
-  them all; `checks` and `unit` never wait on it.
+  Expo realm, `android`, `control-schema`, `site`) the PR affects, from the
+  Nx graph. See the [project-to-job and release audit](nx-cache.md#what-ci-selects).
+  Main pushes, workflow edits and any doubt run them all.
 - `checks`: root, site and mobile installs, the mobile Jest suites and both Expo
   platform bundles (`npm test --prefix apps/mobile -- --runInBand && npm run bundle --prefix apps/mobile`),
   the packaged WebView realm build (`npm run build:webview --prefix apps/mobile`),
@@ -366,16 +366,17 @@ Each job installs what it needs and runs each mandatory command exactly once:
   sit in Linux's ephemeral range, where another job's outgoing socket can hold
   one briefly, so a failed start is stopped and retried, up to three tries.
 
-There is no separate build job: each app is built by the job that tests it.
-Desktop in `e2e`, Web and Host in the web suite's global setup
-(`apps/web/e2e/build.ts`), Web and Control in the site image.
+Desktop builds in `e2e`, Web and Host in the browser suite's setup, and Web
+and Control in the site image. `android` runs on hosted Linux, packages the
+WebView realm from the committed tree, then prebuilds and assembles an arm64
+release APK with Expo's debug key, without secrets or an `apps/web` install.
 
 A Linux runner needs `xvfb`, Docker (with the runner user in the `docker`
 group) and the browsers' system libraries, installed once with
 `sudo npx playwright install-deps chromium webkit`. Jobs install only the
 browsers themselves, without sudo.
 
-No job restores a cache archive (`setup-node`'s `cache: npm` or
+Self-hosted jobs do not restore cache archives (`setup-node`'s `cache: npm` or
 `actions/cache`). `~/.npm`, `~/.cache/electron` and the Playwright browsers
 persist on each machine and are shared by its runners, and `npm ci` installs
 from them. Restoring the 2 GB npm archive into them wrote about 4 GB per job
@@ -392,7 +393,7 @@ coverage comparisons and unit-gate evidence belong to the trusted per-unit
 pipeline, not CI's untrusted PR input.
 
 The final `CI result` job always aggregates every required job: `e2e`,
-`checks`, `unit`, `web-e2e`, `control-schema` and `site`. Every
-result must be `success`, including all matrix legs.
+`checks`, `unit`, `web-e2e`, `control-schema`, `site`, `host-brain-package` and
+`android`. Jobs must succeed or be legitimately skipped by successful scope.
 `tools/scripts/test/foundation-wiring.test.ts` guards these steps and the
 documented commands against accidental removal.

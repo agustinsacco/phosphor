@@ -16,6 +16,7 @@
     },
     "plugins": [
       "expo-router",
+      "./plugins/with-release-signing.cjs",
       "./plugins/with-webview-assets.cjs",
       "./plugins/with-realm-chrome.cjs",
       "expo-status-bar",

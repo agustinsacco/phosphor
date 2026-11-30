@@ -79,7 +79,10 @@ describe('actual Nx affected measurements (per-app inputs)', () => {
       ['client-ui', 'desktop', 'control', 'mobile', 'web', 'site', 'tooling'],
     ],
     ['libs/remote-api/src/index.ts', ['remote-api', 'mobile', 'web', 'site', 'tooling']],
-    ['tools/vite/browser-realm.ts', ['web', 'site', 'tooling']],
+    ['tools/vite/browser-realm.ts', ['web', 'mobile', 'site', 'tooling']],
+    ['.github/actions/android-build/action.yml', ['mobile', 'tooling']],
+    ['.github/workflows/release-mobile.yml', ['mobile', 'tooling']],
+    ['libs/session-runtime/package.json', [...runtime, 'site']],
     ['apps/web/src/main.tsx', ['web', 'site', 'tooling']],
     ['apps/mobile/app/index.tsx', ['mobile', 'tooling']],
     ['apps/desktop/package-lock.json', desktop],
@@ -89,6 +92,9 @@ describe('actual Nx affected measurements (per-app inputs)', () => {
     ['apps/host/src/main.ts', host],
     ['apps/control/src/main.ts', ['control', 'web', 'site', 'tooling']],
     ['apps/host/project.json', host],
+    ['tools/host-release/build-bundle.mjs', host],
+    ['.github/workflows/release-host.yml', host],
+    ['tools/scripts/mobile-version.mjs', ['mobile', 'tooling']],
     ['libs/pi-extensions/pi-ext/headroom.ts', extensions],
     // Site reads extension source inputs, but never the Node-only agent client.
     [
