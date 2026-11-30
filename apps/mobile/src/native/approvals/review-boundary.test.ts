@@ -197,3 +197,52 @@ it('a sheet that cannot be closed from code keeps the review slot until it is an
   await expect(approvals.review(h.ref)).resolves.toBe('denied')
   expect(h.t.decisions).toHaveLength(1)
 })
+
+it.each([
+  [
+    'a dialog resolved before the review',
+    'plain',
+    (h: ReturnType<typeof reviewHarness>) => (h.t.dialogOpen = false),
+    'dialog-gone',
+  ],
+  [
+    'a machine record no longer pending',
+    'machine',
+    (h: ReturnType<typeof reviewHarness>) =>
+      (h.t.record = confirmRecord('machine', { state: 'approved' })),
+    'record-mismatch',
+  ],
+  [
+    'a fence moved under the sheet',
+    'plain',
+    (h: ReturnType<typeof reviewHarness>) => {
+      h.t.answer = async (sheet) => {
+        h.t.dialog.fence = 8
+        return choose('approve')(sheet)
+      }
+    },
+    'pin-lost:fence',
+  ],
+  [
+    'a Host record that changed before the send',
+    'bound',
+    (h: ReturnType<typeof reviewHarness>) =>
+      h.t.later.push(confirmRecord('bound', { digest: 'b'.repeat(64) })),
+    'record-changed',
+  ],
+  [
+    'an answer the Host refused',
+    'plain',
+    (h: ReturnType<typeof reviewHarness>) =>
+      (h.t.respondError = Object.assign(new Error('x'), { result: { status: 'rejected' } })),
+    'receipt-rejected',
+  ],
+] as const)(
+  'a changed outcome names why, without request text: %s',
+  async (_, kind, setup, why) => {
+    const h = reviewHarness(kind as Kind)
+    setup(h)
+    await expect(createExpoApprovals(h.deps).review(h.ref)).resolves.toBe('changed')
+    expect(h.t.diagnoses).toEqual([why])
+  },
+)

@@ -108,6 +108,8 @@ function world(kind: Kind) {
     dismissable: true,
     dismissed: 0,
     reopened: [] as unknown[],
+    /** Why each `changed` outcome was reached (`diagnose`). */
+    diagnoses: [] as string[],
     decided: 0,
     /** Runs right after a decision reaches the Host. */
     afterSend: () => {},
@@ -193,6 +195,7 @@ export function reviewHarness(kind: Kind) {
     now: Date.now,
     decided: () => t.decided++,
     reopen: (handle, request) => t.reopened.push([handle, request]),
+    diagnose: (reason) => t.diagnoses.push(reason),
   }
   const ref =
     kind === 'machine'
