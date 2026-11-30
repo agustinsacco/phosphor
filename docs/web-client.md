@@ -213,6 +213,13 @@ on its latest turn, and another lane does not inherit the place
 (`apps/web/e2e/scroll-memory.spec.ts`). While covered, its transcript holds the rows it
 showed and catches up when Chat returns (`useShownChat`); its rows read the transcript's held
 tools, not their own subscription. Its composer, status strip and fork picker are unmounted, so no menu they portal outlives the switch; the draft is kept.
+A phone's Chat reads as a messaging app's (`composerChrome: 'sheet'`, see
+[chat](chat.md#composer)): tool rows are single filled lines that open in place,
+the composer is one card whose options sheet holds the model, thinking, Swarm,
+context, Rules, Continue and Subagents, running agents are one line above it
+(nothing when idle), a lane with no models shows one line with its sign-in
+remedy just above the composer, never over the transcript, and a table has a
+touch copy button. Wide browsers and Desktop keep their layout.
 There are no tabs, machine filter or pane tab strip inside a lane. A
 reader sees the locked composer at both widths, as on Desktop ([chat](chat.md#remote-lanes)).
 Wider browsers keep the pane tabs, whose Subagents tab carries Desktop's badge and which end with the Session options button, and the control row

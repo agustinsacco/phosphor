@@ -256,6 +256,15 @@ same-named models. Pane-header controls wrap together at narrow widths.
 Placeholders and Changes labels use readable ink. These are scoped role
 migrations, not changes to the global scale or saved body-font preferences.
 
+**Phone lane chat** (`styles/compact-chat.css`, compact shell only): assistant
+prose sits on the background and the user's turn is one `bg-bg-secondary`
+fill. Each tool, Claude Code marker, delegation and thought in an opened run is
+its own filled `rounded-md` row, one line and 40px tall, with a tertiary icon
+for its kind (file, search, shell, agent, other) in the gutter where `cc` and
+✳ sit; it opens in place. The composer is the one `rounded-composer` card,
+docked, with one row of 32px icon controls ending in a filled round accent
+Send; its secondary controls are in an options sheet, never in rows under it.
+
 **Mono:** JetBrains Mono (user-configurable), and the **structural voice**, not
 a code-only font. Section labels, workspace group headers, badges, stat-tile
 labels and eyebrows are mono, 10–11px, uppercase, `letter-spacing: .06–.09em`,

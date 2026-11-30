@@ -103,8 +103,8 @@ export function NoModelsBanner({ sessionId }: { sessionId: string }): React.JSX.
   const workspacePath = machine === 'local' ? lanePath : undefined
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-6 pt-2">
-      <div className="bg-warning/10 border-warning/30 rounded-lg border px-4 py-3 text-lg">
+    <div className="no-models-notice mx-auto w-full max-w-3xl px-6 pt-2">
+      <div className="no-models-banner bg-warning/10 border-warning/30 rounded-lg border px-4 py-3 text-lg">
         <div className="flex items-center gap-3">
           <div className="text-text flex-1 font-medium">
             {failed ? MODELS_READ_FAILED : 'No models configured'}
@@ -123,8 +123,9 @@ export function NoModelsBanner({ sessionId }: { sessionId: string }): React.JSX.
             </TooltipButton>
           )}
         </div>
+        {/* A phone keeps the one line; the sheet's model picker has Retry. */}
         {!failed && (
-          <div className="text-text-secondary mt-1 leading-relaxed">
+          <div className="no-models-help text-text-secondary mt-1 leading-relaxed">
             Sign in to a provider, set an API key env var (e.g.{' '}
             <code className="bg-code-bg rounded px-1 font-mono text-base">ANTHROPIC_API_KEY</code>),
             or add a custom endpoint in{' '}

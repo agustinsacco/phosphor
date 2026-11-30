@@ -2,6 +2,7 @@
 @import 'katex/dist/katex.min.css';
 @import './client-shell.css';
 @import './compact-shell-polish.css';
+@import './compact-chat.css';
 
 /* Quiet action hints. No animation, arrow, or accent surface. Above startup and modals. */
 .action-tooltip {

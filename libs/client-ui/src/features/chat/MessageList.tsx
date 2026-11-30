@@ -446,7 +446,8 @@ export const MessageList = memo(function MessageList({
       {!pinned && (
         <TooltipButton
           onClick={jumpToBottom}
-          className="border-border bg-surface text-text-secondary hover:text-text absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border px-3 py-1.5 text-base font-medium shadow-md transition-colors"
+          aria-label={isStreaming ? 'Follow stream' : 'Jump to bottom'}
+          className="jump-to-bottom border-border bg-surface text-text-secondary hover:text-text absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border px-3 py-1.5 text-base font-medium shadow-md transition-colors"
         >
           <svg
             width="12"
@@ -460,7 +461,10 @@ export const MessageList = memo(function MessageList({
           </svg>
           {/* Imperative: this labels the action the click performs, never the
               current state (the pill only shows while NOT following). */}
-          {isStreaming ? 'Follow stream' : 'Jump to bottom'}
+          {/* A phone shows the arrow alone (styles/compact-chat.css). */}
+          <span className="jump-to-bottom-label">
+            {isStreaming ? 'Follow stream' : 'Jump to bottom'}
+          </span>
         </TooltipButton>
       )}
     </div>

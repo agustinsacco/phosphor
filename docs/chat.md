@@ -39,6 +39,15 @@ The composer is one small field with several ways in.
   `Describe a task…` and the home composer `Describe a task or ask a question`:
   the lane composer's placeholder is short because its hints live in the status
   strip.
+- **On a phone the lane composer is one card with one row** (`composerChrome`
+  `'sheet'`, which `CompactLane` passes to `ChatView`): attach, an options
+  button and a filled round Send (an up arrow; Stop while a turn runs). The
+  options button opens a bottom sheet (`composer/ComposerOptions.tsx`) holding
+  the same controls the strips hold elsewhere: the model · thinking chip,
+  Swarm, the context ring, Rules · MCP, Continue, the served-by provider and
+  the status strip's chips (Subagents). Nothing sits under the box but the
+  `!cmd` explanation while such a draft is typed. Desktop and wide browsers keep
+  the strips.
 - **Continue:** a compact play icon immediately left of Send, behind a
   hairline so the two never read as one slot, sends the literal message
   `continue`, without sending or clearing the draft or attachments. It is the
@@ -254,7 +263,8 @@ The composer is one small field with several ways in.
   live output attaches via `tool_execution_update`, final state at
   `tool_execution_end`.
 - Virtualized list; 1000+ entries stay smooth. Autoscroll, with a "jump to
-  bottom" pill when you scroll up.
+  bottom" pill when you scroll up; on a phone it is a small round ↓, centred
+  just above the composer.
 - **Following the tail is one-way from geometry.** A scroll sample can stop the
   follow, never start it: a transcript that shrinks (an activity group
   collapsing) clamps `scrollTop` to the tail, which looks identical to a reader
@@ -459,6 +469,9 @@ scout · grep`) and which is **never printed as widget lines**
   `subagent-inspect` reply key the protocol says a host must not render). The
   extension removes the widget when nothing runs. A session with the command
   installed or a recorded delegation keeps a quiet Subagents chip for inspection.
+  On a phone the summary is one quiet line, shown only while an agent works
+  (`2 agents working · 1 needs you ›`, `AgentsWorkingChip`), which opens the
+  Subagents pane; nothing renders while none works.
   **Above the composer, a persistent current-work summary** combines foreground
   delegation tool evidence with background snapshots, even while Artifacts
   occupies the pane. It starts compact: one line with a pulsing dot while agents
@@ -786,7 +799,8 @@ also offers Retry for failed message-list requests, including transport errors.
 
 ## Rich content (first-class citizens)
 
-- GFM (`remark-gfm`): headings, tables (hover → Copy MD / Copy CSV), task
+- GFM (`remark-gfm`): headings, tables (hover → Copy MD / Copy CSV; on a phone an always-visible copy button
+  opens a sheet with both), task
   lists, footnotes, autolinks, blockquotes. GitHub's `[!NOTE]` syntax is not
   special-cased.
 - Table cells never break a word mid-word. Each column keeps at least 8em, only

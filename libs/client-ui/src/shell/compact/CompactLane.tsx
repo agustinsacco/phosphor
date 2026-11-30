@@ -178,6 +178,7 @@ function LanePanes({
               sessionId={session.phosphorId}
               workspacePath={session.workspacePath}
               laneControls={tabs ? 'row' : 'header'}
+              composerChrome={tabs ? 'strips' : 'sheet'}
               covered={pane !== 'chat'}
             />
           </div>
