@@ -8,7 +8,6 @@ import { Markdown } from '@/components/markdown/Markdown'
 import { useSmoothedText } from './useSmoothedText'
 import { CopyButton } from '@/components/CopyButton'
 import { absoluteTime } from '@/lib/time'
-import { useChatStore } from '@/stores/chat'
 import { ActivityGroup } from './items/ActivityGroup'
 import { ChatImage } from './ChatImage'
 import type { TranscriptRow } from './items/transcriptRows'
@@ -79,7 +78,7 @@ export const MessageItemView = memo(function MessageItemView({
           return <Divider item={row.item} />
         case 'custom':
           return isSubagentNotice(row.item.customType) ? (
-            <InspectableSubagentNotice item={row.item} sessionId={sessionId} />
+            <InspectableSubagentNotice item={row.item} sessionId={sessionId} tools={tools} />
           ) : (
             <CustomMessageItem item={row.item} />
           )
@@ -87,14 +86,16 @@ export const MessageItemView = memo(function MessageItemView({
   }
 })
 
+/** Its tools are the transcript's (held while Chat is covered), not a subscription of its own. */
 function InspectableSubagentNotice({
   item,
   sessionId,
+  tools,
 }: {
   item: CustomItem
   sessionId: string
+  tools: Record<string, ToolState>
 }): React.JSX.Element {
-  const tools = useChatStore((s) => s.sessions[sessionId]?.tools)
   return (
     <SubagentNoticeItem
       item={item}

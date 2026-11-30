@@ -17,9 +17,19 @@ import { useSettingsStore } from '@/stores/settings'
  * with its own `default-src 'none'` policy. The sandbox attribute stays and
  * deliberately omits `allow-same-origin`, which keeps the document's origin
  * opaque. See electron/artifacts/artifact-protocol.ts for the measured
- * containment table.
+ * containment table. A platform that admits no preview (`htmlPreview`) shows the source.
  */
-export function SandboxedHtml({
+export function SandboxedHtml(props: {
+  html: string
+  title: string
+  className?: string
+}): React.JSX.Element {
+  const { htmlPreview } = usePlatform()
+  if (!htmlPreview) return <HtmlSource html={props.html} className={props.className} />
+  return <HtmlPreview {...props} />
+}
+
+function HtmlPreview({
   html,
   title,
   className,
@@ -97,5 +107,22 @@ export function SandboxedHtml({
       title={title}
       className={className ?? 'bg-bg h-full min-h-[400px] w-full'}
     />
+  )
+}
+
+/** Model HTML as escaped text, for a platform that admits no preview (`htmlPreview`). */
+export function HtmlSource({
+  html,
+  className,
+}: {
+  html: string
+  className?: string
+}): React.JSX.Element {
+  return (
+    <pre
+      className={`text-text-secondary overflow-auto p-3 font-mono text-sm whitespace-pre-wrap ${className ?? 'h-full min-h-[400px] w-full'}`}
+    >
+      {html}
+    </pre>
   )
 }

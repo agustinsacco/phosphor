@@ -1,6 +1,7 @@
+import clsx from 'clsx'
 import { useLayoutStore } from '@/stores/layout'
 import { TooltipButton } from '@/components/Tooltip'
-import { lazy, Suspense, useLayoutEffect, useMemo } from 'react'
+import { lazy, Suspense, useLayoutEffect, useMemo, useState } from 'react'
 import { useSessionsStore } from '@/stores/sessions'
 import { releaseHostLaneNav, useHostLaneOpenInFlight } from '@/stores/hostLaneOpen'
 import { WaitingPane } from '@/components/Waiting'
@@ -12,16 +13,17 @@ import {
 } from '@/stores/remoteLanes'
 import { ChatView } from '@/features/chat/ChatView'
 import { requestChatFind } from '@/features/chat/useChatFind'
+import { useLaneWorkBadge } from '@/features/chat/workBadge'
 import { SessionMenu } from '@/features/chat/SessionMenu'
 import { LaneChangesPane } from '@/features/files/LaneChangesPane'
 import { SCREENS } from '@/navigation/screens'
 import { usePlatform } from '@/platform/Platform'
 import { laneTarget, useTerminalRefusal } from '@/stores/terminal'
-import { COMPACT_LANE_PANES } from './CompactLaneHeader'
+import { useCompactLanePanes } from './CompactLaneHeader'
 import { useRemoteLaneSession } from '@/features/sessions/useRemoteLaneActions'
 import { OpeningLane } from '@/features/sessions/OpeningLane'
 import { remoteLaneTitle } from '@/features/sessions/remoteLaneView'
-import type { Location } from '@/navigation/location'
+import type { LanePane, Location } from '@/navigation/location'
 const TerminalPane = lazy(() =>
   import('@/features/terminal/TerminalPane').then((m) => ({ default: m.TerminalPane })),
 )
@@ -137,22 +139,23 @@ function LanePanes({
   // A phone switches panes from the lane menu in its header (CompactLaneHeader), which
   // also carries the lane's controls; wider browsers keep tabs and Desktop's control row.
   const tabs = usePlatform().formFactor !== 'compact'
-  const terminalRefusal = useTerminalRefusal(session.phosphorId)
-  const terminalTarget = useMemo(
-    () => laneTarget(session.phosphorId, session.workspacePath),
-    [session.phosphorId, session.workspacePath],
-  )
+  const panes = useCompactLanePanes()
+  // Chat mounts when this lane first shows it, never under a pane opened directly.
+  const [chatShown, setChatShown] = useState<string | null>(null)
+  if (pane === 'chat' && chatShown !== session.phosphorId) setChatShown(session.phosphorId)
+  const chatMounted = pane === 'chat' || chatShown === session.phosphorId
   return (
     <div className="flex h-full min-h-0 flex-col">
       {tabs && (
         <nav className="compact-lane-tabs" aria-label="Lane panes">
-          {COMPACT_LANE_PANES.map((id) => (
+          {panes.map((id) => (
             <TooltipButton
               key={id}
               aria-current={pane === id ? 'page' : undefined}
               onClick={() => navigate({ ...location, pane: id })}
             >
               {SCREENS[id].title}
+              {id === 'subagents' && <SubagentsTabBadge sessionId={session.phosphorId} />}
             </TooltipButton>
           ))}
           <SessionMenu
@@ -165,42 +168,93 @@ function LanePanes({
           />
         </nav>
       )}
-      <div className="min-h-0 flex-1">
-        <Suspense
-          fallback={
-            <p role="status" className="p-4">
-              Loading…
-            </p>
-          }
-        >
-          {pane === 'chat' ? (
+      {/* Once shown, Chat stays mounted under the other panes, as Desktop's chat does
+          under a global page: coming back finds the transcript where the reader left it. */}
+      <div className="relative min-h-0 flex-1">
+        {chatMounted && (
+          <div className={clsx('h-full', pane !== 'chat' && 'invisible')} inert={pane !== 'chat'}>
             <ChatView
               key={session.phosphorId}
               sessionId={session.phosphorId}
               workspacePath={session.workspacePath}
               laneControls={tabs ? 'row' : 'header'}
+              covered={pane !== 'chat'}
             />
-          ) : pane === 'files' ? (
-            <LaneFilesPane
-              key={session.phosphorId}
-              sessionId={session.phosphorId}
-              workspacePath={session.workspacePath}
-            />
-          ) : pane === 'changes' ? (
-            <LaneChangesPane key={session.phosphorId} sessionId={session.phosphorId} />
-          ) : pane === 'artifacts' ? (
-            <ArtifactsPane sessionId={session.phosphorId} workspacePath={session.workspacePath} />
-          ) : pane === 'subagents' ? (
-            <SubagentPanel sessionId={session.phosphorId} />
-          ) : pane === 'terminal' && !terminalRefusal ? (
-            <TerminalPane target={terminalTarget} />
-          ) : pane === 'terminal' ? (
-            <p className="p-4">{terminalRefusal}</p>
-          ) : (
-            <p className="p-4">This pane is unavailable.</p>
-          )}
-        </Suspense>
+          </div>
+        )}
+        {pane !== 'chat' && (
+          <div className="bg-bg absolute inset-0">
+            <OtherPane pane={pane} session={session} />
+          </div>
+        )}
       </div>
     </div>
+  )
+}
+
+/** A lane pane other than Chat, over the Chat it leaves mounted. */
+function OtherPane({
+  pane,
+  session,
+}: {
+  pane: LanePane
+  session: { phosphorId: string; workspacePath: string }
+}): React.JSX.Element {
+  const hostRefusal = useTerminalRefusal(session.phosphorId)
+  const terminalRefusal = usePlatform().terminal ? hostRefusal : 'Terminals are not available here.'
+  const terminalTarget = useMemo(
+    () => laneTarget(session.phosphorId, session.workspacePath),
+    [session.phosphorId, session.workspacePath],
+  )
+  return (
+    <Suspense
+      fallback={
+        <p role="status" className="p-4">
+          Loading…
+        </p>
+      }
+    >
+      {pane === 'files' ? (
+        <LaneFilesPane
+          key={session.phosphorId}
+          sessionId={session.phosphorId}
+          workspacePath={session.workspacePath}
+        />
+      ) : pane === 'changes' ? (
+        <LaneChangesPane key={session.phosphorId} sessionId={session.phosphorId} />
+      ) : pane === 'artifacts' ? (
+        <ArtifactsPane sessionId={session.phosphorId} workspacePath={session.workspacePath} />
+      ) : pane === 'subagents' ? (
+        <SubagentPanel sessionId={session.phosphorId} />
+      ) : pane === 'terminal' && !terminalRefusal ? (
+        <TerminalPane target={terminalTarget} />
+      ) : pane === 'terminal' ? (
+        <p className="p-4">{terminalRefusal}</p>
+      ) : (
+        <p className="p-4">This pane is unavailable.</p>
+      )}
+    </Suspense>
+  )
+}
+
+/** The Subagents tab's count and mark, as Desktop's Subagents button shows them. */
+function SubagentsTabBadge({ sessionId }: { sessionId: string }): React.JSX.Element | null {
+  const { count, mark, markTitle } = useLaneWorkBadge(sessionId)
+  return (
+    <>
+      {count > 0 && (
+        <span
+          data-tooltip={`${count} subagents active`}
+          className="bg-accent-soft text-accent ml-1 rounded-full px-1 text-2xs font-bold"
+        >
+          {count > 9 ? '9+' : count}
+        </span>
+      )}
+      {mark && (
+        <span data-tooltip={markTitle ?? undefined} className="text-warning ml-0.5 text-xs">
+          {mark}
+        </span>
+      )}
+    </>
   )
 }

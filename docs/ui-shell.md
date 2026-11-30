@@ -361,7 +361,9 @@ palette or the shortcuts above.
    command palette, current-work summary and notice links all open this same
    session pane. The summary combines foreground/background evidence and remains
    visible while another pane is open; the top-bar badge mirrors its count and
-   attention/unavailable signal. Narrow panes show the list or selected detail with Back to runs;
+   attention/unavailable signal. One selector (`features/chat/workBadge.ts`)
+   feeds that badge, the browser's Subagents pane tab and the phone lane sheet's
+   Subagents row ("2 subagents active · Needs parent attention"). Narrow panes show the list or selected detail with Back to runs;
    wide panes show both. Its controls reuse `PaneShell`, including side swap,
    fullscreen and close.
 

@@ -30,6 +30,7 @@ import { composerDraftKey, useDraftsStore } from '@/stores/drafts'
 import { useSessionsStore } from '@/stores/sessions'
 import { ipcErrorText } from '@shared/errors'
 import { runShellCommand } from './composer/runShellCommand'
+import { usePlatform } from '@/platform/Platform'
 import {
   sessionTransitionPending,
   useSessionTransition,
@@ -89,6 +90,7 @@ export function Composer({
   const lastEscapeRef = useRef(0)
   const isStreaming = useChatStore((s) => s.sessions[sessionId]?.isStreaming ?? false)
   const busy = useLaneBusy(sessionId)
+  const shell = usePlatform().terminal
   const booting = useSessionBooting(sessionId)
   const starting = useSessionHostLane(sessionId)?.lane?.activity === 'stopped' && booting
   const isCompacting = useChatStore((s) => s.sessions[sessionId]?.isCompacting ?? false)
@@ -127,6 +129,7 @@ export function Composer({
 
       // `!command` / `!!command` → RPC bash execution.
       if (message.startsWith('!') && !busy && !laneBusyNow(sessionId)) {
+        if (!shell) return setAttachWarning('Shell commands are not available here.')
         const exclude = message.startsWith('!!')
         const shellCommand = message.slice(exclude ? 2 : 1).trim()
         if (!shellCommand) return
@@ -148,7 +151,7 @@ export function Composer({
         busyBehavior: behavior,
       })
     },
-    [sessionId, text, images, draftKey, remote, remoteAttachments, busy, closeSlash],
+    [sessionId, text, images, draftKey, remote, remoteAttachments, busy, shell, closeSlash],
   )
 
   const abort = useCallback(async () => {
@@ -337,7 +340,7 @@ export function Composer({
             the line over to explain itself; an empty field lends its right
             end to the cheat sheet that used to crowd the placeholder. */}
         <div className="composer-status text-text-tertiary @container flex min-h-6 flex-wrap items-center gap-x-3 gap-y-0.5 px-2 pt-1.5 text-sm">
-          {!busy && text.startsWith('!') ? (
+          {!busy && shell && text.startsWith('!') ? (
             <span className="text-text-secondary">
               <span className="font-mono">!cmd</span> runs in {remote ? "the Host's" : 'your'} shell
               and enters context on the next prompt · <span className="font-mono">!!cmd</span> keeps
@@ -356,8 +359,13 @@ export function Composer({
               {text === '' && !busy && (
                 <span className="@xl:inline ml-auto hidden min-w-0 flex-1 basis-0 truncate text-right">
                   <span className="font-mono">/</span> commands ·{' '}
-                  <span className="font-mono">@</span> files · <span className="font-mono">!</span>{' '}
-                  shell
+                  <span className="font-mono">@</span> files
+                  {shell && (
+                    <>
+                      {' '}
+                      · <span className="font-mono">!</span> shell
+                    </>
+                  )}
                 </span>
               )}
             </>

@@ -1,6 +1,7 @@
 import { useAgentChangesItem } from '@/features/agent-control/LaneAgentChanges'
 import { PaletteButton } from '@/components/PaletteButton'
 import { requestChatFind } from '@/features/chat/useChatFind'
+import { laneWorkSummary, useLaneWorkBadge } from '@/features/chat/workBadge'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { HostLaneView } from '@shared/ipc'
 import { ActionSheet, ActionSheetItem } from '@/components/ActionSheet'
@@ -21,6 +22,7 @@ import { SCREENS } from '@/navigation/screens'
 import type { LanePane, Location } from '@/navigation/location'
 import { useChatStore } from '@/stores/chat'
 import { LaneLinks } from '@/features/sessions/LaneLinks'
+import { useRemoteLaneTitle } from '@/features/sessions/RemoteLanePresentation'
 import { useMachinesStore } from '@/stores/machines'
 import { machineLabel, useRemoteLanesStore } from '@/stores/remoteLanes'
 import { hostPhaseLabel, hostReady } from '@/stores/hostReadiness'
@@ -39,6 +41,12 @@ export const COMPACT_LANE_PANES = [
   'terminal',
 ] as const
 
+/** The lane panes this platform offers: Terminal only where it admits `terminal`. */
+export function useCompactLanePanes(): readonly LanePane[] {
+  const terminal = usePlatform().terminal
+  return terminal ? COMPACT_LANE_PANES : COMPACT_LANE_PANES.filter((id) => id !== 'terminal')
+}
+
 /**
  * A phone's lane header: Back, then the lane title as the one button that opens
  * the lane menu. Its second line names the Host and who controls the lane. The
@@ -53,7 +61,7 @@ export function CompactLaneHeader({ location }: { location: LaneLocation }): Rea
   const lane = useRemoteLanesStore((s) =>
     s.hosts[hostId]?.lanes.find((item) => item.laneId === laneId),
   )
-  const title = lane?.title || 'Lane'
+  const title = useRemoteLaneTitle(lane, hostId) ?? 'Lane'
   const session = useRemoteLaneSession(hostId, laneId)
   const control = useLaneControl(session?.phosphorId)
   const [open, setOpen] = useState(false)
@@ -214,6 +222,8 @@ function LaneSheet({
   onClose: () => void
 }): React.JSX.Element {
   const control = useLaneControl(sessionId)
+  const subagents = laneWorkSummary(useLaneWorkBadge(sessionId ?? ''))
+  const panes = useCompactLanePanes()
   return (
     <ActionSheet
       label="Lane menu"
@@ -227,13 +237,14 @@ function LaneSheet({
     >
       <nav aria-label="Lane panes" className="action-sheet-group">
         <p className="action-sheet-label">View</p>
-        {COMPACT_LANE_PANES.map((id) => {
+        {panes.map((id) => {
           const Icon = SCREENS[id].icon
           return (
             <ActionSheetItem
               key={id}
               icon={<Icon size={16} />}
               current={pane === id}
+              hint={id === 'subagents' ? subagents : undefined}
               onClick={() => {
                 onClose()
                 onPane(id)

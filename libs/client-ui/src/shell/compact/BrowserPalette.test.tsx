@@ -90,10 +90,11 @@ afterEach(() => {
   fake.dispose()
   vi.unstubAllGlobals()
 })
-it('phone and wide browsers list the same pages, theme and Host actions without native commands', () => {
+it('phone and wide browsers list the same lanes, pages, theme and Host actions without native commands', () => {
   render(WIDE_BROWSER_PLATFORM)
   const wide = labels()
-  expect(wide.slice(0, 6)).toEqual([
+  expect(wide.slice(0, 7)).toEqual([
+    `Remote demo lane${MOCK_HOST_ID} · Demo repository`,
     'Go to Home',
     'Go to Machines',
     'Go to Skills',
@@ -145,7 +146,7 @@ it('searches every Host and folder before bounding results, then navigates to th
   expect(rows().length).toBeLessThanOrEqual(12)
   query('Needle beyond the bound')
   expect(labels()).toEqual([
-    `Open lane: Needle beyond the boundNeeds yousecond-host · ${host.repositories[0]!.name}`,
+    `Needle beyond the boundNeeds yousecond-host · ${host.repositories[0]!.name}`,
   ])
   act(() => rows()[0]!.click())
   expect(navigate).toHaveBeenCalledWith({
@@ -155,7 +156,7 @@ it('searches every Host and folder before bounding results, then navigates to th
   })
   act(() => usePaletteStore.getState().setOpen(true))
   query(`second-host ${host.repositories[0]!.name}`)
-  expect(labels().some((label) => label.startsWith('Open lane: Work'))).toBe(true)
+  expect(labels().some((label) => label.startsWith('Work'))).toBe(true)
 })
 it('routes pages and new lanes through browser history with the chosen Host folder', () => {
   render(COMPACT_PLATFORM)

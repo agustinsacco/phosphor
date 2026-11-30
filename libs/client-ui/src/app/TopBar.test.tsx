@@ -99,7 +99,7 @@ it.each([
   }
 })
 
-it('uses the Host lane title until the conversation supplies a title of its own', async () => {
+it("names a Host lane by the Host's title, then by its first prompt (useRemoteLaneTitle)", async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('phosphor', { invoke: vi.fn().mockResolvedValue(undefined) })
   const id = mockRemoteInfo.sessionId
@@ -118,8 +118,13 @@ it('uses the Host lane title until the conversation supplies a title of its own'
       useChatStore.getState().ensure(id)
       useChatStore.getState().addUserMessage(id, 'First visible prompt')
     })
+    expect(container.textContent).toContain('Remote demo lane')
+    act(() => {
+      const hosts = structuredClone(mockRemoteHosts)
+      hosts[MOCK_HOST_ID]!.lanes[0] = { ...hosts[MOCK_HOST_ID]!.lanes[0]!, title: '' }
+      useRemoteLanesStore.setState({ hosts })
+    })
     expect(container.textContent).toContain('First visible prompt')
-    expect(container.textContent).not.toContain('Remote demo lane')
   } finally {
     act(() => root.unmount())
     vi.unstubAllGlobals()

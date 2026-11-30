@@ -11,7 +11,7 @@ import clsx from 'clsx'
 import { useExtensionUiStore, type PendingDialog } from '@/stores/extensionUi'
 import { useNotificationsStore } from '@/stores/notifications'
 import { ignoreShortcut } from '@/lib/shortcutContext'
-import { ModalPanel } from '@/components/Modal'
+import { ModalPanel, useEscapeKey } from '@/components/Modal'
 import { Button, TextInput } from '@/components/form'
 import { stripAnsi } from '@shared/ansi'
 import { SUBAGENT_INSPECT_WIDGET_KEY } from '@/features/chat/subagentRuns'
@@ -73,13 +73,12 @@ function DialogSheet({ dialog }: { dialog: PendingDialog }): React.JSX.Element {
     }, 30)
   }, [])
 
+  // Cancel is on the shared Escape stack, so the phone app's Back (`dismissTopLayer`) and
+  // Escape close the same top surface; the keys below are this dialog's own.
+  useEscapeKey(() => resolve({ cancelled: true }))
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (ignoreShortcut(event)) return
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        resolve({ cancelled: true })
-      }
       if (request.method === 'select') {
         if (event.key === 'ArrowDown') {
           event.preventDefault()

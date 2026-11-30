@@ -24,6 +24,7 @@ export function ChatView({
   sessionId,
   workspacePath,
   laneControls = 'row',
+  covered = false,
 }: {
   sessionId: string
   workspacePath: string
@@ -33,6 +34,11 @@ export function ChatView({
    * reader gets the same locked composer (LaneLock) where it types.
    */
   laneControls?: 'row' | 'header'
+  /**
+   * Another pane shows over this chat, kept mounted for its reading position: the
+   * transcript holds still and the composer, which portals its menus, is unmounted.
+   */
+  covered?: boolean
 }): React.JSX.Element {
   useRemoteLanesStore((s) => s.hosts)
   // A lane whose Host is retrying keeps its composer, locked: it is waiting, not read-only.
@@ -57,14 +63,14 @@ export function ChatView({
         <NoModelsBanner sessionId={sessionId} />
         <RewoundBanner sessionId={sessionId} />
         <HistoryNotice sessionId={sessionId} />
-        <MessageList sessionId={sessionId} />
-        {readOnly ? (
+        <MessageList sessionId={sessionId} covered={covered} />
+        {covered ? null : readOnly ? (
           <LaneLock sessionId={sessionId} takenBy={takenBy} onTaken={() => (took.current = true)} />
         ) : (
           <Composer sessionId={sessionId} workspacePath={workspacePath} />
         )}
-        <StatusStrip sessionId={sessionId} />
-        {rewindAvailable && <ForkPickerModal sessionId={sessionId} />}
+        {!covered && <StatusStrip sessionId={sessionId} />}
+        {rewindAvailable && !covered && <ForkPickerModal sessionId={sessionId} />}
       </div>
     </SessionFileTarget.Provider>
   )

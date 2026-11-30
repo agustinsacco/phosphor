@@ -23,8 +23,9 @@ import { BranchControl } from '@/features/worktrees/BranchControl'
 import { sessionTitle } from '@/lib/sessionTitle'
 import { useNameTransition } from '@/features/sessions/nameTransition'
 import { formatShortcut } from '@/lib/shortcuts'
-import { useCurrentWork } from '@/features/chat/currentWork'
+import { useLaneWorkBadge } from '@/features/chat/workBadge'
 import { LaneLinks } from '@/features/sessions/LaneLinks'
+import { useRemoteLaneTitle } from '@/features/sessions/RemoteLanePresentation'
 import { NotificationsButton } from '@/features/notifications/NotificationsButton'
 import { HostTelemetryButton } from '@/features/telemetry/HostTelemetryButton'
 
@@ -144,17 +145,23 @@ function MachineFilesButton({
  * height and gutters on the home screen, where there is no session to describe.
  */
 function ActiveSessionControls({ sessionId }: { sessionId: string }): React.JSX.Element {
-  const sessionName = useChatStore((s) => s.sessions[sessionId]?.meta?.sessionName)
+  // A listed Host lane reads as it does everywhere else (useRemoteLaneTitle).
+  const hostLane = useSessionHostLane(sessionId)
+  const hostTitle = useRemoteLaneTitle(hostLane?.lane, hostLane?.hostId, sessionId)
   // pi never auto-titles, so fall back to the thread's own first prompt — the
-  // same chain the sidebar uses (see lib/sessionTitle).
-  const firstUserText = useChatStore((s) => {
-    const first = s.sessions[sessionId]?.items.find((item) => item.kind === 'user')
-    return first?.kind === 'user' ? first.text : undefined
+  // same chain the sidebar uses (see lib/sessionTitle). Not read for a listed Host lane.
+  const localTitle = useChatStore((s) => {
+    if (hostLane?.lane) return undefined
+    const chat = s.sessions[sessionId]
+    const explicitName = chat?.meta?.sessionName
+    if (explicitName?.trim()) return sessionTitle({ explicitName })
+    const first = chat?.items.find((item) => item.kind === 'user')
+    return sessionTitle({
+      explicitName,
+      firstUserText: first?.kind === 'user' ? first.text : undefined,
+    })
   })
-  const hostTitle = useSessionHostLane(sessionId)?.lane?.title
-  const title =
-    sessionTitle({ explicitName: sessionName, firstUserText }) ??
-    sessionTitle({ explicitName: hostTitle })
+  const title = hostTitle ?? localTitle
   const naming = useNameTransition(sessionId)
   const rightPane = useLayoutStore((s) => sessionPanes(s, sessionId).pane)
 
@@ -216,10 +223,7 @@ function SubagentsButton({
   sessionId: string
   active: boolean
 }): React.JSX.Element {
-  const { entries, incomplete } = useCurrentWork(sessionId)
-  const count = entries.reduce((sum, entry) => sum + entry.active, 0)
-  const attention = entries.some((entry) => entry.active && entry.attention)
-  const unknown = incomplete || entries.some((entry) => entry.state === 'status unavailable')
+  const { count, mark, markTitle } = useLaneWorkBadge(sessionId)
   return (
     <div className="relative">
       <IconButton
@@ -230,12 +234,12 @@ function SubagentsButton({
         <BranchIcon size={16} />
       </IconButton>
       <CountBadge count={count} tone="accent" title={`${count} subagents active`} />
-      {(attention || unknown) && (
+      {mark && (
         <span
           className="text-warning absolute -left-0.5 -top-1 text-xs"
-          data-tooltip={attention ? 'Needs parent attention' : 'Status unavailable'}
+          data-tooltip={markTitle ?? undefined}
         >
-          {attention ? '!' : '?'}
+          {mark}
         </span>
       )}
     </div>

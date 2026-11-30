@@ -86,3 +86,17 @@ it('says it is reconnecting, not that the machine is gone, before a lane has ope
   expect(el.textContent).toBe('Machine not connected. Open Machines to reconnect.')
   expect(el.querySelector('[aria-busy="true"]')).toBeNull()
 })
+
+it('never covers a shown transcript with an opening or waiting screen from reconnecting to ready', async () => {
+  const el = await render('ready', true)
+  const chat = el.querySelector('[data-testid="chat"]')
+  const covered = (): boolean =>
+    el.querySelector('[aria-busy="true"]') !== null ||
+    el.querySelector('[data-testid="opening-lane"]') !== null ||
+    /Opening|Connecting to|Reconnecting to/.test(el.textContent ?? '')
+  for (const state of ['reconnecting', 'connecting', 'reconnecting', 'ready'] as const) {
+    await setState(state)
+    expect(el.querySelector('[data-testid="chat"]')).toBe(chat)
+    expect(covered()).toBe(false)
+  }
+})

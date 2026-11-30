@@ -9,6 +9,11 @@ export interface Platform {
   fileEditing: boolean
   terminal: boolean
   scriptedArtifacts: boolean
+  /**
+   * Model-authored HTML and SVG render as a preview (scripted where `scriptedArtifacts`,
+   * static otherwise). Without it they show as inert source: no Blob, frame or staging.
+   */
+  htmlPreview: boolean
   /** Image clipboard access is native rather than a permission-gated browser API. */
   nativeImageClipboard: boolean
   /**
@@ -45,6 +50,8 @@ export interface Platform {
   hostTrafficLog: boolean
   /** This device keeps prefs of its own, so drafts This Mac's move recovered can be restored. */
   recoveredDrafts: boolean
+  /** Settings → This device: the app's own push, Live Activity and test notification (Expo). */
+  deviceSettings: boolean
 }
 export const DESKTOP_PLATFORM: Platform = Object.freeze({
   formFactor: 'expanded',
@@ -53,6 +60,7 @@ export const DESKTOP_PLATFORM: Platform = Object.freeze({
   fileEditing: true,
   terminal: true,
   scriptedArtifacts: true,
+  htmlPreview: true,
   nativeImageClipboard: true,
   nativeFiles: true,
   machineSettings: true,
@@ -70,6 +78,7 @@ export const DESKTOP_PLATFORM: Platform = Object.freeze({
   hostTrafficLog: true,
   recoveredDrafts: true,
   notificationPermission: false,
+  deviceSettings: false,
 })
 /** Keep the UI available for this launch so turning Brain off doesn't remove its controls. */
 export function desktopPlatform(
@@ -92,6 +101,7 @@ export const COMPACT_PLATFORM: Platform = Object.freeze({
   // Host shells over the Host connection; a browser never opens a local one.
   terminal: true,
   scriptedArtifacts: false,
+  htmlPreview: true,
   nativeImageClipboard: false,
   nativeFiles: false,
   // Host settings over the Host connection, after the explicit configuration access request.
@@ -110,10 +120,33 @@ export const COMPACT_PLATFORM: Platform = Object.freeze({
   hostTrafficLog: false,
   recoveredDrafts: false,
   notificationPermission: true,
+  deviceSettings: false,
 })
 /** A wide browser changes presentation, never its authority or native capabilities. */
 export const WIDE_BROWSER_PLATFORM: Platform = Object.freeze({
   ...COMPACT_PLATFORM,
+  formFactor: 'expanded',
+})
+/**
+ * The phone app (Expo) hosts the compact shell. Its native side owns installation,
+ * notification permission and sign-in's system browser, so the page can cancel a
+ * sign-in but never install itself or ask for permission. Terminal, Host configuration
+ * and HTML previews are not admitted to its page. Machine management (enroll, rename, reach, remove) stays:
+ * it needs only Control, not `machineSettings`.
+ */
+export const EXPO_PLATFORM: Platform = Object.freeze({
+  ...COMPACT_PLATFORM,
+  terminal: false,
+  machineSettings: false,
+  htmlPreview: false,
+  installableApp: false,
+  cancelSignIn: true,
+  notificationPermission: false,
+  deviceSettings: true,
+})
+/** The phone app on a wide screen (a tablet or a landscape foldable). */
+export const EXPO_WIDE_PLATFORM: Platform = Object.freeze({
+  ...EXPO_PLATFORM,
   formFactor: 'expanded',
 })
 const PlatformContext = createContext(DESKTOP_PLATFORM)
