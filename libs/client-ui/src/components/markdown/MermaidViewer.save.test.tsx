@@ -95,7 +95,7 @@ it('the phone app, which cannot keep files, offers no SVG save', async () => {
       </PlatformProvider>,
     ),
   )
-  const labels = [...container.querySelectorAll('button')].map((b) => b.textContent)
+  const labels = [...document.querySelectorAll('button')].map((b) => b.textContent)
   expect(labels).toContain('Copy source')
   expect(labels.some((label) => /SVG/.test(label ?? ''))).toBe(false)
   act(() => root.unmount())
