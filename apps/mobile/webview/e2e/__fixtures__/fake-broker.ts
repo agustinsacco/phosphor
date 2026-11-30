@@ -7,7 +7,6 @@ import {
 } from '@phosphor/shared/mobile-bridge'
 import { encodeFrames } from '../../src/wire'
 import { CHANGED_FILES, changedFile } from './fixture-changes'
-import { runningAgentsTurn, settledTurn } from './fixture-transcript'
 
 type Body = NativeToRealm extends infer T
   ? T extends unknown
@@ -27,8 +26,6 @@ export interface FakeBrokerControl {
   breakSequence(): void
   /** Stream `count` stamped text deltas into the last opened lane, one every `intervalMs`. */
   stream(count: number, intervalMs: number): Promise<void>
-  /** Push a scripted transcript into the last opened lane (`fixture-transcript.ts`). */
-  script(turn: 'settled' | 'running-agents'): void
 }
 
 /** Answered here, not by the fake Host, which serves no workspace reads: a lane's Changes. */
@@ -181,12 +178,6 @@ export function installFakeBroker(api: PhosphorApi): FakeBrokerControl {
         count,
         intervalMs,
       })
-    },
-    script(turn) {
-      const lane = lanes.current()
-      if (!lane) throw new Error('No open lane')
-      const events = turn === 'settled' ? settledTurn() : runningAgentsTurn()
-      for (const event of events) emit(`pi:event:${lane}`, [{ kind: 'event', event }])
     },
   }
 }

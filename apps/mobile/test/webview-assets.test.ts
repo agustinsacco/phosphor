@@ -75,6 +75,23 @@ it.each([
   expect(stage).toThrow(error)
 })
 
+it('fails the prebuild when the realm is not built, staging nothing', () => {
+  delete process.env.PHOSPHOR_REALM_DIST
+  expect(stage).toThrow(
+    'The WebView realm is not built: run `npm run build:webview` in apps/mobile first',
+  )
+  expect(() => readFileSync(path.join(destination, 'phosphor-assets.json'))).toThrow(/ENOENT/)
+})
+
+it('stages the default realm build in webview/dist', () => {
+  delete process.env.PHOSPHOR_REALM_DIST
+  const source = path.join(root, 'webview/dist')
+  mkdirSync(source, { recursive: true })
+  writeFileSync(path.join(source, 'index.html'), 'fixture')
+  stage()
+  expect(readFileSync(path.join(destination, 'index.html'), 'utf8')).toBe('fixture')
+})
+
 it('refuses a symlinked asset', () => {
   const source = path.join(root, 'build')
   build(source, ['index.html'])

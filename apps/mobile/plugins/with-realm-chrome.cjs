@@ -12,7 +12,6 @@ const {
 const background = '#1e1c18'
 
 module.exports = function withRealmChrome(config) {
-  if (config.extra?.phosphor?.shell !== 'web') return config
   config = withIosLaunchColor(config)
   config = withAndroidStyles(config, (mod) => {
     const styles = mod.modResults.resources.style ?? []

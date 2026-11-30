@@ -52,10 +52,13 @@ function stage(projectRoot, destination) {
   if (contains(actualSource, actualDestination) || contains(actualDestination, actualSource)) {
     throw new Error('Realm build must be outside its native destination')
   }
-  const missing = !explicit && !fs.existsSync(source)
-  const files = missing ? [] : collect(source).sort()
-  if (!missing && !files.includes('index.html'))
-    throw new Error('Realm build is missing index.html')
+  // The realm is the app's only shell: a build without it would show only "unavailable".
+  if (!explicit && !fs.existsSync(source))
+    throw new Error(
+      'The WebView realm is not built: run `npm run build:webview` in apps/mobile first',
+    )
+  const files = collect(source).sort()
+  if (!files.includes('index.html')) throw new Error('Realm build is missing index.html')
   fs.rmSync(destination, { recursive: true, force: true })
   fs.mkdirSync(destination, { recursive: true })
   for (const file of files) {

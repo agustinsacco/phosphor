@@ -27,10 +27,15 @@ python3 "$here/flow.py"
   receipts, lifecycle and local authentication. APK package `works.phosphor.mobile.qa`
   cannot open network sockets; the production entry has no QA flag or launch
   argument. The harness checks the package, permission and revision in the APK.
-- QA stages `shell: 'native'`, the screens `flow.py` drives. `E2E_SHELL=web` stages the
-  WebView shell instead; only then does `build.sh` build the realm in the staging tree,
-  from the committed libraries and the checkout's root install (never `apps/web`), and
-  fail if it produced no `index.html`. No flow drives the web shell yet.
+- `build.sh` builds the WebView realm in the staging tree, from the committed libraries
+  and the checkout's root install (never `apps/web`), and fails if it produced no
+  `index.html`.
+- `flow.py` drives the shared compact shell inside the WebView through Android's
+  accessibility tree: sign-in, Home, a cold restore, New lane with the keyboard, a lane
+  started offline that the broker refuses to send (and Home later lists only the lane
+  started back online), an approval the page hands to the native review sheet (`match(..., native=True)` requires
+  that no WebView is on screen), a prompt and its reply, Android Back through the page
+  history and out of the app, and a second account's isolation.
 - `bench/` compares the PWA's latency with the realm's on the owned device
   ([bench/README.md](bench/README.md)).
 - UIAutomator locates elements by app package and visible/accessibility label;

@@ -17,12 +17,7 @@ export function ModelActionButtons({
   return (
     <>
       {actions.map((action) => (
-        <Button
-          key={action.label}
-          size="sm"
-          onClick={action.run}
-          data-model-action={action.retry ? 'retry' : undefined}
-        >
+        <Button key={action.label} size="sm" onClick={action.run}>
           {action.label}
         </Button>
       ))}

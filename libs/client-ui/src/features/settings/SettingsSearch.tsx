@@ -120,7 +120,8 @@ export function SettingsSearchField({
         aria-autocomplete="list"
         aria-activedescendant={listing && active >= 0 ? optionId(listId, active) : undefined}
         spellCheck={false}
-        className="find-field w-full pl-7 pr-7"
+        // A phone's field is a full touch target, its Clear button one too at the end.
+        className={clsx('find-field w-full pl-7', compact ? 'min-h-11 pr-12' : 'pr-7')}
       />
       {query && (
         <TooltipButton
@@ -131,7 +132,10 @@ export function SettingsSearchField({
             setQuery('')
             inputRef.current?.focus()
           }}
-          className="text-text-tertiary hover:text-text hover:bg-bg-secondary absolute right-1.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded transition-colors"
+          className={clsx(
+            'text-text-tertiary hover:text-text hover:bg-bg-secondary absolute top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded transition-colors',
+            compact ? 'right-0' : 'right-1.5',
+          )}
         >
           <CloseIcon size={10} strokeWidth={2.5} />
         </TooltipButton>

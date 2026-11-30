@@ -49,10 +49,11 @@ not through control.
 
 The [Web client](web-client.md) contract covers the compact PWA, shared renderer, browser adapter, offline cache and deployment prerequisites.
 
-The unreleased iOS and Android app has its contract in
-[apps/mobile/README.md](../apps/mobile/README.md): sign-in, Control and Host
-connections, native push (off by default), which tests use fixtures and which use real
-services, and what still needs deployment.
+The unreleased iOS and Android app runs the web client's compact shell in a packaged
+WebView realm. Its contract is in [apps/mobile/README.md](../apps/mobile/README.md):
+the realm and its broker, sign-in, Control and Host connections, native approvals,
+native push (off by default), which tests use fixtures and which use real services,
+and what still needs deployment.
 [Control: Native push deployment](control-plane.md#native-push-deployment) covers the
 server side.
 

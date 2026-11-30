@@ -256,7 +256,7 @@ same-named models. Pane-header controls wrap together at narrow widths.
 Placeholders and Changes labels use readable ink. These are scoped role
 migrations, not changes to the global scale or saved body-font preferences.
 
-**Phone lane chat** (`styles/compact-chat.css`, compact shell only): assistant
+**Phone lane chat** (`styles/compact.css`, compact shell only): assistant
 prose sits on the background and the user's turn is one `bg-bg-secondary`
 fill. Each tool, Claude Code marker, delegation and thought in an opened run is
 its own filled `rounded-md` row, one line and 40px tall, with a tertiary icon

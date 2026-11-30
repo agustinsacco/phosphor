@@ -223,6 +223,26 @@ These limits apply to the [service runtime and migration](local-service.md), not
 | Tailscale Serve race                   | Phosphor inspects the route under its own lock, then the `tailscale` CLI rereads and writes Serve config. A non-Phosphor change in that window (another `tailscale serve`) can be replaced by the Host's root handler. `phosphor setup` has always had this window; the Host writes only on explicit actions (setup, enrollment, **Make reachable**, the CLI). The fix is writing through Tailscale's LocalAPI with `If-Match` on the inspected serve config. | `apps/host/src/commands/tailscale.ts`                                                                |
 | Marker reset                           | `lane.marker` stores `none` literally; it does not clear the stored mark back to automatic.                                                                                                                                                                                                                                                                                                                                                                   | `apps/host/src/ops/handlers/lane-self.ts`                                                            |
 
+## Mobile app
+
+### A lane started offline
+
+A lane started on the phone while it is offline is refused by the broker ("Not sent: the
+phone was offline or in the background.", `apps/mobile/src/bridge/realm-link.ts`), but the
+New lane page stays on "Checking with the Host…" after the network returns
+(`libs/client-ui/src/features/sessions/LaneCreateView.tsx`). The error reaches the page as
+"Could not clear draft: …" (`libs/client-ui/src/stores/drafts.ts`). Back leaves it, and the
+next create works. No lane is created.
+
+### EAS cloud builds
+
+EAS cloud builds fail at prebuild. The app's one shell is the packaged WebView realm,
+and `apps/mobile/plugins/with-webview-assets.cjs` refuses to prebuild without
+`webview/dist/index.html`. `apps/mobile/eas.json` runs no realm build, and `dist/` is
+ignored (`apps/mobile/.gitignore`), so EAS never uploads one. The realm build also needs
+the repository's root install, which an EAS build of `apps/mobile` does not have. Build
+locally (`npm run build:webview --prefix apps/mobile` first) or through the release workflow.
+
 ## In-app Headroom fallback
 
 Desktop in-app mode still adopts a healthy listener on `127.0.0.1:8787` (`apps/desktop/electron/headroom/proxy.ts`). On a shared machine that listener can belong to someone else. Leave compression off in this mode if the listener is not trusted. The local daemon does not adopt it.

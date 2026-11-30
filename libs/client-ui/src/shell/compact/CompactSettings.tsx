@@ -26,7 +26,7 @@ export function CompactSettings({ machine }: { machine?: string }): React.JSX.El
       }
     >
       <PageBody layout="fill">
-        <SettingsSurface fallbackMachine={machine} />
+        <SettingsSurface fallbackMachine={machine} compact={compact} />
       </PageBody>
     </PageShell>
   )

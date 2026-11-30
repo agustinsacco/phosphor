@@ -55,7 +55,7 @@ function bindRealmLinks(broker: Broker, runtime: NativeRuntime): () => void {
 }
 
 /**
- * `shell: 'web'`: the shared compact shell in the packaged WebView realm. Native code keeps
+ * The app's one shell: the shared compact shell in the packaged WebView realm. Native code keeps
  * the account, Control, Host sessions and approvals (createNativeRuntime → APPROVALS' reviewer
  * and the ops guard → createBroker); the realm gets only the broker's admitted channels.
  */

@@ -159,15 +159,15 @@ apps, UI, Node or DOM code. [Remote access](remote-access.md) shows the end-to-e
 [remote protocol](remote-protocol.md) defines the proof-verified Host transport.
 
 `apps/mobile` is an unreleased Expo app for iOS and Android, with its own install.
-It does not use `libs/client-ui`: its compact React Native shell imports only
-`@phosphor/shared` and `@phosphor/host-client`. It signs in through Supabase PKCE in
-the system browser, registers a Control client with a Bearer token and connects
-to Hosts directly through an Origin-less native WebSocket module. A Hermes broker
-(`apps/mobile/src/bridge`) composes `@phosphor/remote-api` with Bearer Control and that
-socket for a bundled WebView realm, which would reach only an allowlist of IPC channels
-with no credential crossing to it. The app does not mount the broker or the realm yet. Control also
-relays native push (APNs and FCM) for it. That stays off until credentials are
-configured. The [mobile README](../apps/mobile/README.md) owns its contract, its
+Its one shell is the shared compact shell from `libs/client-ui`, built by Vite into a
+packaged WebView realm that holds no credential and has no network route. Native code
+signs in through Supabase PKCE in the system browser, registers a Control client with
+a Bearer token and connects to Hosts directly through an Origin-less native WebSocket
+module. A Hermes broker (`apps/mobile/src/bridge`) composes `@phosphor/remote-api` with
+Bearer Control and that socket, and serves the realm an allowlist of IPC channels;
+approvals are reviewed natively behind a biometric. Control also relays native push
+(APNs and FCM) for it. That stays off until credentials are configured.
+The [mobile README](../apps/mobile/README.md) owns its contract, its
 test boundaries and what is left to deploy.
 
 The control plane stores identity and machine metadata only, including Host public
