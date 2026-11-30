@@ -4,10 +4,13 @@ import type { Broker } from '../bridge/broker'
 import { createNativeRuntime, listenForAttentionTaps, type NativeRuntime } from '../native'
 import { ReviewModal } from '../native/approvals/ReviewModal'
 import { createReviewSheets, type ReviewSheets } from '../native/approvals/review-sheets'
-import { openPlatformSocket } from '../native/expo-account-ports'
 import { composeWebShell, linkTarget } from './compose'
 import { expoDevicePorts, openBrokerStorage } from './expo-ports'
 import { RealmShell } from './RealmShell'
+
+/** Unconfigured: there is no account, so nothing ever dials. */
+const NO_SOCKET = () =>
+  Promise.reject(new Error('This build is missing its Phosphor configuration.'))
 
 /** Resolves once the vault restore settled; a launch link never waits for a later sign-in. */
 function restored(runtime: NativeRuntime): Promise<void> {
@@ -62,7 +65,8 @@ export function WebShell() {
     const sheets = createReviewSheets()
     const broker = composeWebShell(runtime, {
       platform: Platform.OS === 'ios' ? 'darwin' : 'linux',
-      socket: openPlatformSocket,
+      // The runtime's own opener: native/index.ts is the one composition root.
+      socket: runtime?.socket ?? NO_SOCKET,
       storage: openBrokerStorage(),
       device: expoDevicePorts,
       ui: sheets.ui,

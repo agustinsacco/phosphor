@@ -152,6 +152,8 @@ export function composeNativeRuntime(ports: NativeRuntimePorts) {
     identity,
     scope,
     lifecycle: ports.lifecycle,
+    /** The Host socket opener this runtime was composed with (the web shell's broker dials it). */
+    socket: ports.socket,
     activitySupported: ports.liveActivity.supported,
     ensureClient: () => scope().ensureClient(),
     hostPorts(machine: MobileMachine, changed: () => void): MobileHostPorts | null {

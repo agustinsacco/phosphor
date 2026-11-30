@@ -28,7 +28,6 @@ jest.mock('../src/native', () => ({
   createNativeRuntime: () => ({ configured: false }),
   listenForAttentionTaps: () => () => {},
 }))
-jest.mock('../src/native/expo-account-ports', () => ({ openPlatformSocket: jest.fn() }))
 jest.mock('expo-file-system', () => ({
   Paths: { document: 'file:///documents/' },
   Directory: class {
