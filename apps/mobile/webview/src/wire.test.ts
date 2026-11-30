@@ -79,6 +79,26 @@ describe('connectRealmWire', () => {
     expect(seen).toHaveBeenLastCalledWith(expect.objectContaining({ replyTo: 2, value }))
   })
 
+  it('Changes keyed by a file named like a reserved key reach the page and the wire keeps running', () => {
+    // git.status maps file paths to codes: a repository may well hold `constructor`.
+    const status = JSON.parse('{"constructor":"M ","__proto__":"A ","prototype":"??"}')
+    for (const pad of ['', 'x'.repeat(3 * MOBILE_BRIDGE_LIMITS.partBytes)]) {
+      const native = createNativeEnd()
+      const wire = connectRealmWire(native.relay, DOC)
+      const seen = vi.fn()
+      const failed = vi.fn()
+      wire.onMessage(seen)
+      wire.onFailure(failed)
+      native.ready()
+      native.send({ type: 'result', replyTo: 2, status: 'ok', value: { status, pad } })
+      expect(failed).not.toHaveBeenCalled()
+      const value = seen.mock.lastCall?.[0].value as { status: object }
+      expect(Object.keys(value.status)).toEqual(['constructor', '__proto__', 'prototype'])
+      expect(Object.getPrototypeOf(value.status)).toBe(Object.prototype)
+      expect(() => wire.send({ type: 'ack', replyTo: 1 })).not.toThrow()
+    }
+  })
+
   it('a message too large to send consumes no seq, so the next one still follows', () => {
     const native = createNativeEnd()
     const wire = connectRealmWire(native.relay, DOC)

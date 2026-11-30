@@ -115,6 +115,21 @@ describe('mobile bridge v1 literal baseline', () => {
     ).toEqual(refusal)
   })
 
+  it('admits Host-keyed native payloads whose own keys are reserved words; the realm stays strict', () => {
+    const status = JSON.parse('{"constructor":"M ","__proto__":"A ","prototype":"??"}')
+    const result = { type: 'result', replyTo: 2, status: 'ok', value: { status } }
+    const decoded = decodeNativeMessage(encode(result))
+    expect(decoded.ok).toBe(true)
+    expect(
+      decoded.ok && Object.keys((decoded.message as { value: { status: object } }).value.status),
+    ).toEqual(['constructor', '__proto__', 'prototype'])
+    const events = { type: 'events', events: [{ topic: 'hosts', args: [{ constructor: 1 }] }] }
+    expect(decodeNativeMessage(encode(events)).ok).toBe(true)
+    expect(decodeRealmMessage(encode({ type: 'invoke', channel: 'x', args: [status] }))).toEqual(
+      refusal,
+    )
+  })
+
   it('bounds UTF-8 envelope and decoded part bytes', () => {
     const overhead = encode({ type: 'invoke', channel: 'x', args: [''] }).length
     const raw = (bytes: number) =>
