@@ -59,6 +59,7 @@ export function CompactLaneHeader({ location }: { location: LaneLocation }): Rea
   const hostId = 'hostId' in location.lane ? location.lane.hostId : ''
   const laneId = 'laneId' in location.lane ? location.lane.laneId : ''
   const pane = location.pane ?? 'chat'
+  const resourceBack = pane === 'files' || pane === 'changes'
   const lane = useRemoteLanesStore((s) =>
     s.hosts[hostId]?.lanes.find((item) => item.laneId === laneId),
   )
@@ -83,10 +84,10 @@ export function CompactLaneHeader({ location }: { location: LaneLocation }): Rea
   return (
     <header className="compact-header compact-lane-header">
       <Button
-        aria-label={pane === 'chat' ? 'Back to lanes' : 'Back'}
+        aria-label={resourceBack ? 'Back' : 'Back to lanes'}
         onClick={() => {
           if (!dismissCompactDetail())
-            navigate(pane === 'chat' ? laneListFor(hostId) : { ...location, pane: 'chat' })
+            navigate(resourceBack ? { ...location, pane: 'chat' } : laneListFor(hostId))
         }}
       >
         <ChevronIcon size={18} strokeWidth={2} className="rotate-180" />
