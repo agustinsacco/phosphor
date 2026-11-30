@@ -57,7 +57,7 @@ export function LaneChangesPane({ sessionId }: { sessionId: string }): React.JSX
       </p>
     )
   return (
-    <section aria-label="Changes" className="flex h-full min-h-0 flex-col">
+    <section aria-label="Changes" className="lane-changes-pane flex h-full min-h-0 flex-col">
       <header className="flex items-center gap-2 border-b border-border p-2">
         {selected && <Button onClick={() => setSelected('')}>← Changes</Button>}
         <span className="min-w-0 flex-1 truncate">{selected || 'Changes'} · Read only</span>

@@ -109,6 +109,8 @@ html[data-form-factor='compact'] {
 [data-form-factor='compact']
   :is(.compact-header, .page-shell-header)
   button:has(> svg:only-child):not(.compact-lane-title) {
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   background-color: var(--px-bg-secondary);
   color: var(--px-text);
@@ -192,7 +194,8 @@ html[data-form-factor='compact'] {
   gap: 4px 8px;
 }
 [data-form-factor='compact'] .browser-tab {
-  overflow-wrap: anywhere;
+  /* Enlarge the tab text until the narrowest tab would split its single-word label. */
+  font-size: min(var(--text-2xs), 4.4vw);
   line-height: 1.15;
 }
 .compact-extension-dialog {
@@ -208,6 +211,19 @@ html[data-form-factor='compact'] {
   backdrop-filter: blur(4px);
 }
 [data-form-factor='compact'] .compact-extension-dialog :is(button, input) {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+[data-form-factor='compact'] .new-lane-fab {
+  min-height: 48px;
+}
+[data-form-factor='compact']
+  .start-composer
+  :is(.composer-toolbar button, .start-model-status button),
+[data-form-factor='compact']
+  :is(.compact-sign-in, .settings-panel, .lane-changes-pane)
+  button.hit-slop {
   min-height: 44px;
   min-width: 44px;
 }
