@@ -89,6 +89,15 @@ export interface AppInvokeMap {
     args: [action: LocalMachineAction]
     result: { ok: boolean; message?: string }
   }
+  /**
+   * The pi session a lane on This Mac's service saved, from the service's owner index, so
+   * Desktop's Brain can read it. Null without an owner connection, before the lane's first save,
+   * or once Brain has moved to the service.
+   */
+  'app:serviceLaneSession': {
+    args: [laneId: string]
+    result: { sessionId: string; sessionPath: string } | null
+  }
   'app:setFontPrefs': { args: [FontPrefs]; result: void }
   'app:setWorktreePrefs': { args: [WorktreePrefs]; result: void }
   /**

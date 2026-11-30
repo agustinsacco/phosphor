@@ -104,6 +104,11 @@ export interface BaselineAppInvokeMap {
     result: { ok: boolean; message?: string }
   }
 
+  'app:serviceLaneSession': {
+    args: [laneId: string]
+    result: { sessionId: string; sessionPath: string } | null
+  }
+
   'app:setFontPrefs': { args: [FontPrefs]; result: void }
 
   'app:setWorktreePrefs': { args: [WorktreePrefs]; result: void }

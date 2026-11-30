@@ -31,7 +31,7 @@ let resolved: typeof SESSION | null
 let hold: Promise<void> | undefined
 const invoke = vi.fn(async (channel: string, ..._args: unknown[]) => {
   await hold
-  if (channel === 'brain:serviceLane') return resolved
+  if (channel === 'app:serviceLaneSession') return resolved
   if (channel === 'brain:queue' || channel === 'brain:cancel' || channel === 'brain:neverRead')
     return useBrain.getState().status
   return undefined
@@ -116,9 +116,9 @@ afterEach(() => {
 it("queues a This Mac service lane in Desktop's Brain with the lane's saved session", async () => {
   render(hostView(true))
   // Listing lanes resolves no session for any row.
-  expect(calls('brain:serviceLane')).toEqual([])
+  expect(calls('app:serviceLaneSession')).toEqual([])
   await rightClick()
-  expect(calls('brain:serviceLane')).toEqual([['brain:serviceLane', HARBOR]])
+  expect(calls('app:serviceLaneSession')).toEqual([['app:serviceLaneSession', HARBOR]])
   expect(labels()).toContain(QUEUE)
   expect(labels()).toContain('Never let Brain read this lane')
   expect(labels()).not.toContain('Brain read…')
@@ -190,11 +190,11 @@ it('offers nothing while Brain is off, or for a lane with no saved session yet',
 it("keeps a remote Host's lane, and a client with no local Brain, off Desktop's Brain", async () => {
   render(hostView(false))
   await rightClick()
-  expect(calls('brain:serviceLane')).toEqual([])
+  expect(calls('app:serviceLaneSession')).toEqual([])
   expect(labels()).not.toContain(QUEUE)
 
   render(hostView(true), COMPACT_PLATFORM)
   await rightClick()
-  expect(calls('brain:serviceLane')).toEqual([])
+  expect(calls('app:serviceLaneSession')).toEqual([])
   expect(labels()).not.toContain(QUEUE)
 })

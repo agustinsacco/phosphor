@@ -26,16 +26,28 @@ function laneIndex(status: BrainStatus) {
   return index
 }
 
-/** All rows share one index per bounded status snapshot; opening a menu never loads history. */
-export function useLaneBrainActions(
-  meta: SessionMeta,
-  title: string,
-): {
+type LaneBrainActions = {
   context: Pick<LaneActionContext, 'knowledge' | 'brainExclusion'>
   handlers: Pick<LaneActionHandlers, 'knowledge' | 'readAgain' | 'neverRead'>
-} {
+}
+
+/** All rows share one index per bounded status snapshot; opening a menu never loads history. */
+export function useLaneBrainActions(meta: SessionMeta, title: string): LaneBrainActions {
   const status = useBrain((s) => s.status)
   const localBrain = usePlatform().localBrain
+  return laneBrainActions(status, localBrain, meta, title)
+}
+
+/**
+ * Desktop's Brain items for one saved lane: This Mac's in-app lane, or a lane on its service by
+ * the session main resolved. Nothing while Desktop has no Brain, Brain is off or for its own lane.
+ */
+export function laneBrainActions(
+  status: BrainStatus | null,
+  localBrain: boolean,
+  meta: Pick<SessionMeta, 'sessionId' | 'path' | 'cwd'>,
+  title: string,
+): LaneBrainActions {
   if (!localBrain || !status?.prefs.enabled || !meta.path || meta.cwd === status.agent.folder)
     return { context: {}, handlers: {} }
   const index = laneIndex(status)

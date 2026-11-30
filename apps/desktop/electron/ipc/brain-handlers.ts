@@ -83,6 +83,13 @@ export function registerBrainHandlers(service: () => Promise<BrainService>): voi
   handle('brain:forget', async (_event, memory) => (await api()).forget(id(memory)))
 }
 
+/** Desktop's Brain names a lane on This Mac's service by the session main resolves for it. */
+export function registerServiceLaneSessionHandler(
+  resolve: (laneId: string) => Promise<{ sessionId: string; sessionPath: string } | null>,
+): void {
+  handle('app:serviceLaneSession', (_event, lane) => resolve(id(lane)))
+}
+
 function registerTidyHandlers(api: () => Promise<BrainApi>): void {
   handle('brain:tidyChanges', async (_event, limit) => (await api()).tidyChanges(limitOf(limit)))
   handle('brain:tidyUndo', async (_event, value, revision) =>

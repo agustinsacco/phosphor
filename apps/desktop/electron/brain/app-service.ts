@@ -2,7 +2,11 @@ import { createBrainBridge, type BridgeInvoke } from '@phosphor/brain-runtime/br
 import type { BrainService } from '@phosphor/brain-runtime/types'
 import { validateBrainRequest } from '@phosphor/brain-client/validate'
 import { HOST_LIMITS } from '@phosphor/shared/host-protocol'
-import { OWNER_LIMITS, type OwnerIndex } from '@phosphor/shared/host-protocol-owner'
+import {
+  OWNER_LIMITS,
+  type OwnerIndex,
+  type OwnerLaneRow,
+} from '@phosphor/shared/host-protocol-owner'
 import { BrainOwnerMoved, launchedDesktopOwnsBrain } from './owner-gate'
 
 type Bridge = Pick<Awaited<ReturnType<typeof createBrainBridge>>, 'registration' | 'close'>
@@ -26,9 +30,12 @@ interface Owner {
   syncing: boolean
 }
 
-/** Session files are private owner-index data, not identities in the public lanes topic. */
-async function busyFiles(link: OwnerConnection, ids: Set<string>, current: () => boolean) {
-  const files = new Set<string>()
+/**
+ * Session files are private owner-index data, not identities in the public lanes topic: the rows
+ * for `ids`, paged, or undefined when the index cannot be read to the end.
+ */
+async function ownerLaneRows(link: OwnerConnection, ids: Set<string>, current: () => boolean) {
+  const rows = new Map<string, Partial<OwnerLaneRow>>()
   let after: string | undefined
   const pages = Math.ceil(HOST_LIMITS.lanesPerHost / OWNER_LIMITS.indexLanesPerPage)
   for (let i = 0; i < pages && current(); i++) {
@@ -40,14 +47,25 @@ async function busyFiles(link: OwnerConnection, ids: Set<string>, current: () =>
       page.lanes.length > OWNER_LIMITS.indexLanesPerPage
     )
       break
-    for (const { laneId, sessionFile } of page.lanes) {
-      if (typeof sessionFile === 'string' && ids.delete(laneId)) files.add(sessionFile)
+    for (const row of page.lanes as Partial<OwnerLaneRow>[]) {
+      if (typeof row.laneId === 'string' && ids.delete(row.laneId)) rows.set(row.laneId, row)
     }
-    if (!ids.size) return files
+    if (!ids.size) return rows
     if (!page.next || (after && page.next <= after)) break
     after = page.next
   }
   return undefined
+}
+
+async function busyFiles(link: OwnerConnection, ids: Set<string>, current: () => boolean) {
+  const rows = await ownerLaneRows(link, ids, current)
+  const files = new Set<string>()
+  for (const { sessionFile } of rows?.values() ?? []) {
+    // A working lane with no saved file yet keeps every extraction waiting, as an unread index does.
+    if (typeof sessionFile !== 'string') return undefined
+    files.add(sessionFile)
+  }
+  return rows && files
 }
 
 /** Only the local, attested slot supplies a link. Reconnect replaces the registration even on the same connection object. */
@@ -123,6 +141,22 @@ export class BrainAppService {
       )
     }
     return true
+  }
+
+  /**
+   * The pi session a service lane saved, read from the owner index of the attested local slot, so
+   * Desktop's Brain reads the transcript the service writes. Null before the lane's first save.
+   */
+  async serviceLane(laneId: string): Promise<{ sessionId: string; sessionPath: string } | null> {
+    const owner = this.owner
+    if (!owner || !this.ownsBrain()) return null
+    const rows = await ownerLaneRows(owner.link, new Set([laneId]), () => this.owner === owner)
+    const row = rows?.get(laneId)
+    return this.owner === owner &&
+      typeof row?.sessionFile === 'string' &&
+      typeof row.sessionId === 'string'
+      ? { sessionId: row.sessionId, sessionPath: row.sessionFile }
+      : null
   }
 
   brainChanged() {
