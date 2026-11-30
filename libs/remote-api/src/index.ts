@@ -20,6 +20,7 @@ import { createInvoke } from './invoke'
 import { browserSurface, tabWindow } from './surface'
 
 export { DIRECTORY_POLL_MS } from './hosts'
+export { externalUrl } from './handlers'
 export type { RemoteApiOptions } from './options'
 export type { RemoteControl, ControlEvents } from './control-port'
 export type { HashPort, IdentityCrypto, DeviceEffects, NotifySink, ApprovalPort } from './ports'

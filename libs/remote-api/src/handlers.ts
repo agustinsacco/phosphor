@@ -202,7 +202,8 @@ function archiveHandlers(connection: Parameters<typeof laneArchives>[0]) {
     'hosts:purgeArchive': archives.purge,
   }
 }
-function externalUrl(value: string): string {
+/** The one rule for opening a link outside the app: HTTPS with no userinfo; throws otherwise. */
+export function externalUrl(value: string): string {
   const url = new URL(value)
   if (url.protocol !== 'https:' || url.username || url.password)
     throw new Error('Only HTTPS links can be opened.')

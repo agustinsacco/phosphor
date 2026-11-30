@@ -1,3 +1,4 @@
+import { externalUrl } from '@phosphor/remote-api'
 import type { DeviceEffects } from '@phosphor/remote-api/ports'
 import { MOBILE_BRIDGE_LIMITS } from '@phosphor/shared/mobile-bridge'
 
@@ -16,13 +17,12 @@ export const PREVIEW_BYTES = Math.floor((MOBILE_BRIDGE_LIMITS.streamBytes * 3) /
 export const PREVIEW_TOO_LARGE = 'Previews over 12 MB aren’t available in the phone app.'
 const STASH_PREFIX = 'phosphor-preview:'
 
-/** Only HTTPS without userinfo opens (the PWA's `externalUrl` rule), after a native confirm. */
-function httpsUrl(value: string): string | null {
+/** The PWA's rule (remote-api `externalUrl`), checked before the native confirmation. */
+function httpsUrl(value: string): string {
   try {
-    const url = new URL(value)
-    return url.protocol === 'https:' && !url.username && !url.password ? url.href : null
+    return externalUrl(value)
   } catch {
-    return null
+    throw new Error('Only HTTPS links can be opened.')
   }
 }
 
@@ -45,7 +45,6 @@ export function createDeviceEffects(ports: DevicePorts, epoch: () => number) {
     save: (name, bytes) => share(name, 'application/octet-stream', bytes),
     async openExternal(value) {
       const url = httpsUrl(value)
-      if (!url) throw new Error('Only HTTPS links can be opened.')
       const pinned = epoch()
       if (!(await ports.confirmOpen(url))) return
       if (epoch() !== pinned) throw new Error(NOT_OPENED)
