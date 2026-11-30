@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import clsx from 'clsx'
+import { ChevronIcon } from '@/components/icons'
 import { TooltipButton } from '@/components/Tooltip'
 import { useOpenSettings } from '@/features/settings/useOpenSettings'
 import { usePlatform } from '@/platform/Platform'
@@ -137,12 +138,6 @@ function useUpdateRows(appInfo: boolean, terminal: boolean): FooterState {
   return footer
 }
 
-const TONE: Record<UpdateRowView['tone'], string> = {
-  action: 'bg-accent-soft text-accent hover:bg-accent hover:text-bg font-medium',
-  progress: 'text-text-secondary cursor-default',
-  good: 'text-text-secondary hover:text-text hover:bg-bg-secondary',
-  warn: 'text-warning hover:bg-bg-secondary',
-}
 const DOT: Record<UpdateRowView['tone'], string> = {
   action: 'bg-accent',
   progress: 'bg-text-tertiary motion-safe:animate-pulse',
@@ -150,7 +145,7 @@ const DOT: Record<UpdateRowView['tone'], string> = {
   warn: 'bg-warning',
 }
 
-/** One fixed 28 px slot: its height animates open and shut; its text cross-fades in place. */
+/** Each slot animates open and shut; its text cross-fades in place. */
 function UpdateSlot({
   slot,
   row,
@@ -183,8 +178,10 @@ function UpdateSlot({
             disabled={!clickable}
             onClick={() => clickable && target && onClick(target)}
             className={clsx(
-              '-mx-1 mb-1 flex h-7 w-[calc(100%+8px)] items-center gap-2 rounded-md px-1.5 text-left text-base transition-colors',
-              TONE[view.tone],
+              'px-update-button mb-1 flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2.5 text-left text-sm text-text transition-colors disabled:cursor-default',
+              view.tone === 'action'
+                ? 'bg-accent-soft enabled:hover:bg-accent/20'
+                : 'enabled:hover:bg-sidebar-hover',
             )}
           >
             <span
@@ -193,17 +190,29 @@ function UpdateSlot({
             />
             <span
               key={`${view.name}·${view.text}`}
-              className="px-update-text min-w-0 flex-1 truncate"
+              className="px-update-text flex min-w-0 flex-1 items-baseline gap-1"
             >
-              <span className="text-text-tertiary">{view.name} · </span>
-              {view.text}
-              {view.percent !== undefined && (
-                <span className="inline-block w-[4ch] text-right tabular-nums">
-                  {' '}
-                  {view.percent}%
-                </span>
-              )}
+              <span className="min-w-0 truncate text-text-secondary">{view.name} · </span>
+              <span
+                className={clsx(
+                  'max-w-full shrink-0 truncate',
+                  view.tone !== 'progress' && 'font-semibold',
+                )}
+              >
+                {view.text}
+                {view.percent !== undefined && (
+                  <span className="inline-block w-[4ch] text-right tabular-nums">
+                    {' '}
+                    {view.percent}%
+                  </span>
+                )}
+              </span>
             </span>
+            {view.machineId && clickable && (
+              <span aria-hidden="true" className="text-text-secondary">
+                <ChevronIcon />
+              </span>
+            )}
           </TooltipButton>
         )}
       </div>

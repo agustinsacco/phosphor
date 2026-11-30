@@ -199,10 +199,12 @@ timer would otherwise start a second one on top of it.
 
 - `UpdatesFooter` (`features/updates/UpdatesFooter.tsx`, the sidebar footer on
   Desktop and the wide PWA; on a phone, the top of the Lanes page under the
-  machine scope and of Home under All machines) has at most two fixed rows above the account row, each
-  `name · text` with the full sentence in its tooltip. Desktop and each
-  machine's service update separately, each with its own action; there is no
-  combined action and no automatic update.
+  machine scope and of Home under All machines) has at most two rows, each
+  `name · text` with the full sentence in its tooltip. The machine name truncates
+  first so the status stays visible. Offers use a soft accent fill; other states
+  use a neutral row with a status dot. Compact rows have a 44px minimum touch
+  target. Desktop and each machine's service update separately, each with its
+  own action; there is no combined action and no automatic update.
   1. `app`, only where the platform has `appInfo`: **Desktop · Downloading 42%**,
      **Installing…**, **Restart to update** (restarts) or **Download update**
      (opens the release page). Idle, checking and unsupported show nothing.
