@@ -195,9 +195,9 @@ only the outcome. Trusted code in `src/native/approvals/` re-reads the authorita
 itself: `confirm.info` over the broker's own Host session for machine asks and Host-bound
 dialogs, and the broker's lane projection for other dialogs. It shows that text in its own
 modal (`ReviewModal.tsx`): **Deny** and **Approve** for a confirm, or one row per option of a
-select in the request's own words, then Cancel. Any choice but a deny needs the biometric; a
-select's recognised deny option (the permission gate's "No") needs none, and a select whose
-wording names no deny needs it for every option. Before sending, it checks again that the
+select in the request's own words, then Cancel. Every choice, Deny and a select's
+deny-like option (the permission gate's "No") included, needs the biometric: no label proves
+what an answer does. Only Cancel, which sends nothing to the Host, skips it. Before sending, it checks again that the
 owner, client, document, epoch, Host connection and its incarnation, lane fence and
 controller, and the deadline are unchanged. Only then does it send the exact answer once,
 with replay off. If the answer may have reached the Host but its receipt was lost, one

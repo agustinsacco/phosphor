@@ -16,7 +16,10 @@ export interface ReviewAuthority {
   epoch: number
 }
 
-/** `deny` needs no biometric; every other choice grants something, or might. */
+/**
+ * `tone` is presentation only (how the sheet draws it, which outcome it reports): every choice
+ * needs the biometric, since no label proves what an answer does.
+ */
 export interface ReviewChoice {
   label: string
   tone: 'approve' | 'deny' | 'option'
@@ -130,7 +133,10 @@ export function decidable(
   )
 }
 
-/** Sheet, then a biometric for anything but a deny, each raced against the stop. */
+/**
+ * Sheet, then the biometric for every choice, each raced against the stop. Only Cancel, which
+ * sends nothing, skips it.
+ */
 export async function askAndConfirm(
   session: ReviewSession,
   sheet: ReviewSheet,
@@ -140,7 +146,6 @@ export async function askAndConfirm(
   if (answer === 'cancelled' || answer === 'expired') return answer
   const choice = sheet.choices[answer]
   if (!choice) return 'changed'
-  if (choice.tone === 'deny') return { choice }
   const result = await session.race(session.deps.gate.confirm(sheet.title))
   if (result === 'approved') return { choice }
   if (result === 'busy' || result === 'unavailable' || result === 'expired') return result

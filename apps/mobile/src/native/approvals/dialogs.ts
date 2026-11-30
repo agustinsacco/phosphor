@@ -56,14 +56,15 @@ export function plainDialogDeadline(
   return receivedAt + request.timeout
 }
 
-/** A dialog only the native review may answer, and the deny option a select names, if any. */
+/** A dialog only the native review may answer, and the option a select's wording reads as deny. */
 export type ReviewedDialog =
   { kind: 'confirm'; request: Confirm } | { kind: 'select'; request: Select; deny?: string }
 
 /**
  * Every confirm and every select: a fixed set of answers can grant something, and nothing
- * trustworthy says which ones do (a permission gate is an ordinary extension request). Wording
- * only picks which select option needs no biometric. Inputs and editors are ordinary replies.
+ * trustworthy says which ones do (a permission gate is an ordinary extension request), so every
+ * answer needs the biometric. Wording only styles a select's deny-like option and keeps it
+ * offered when nothing else may be approved. Inputs and editors are ordinary replies.
  */
 export function reviewedDialog(request: ExtensionUIRequest): ReviewedDialog | null {
   if (request.method === 'confirm') return { kind: 'confirm', request }
