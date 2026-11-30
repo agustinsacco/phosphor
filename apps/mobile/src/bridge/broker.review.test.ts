@@ -171,6 +171,49 @@ describe('approval reviews and device effects share the request lifetime', () =>
   })
 })
 
+async function sharing() {
+  const chooser = deferred<void>()
+  const share = vi.fn(() => chooser.promise)
+  const { world, realm } = withPorts({
+    device: { confirmOpen: async () => false, openUrl: async () => {}, share },
+  })
+  await signedIn(world, realm)
+  realm.post({
+    type: 'device.effect',
+    effect: { kind: 'save', name: 'a.txt', mime: 'text/plain', bytes: 'aGk=' },
+  })
+  const seq = realm.seq()
+  await vi.waitFor(() => expect(share).toHaveBeenCalledOnce())
+  return { chooser, world, realm, seq }
+}
+
+describe('local share-sheet completion', () => {
+  it.each([true, false])(
+    'answers success after the chooser backgrounds the phone (foreground first: %s)',
+    async (foregroundFirst) => {
+      const { chooser, world, realm, seq } = await sharing()
+      world.setActive(false)
+      if (foregroundFirst) world.setActive(true)
+      chooser.resolve()
+      expect(await realm.result(seq)).toMatchObject({ status: 'ok', value: null })
+      expect(resultsFor(realm, seq)).toHaveLength(1)
+    },
+  )
+
+  it.each(['sign-out', 'document replacement'] as const)(
+    'drops the share-sheet result on %s',
+    async (loss) => {
+      const { chooser, world, realm, seq } = await sharing()
+      world.setActive(false)
+      if (loss === 'sign-out') await world.runtime.account.signOut()
+      else await realm.ready()
+      chooser.resolve()
+      await tick()
+      expect(resultsFor(realm, seq)).toEqual([])
+    },
+  )
+})
+
 describe('push and link taps', () => {
   it('a tap between a document start and its ready is delivered once it is ready', async () => {
     const { world, broker, realm } = withPorts({})

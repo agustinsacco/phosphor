@@ -90,6 +90,26 @@ describe('createRealmStub', () => {
     expect(native.of('invoke').map((m) => m.channel)).toEqual(['hosts:stopLane', 'hosts:snapshot'])
   })
 
+  it('accepts the share-sheet reply after background without replaying or admitting a new save', async () => {
+    const { native, api } = setup()
+    native.ready()
+    const file = { name: 'a.txt', mime: 'text/plain', data: 'hi' }
+    const saved = api.device!.save(file)
+    const outcome = saved.then(
+      () => 'returned',
+      (error: Error) => error.message,
+    )
+    const [share] = native.of('device.effect')
+    native.setEpoch(2)
+    native.send({ type: 'lifecycle', state: 'background' })
+    await expect(api.device!.save(file)).rejects.toThrow(NOT_SENT)
+    native.setEpoch(3)
+    native.send({ type: 'lifecycle', state: 'foreground' })
+    native.send({ type: 'result', replyTo: share!.seq, status: 'ok', value: null })
+    await expect(outcome).resolves.toBe('returned')
+    expect(native.of('device.effect')).toHaveLength(1)
+  })
+
   it('delivers each event to its listeners, a clone after the first, and acks the batch', () => {
     const { native, api } = setup()
     native.ready()
