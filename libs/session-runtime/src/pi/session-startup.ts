@@ -52,6 +52,7 @@ function bindStartupEvents(
   session: LiveSession,
   emit: (push: SessionPush) => void,
   accountId: string | undefined,
+  sample?: ReturnType<typeof createLaneUsage>,
 ): void {
   bindSessionEvents(session, {
     emit,
@@ -68,6 +69,7 @@ function bindStartupEvents(
       }
     },
   })
+  if (sample) bindLaneUsage(session, accountId, sample, emit, runtime.checkpointEnabled)
 }
 
 function completeStartup(
@@ -154,9 +156,8 @@ async function spawnSession(
   if (execution.signal?.aborted) stopOnAbort()
   try {
     const emit = sink(session.sessionId)
-    bindStartupEvents(runtime, session, emit, accountId)
-    if (sample && !launch.stub && !execution.unattended)
-      bindLaneUsage(session, accountId, sample, emit, runtime.checkpointEnabled)
+    const interactive = !launch.stub && !execution.unattended && !execution.reserved
+    bindStartupEvents(runtime, session, emit, accountId, interactive ? sample : undefined)
     attachSpawnContributions(contributions, session, { execution, options, log: runtime.log })
     const readyAt = launch.stub ? spawned : await prepareRpc(runtime, session, accountId)
     const stagedAt = performance.now()

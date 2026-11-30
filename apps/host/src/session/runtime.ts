@@ -44,6 +44,7 @@ export function createHostRuntime(machine: HostMachine, options: RuntimeOptions 
     })
   return {
     ...createRuntimeOperations(state, service, deleteLane, ownerDeleteLane),
+    codexUsage: state.codexUsage,
     ...(options.leases ? { leases: options.leases } : {}),
     life: state.life,
     liveLanes: () => ordinaryLiveLanes(state),

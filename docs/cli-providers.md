@@ -114,7 +114,7 @@ normal pi messages. Legacy markers remain readable for old records.
 
 A Host operator can opt in individual saved sessions with `quotaCheckpointSessions` in the Host config. The value is a list of absolute pi session `.jsonl` paths. The default is empty. A fork or another lane in the same folder does not inherit this choice.
 
-For an opted-in interactive lane, the first applicable reading at or above 95% after a tool batch can send one native pi `steer` request. It asks the agent to record completed work, identify uncertain actions, and yield. The request does not stop tools. An agent can ignore it. Phosphor does not retry an uncertain delivery or treat `agent_end` as a safe stop. Review the transcript after `agent_settled`; switching accounts and continuing are still manual. The Host never takes this action for an unreadable config or a stale reading.
+For an opted-in interactive Claude lane, the first applicable reading at or above 95% after a tool batch can send one native pi `steer` request. It asks the agent to record completed work, identify uncertain actions, and yield. The request does not stop tools. An agent can ignore it. Phosphor does not retry an uncertain delivery or treat `agent_end` as a safe stop. Review the transcript after `agent_settled`; switching accounts and continuing are still manual. The Host never takes this action for an unreadable config or a stale reading. Codex usage stays advisory because stock pi does not report the account that billed a turn.
 
 ### One context budget
 

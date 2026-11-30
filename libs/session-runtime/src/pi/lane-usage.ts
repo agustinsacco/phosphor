@@ -94,7 +94,7 @@ export function createLaneUsage(readers: UsageReaders, clock: () => number = Dat
   }
 }
 
-/** Warnings are UI events, never model input. Unchanged readings do not flood the stream. */
+/** Publish cached advisories; request a checkpoint only for an opted-in Claude lane. */
 export function bindLaneUsage(
   session: LiveSession,
   accountId: string | undefined,
@@ -113,7 +113,8 @@ export function bindLaneUsage(
     )
       return
     const window = sample(event, accountId)
-    const high = window !== undefined && window.percentUsed >= 95
+    // Stock pi does not identify the Codex account that billed a turn.
+    const high = event.message.provider === 'pi-claude-cli' && (window?.percentUsed ?? 0) >= 95
     if (
       high &&
       !critical &&

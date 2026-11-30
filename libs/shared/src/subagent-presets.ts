@@ -27,6 +27,6 @@ export function validRolePreset(v: unknown): v is RolePreset {
     Object.keys(p).length === 2 &&
     typeof p.role === 'string' &&
     Object.hasOwn(SUBAGENT_PRESETS, p.role) &&
-    ['low', 'medium', 'high'].includes(String(p.thinking))
+    (p.thinking === 'low' || p.thinking === 'medium' || p.thinking === 'high')
   )
 }

@@ -83,7 +83,13 @@ it('an opted-in saved lane steers once at 95%, never at agent_end, and reports a
       codex: vi.fn(),
       claude: async () => ({ ok: true, snapshot: { fetchedAt: Date.now(), windows: [five(95)] } }),
     },
-    policy: { ...h.runtime.policy, account: async () => ({ id: 'work', env: {} }) },
+    policy: {
+      ...h.runtime.policy,
+      packages: async () => [
+        { name: '@saccolabs/pi-claude-cli', version: '0.10.0', installed: true },
+      ],
+      account: async () => ({ id: 'work', env: {} }),
+    },
   })
   try {
     await spawn({ workspacePath: '/work', provider: 'pi-claude-cli' }, h.sink)

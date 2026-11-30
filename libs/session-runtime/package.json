@@ -228,6 +228,10 @@
       "types": "./src/pi/print-mode.ts",
       "default": "./src/pi/print-mode.ts"
     },
+    "./pi/quota-checkpoint": {
+      "types": "./src/pi/quota-checkpoint.ts",
+      "default": "./src/pi/quota-checkpoint.ts"
+    },
     "./pi/provider-auth": {
       "types": "./src/pi/provider-auth.ts",
       "default": "./src/pi/provider-auth.ts"

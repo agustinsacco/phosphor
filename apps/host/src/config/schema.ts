@@ -62,7 +62,7 @@ export type ConfigValidation =
 /** The HostHello identifier pattern, so a configured id is always presentable. */
 export const HOST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/
 const NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/
-const LIMITS = { repositories: 64, pass: 64, path: 32 }
+const LIMITS = { repositories: 64, pass: 64, path: 32, quotaCheckpointSessions: 64 }
 const KEYS = {
   root: [
     'version',
@@ -115,6 +115,19 @@ export function resolveHostId(config: Pick<HostConfigV1, 'hostId'>, hostname: st
     .replace(/^[^A-Za-z0-9]+/, '')
     .slice(0, 128)
   return id || 'host'
+}
+
+function checkpointErrors(files: unknown): ConfigError[] {
+  if (files === undefined) return []
+  const key = 'quotaCheckpointSessions'
+  const max = LIMITS.quotaCheckpointSessions
+  if (!Array.isArray(files) || files.length > max)
+    return [{ pointer: pointer(key), message: `must be a list of up to ${max} session paths` }]
+  return files.flatMap((file: unknown, index) =>
+    isPinnedPath(file) && file.endsWith('.jsonl')
+      ? []
+      : [{ pointer: pointer(key, index), message: 'must be an absolute, normalized .jsonl path' }],
+  )
 }
 
 /** The lane policy switches: automatic naming and the directive blocks. */
@@ -203,22 +216,7 @@ export function validateHostConfig(value: unknown): ConfigValidation {
     else path(repository, pointer('repositories', index))
   })
 
-  if (value.quotaCheckpointSessions !== undefined) {
-    const files = list(
-      value.quotaCheckpointSessions,
-      64,
-      '/quotaCheckpointSessions',
-      'session paths',
-    )
-    files?.forEach((file, index) => {
-      if (!isPinnedPath(file) || !file.endsWith('.jsonl'))
-        fail(
-          pointer('quotaCheckpointSessions', index),
-          'must be an absolute, normalized .jsonl path',
-        )
-    })
-  }
-  errors.push(...policyErrors(value))
+  errors.push(...policyErrors(value), ...checkpointErrors(value.quotaCheckpointSessions))
   if (
     value.allowRepositoryChanges !== undefined &&
     typeof value.allowRepositoryChanges !== 'boolean'

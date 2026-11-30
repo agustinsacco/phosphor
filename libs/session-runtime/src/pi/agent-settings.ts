@@ -82,6 +82,8 @@ export function applyRolePreset(
     return value
   }
   const subagents = object(current.subagents)
+  if (subagents.disableBuiltins === true)
+    throw new SettingsFailure('bad-request', 'Built-in roles are disabled. No preset was applied.')
   const map = { ...object(subagents.agentOverridesByProvider) }
   const preset = SUBAGENT_PRESETS[choice.role]
   for (const [provider, id] of [

@@ -5,6 +5,32 @@ import { dirname, join } from 'node:path'
 import { expect, it } from 'vitest'
 import { PiRpcClient } from './rpc-client'
 
+async function writeTranscript(
+  path: string,
+  cwd: string,
+  id: string,
+  provider: string,
+  modelId: string,
+) {
+  const timestamp = new Date().toISOString()
+  const rows = [
+    { type: 'session', version: 3, id, timestamp, cwd },
+    { type: 'model_change', id: 'model', parentId: null, provider, modelId, timestamp },
+    {
+      type: 'message',
+      id: 'saved',
+      parentId: 'model',
+      timestamp,
+      message: {
+        role: 'user',
+        content: 'Saved checkpoint. Do not dispatch.',
+        timestamp: Date.now(),
+      },
+    },
+  ]
+  await writeFile(path, rows.map((row) => JSON.stringify(row)).join('\n') + '\n')
+}
+
 /** Opt-in offline test against a stock pi CLI entry point. Never load user configuration,
  * send a model prompt, or use the operator's HOME, login, extensions or project trust. */
 it.skipIf(!process.env.PHOSPHOR_TEST_STOCK_PI)(
@@ -18,7 +44,6 @@ it.skipIf(!process.env.PHOSPHOR_TEST_STOCK_PI)(
     const provider = 'openai-codex'
     const sessions = join(root, 'sessions')
     const path = join(sessions, `${id}.jsonl`)
-    const timestamp = new Date().toISOString()
     async function launch(slot: string, sessionPath?: string) {
       const profile = join(root, slot)
       await mkdir(profile, { recursive: true, mode: 0o700 })
@@ -59,33 +84,7 @@ it.skipIf(!process.env.PHOSPHOR_TEST_STOCK_PI)(
     }
     try {
       await Promise.all([mkdir(workspace), mkdir(sessions)])
-      await writeFile(
-        path,
-        [
-          { type: 'session', version: 3, id, timestamp, cwd: workspace },
-          {
-            type: 'model_change',
-            id: 'model',
-            parentId: null,
-            provider,
-            modelId: model,
-            timestamp,
-          },
-          {
-            type: 'message',
-            id: 'saved',
-            parentId: 'model',
-            timestamp,
-            message: {
-              role: 'user',
-              content: 'Saved checkpoint. Do not dispatch.',
-              timestamp: Date.now(),
-            },
-          },
-        ]
-          .map((row) => JSON.stringify(row))
-          .join('\n') + '\n',
-      )
+      await writeTranscript(path, workspace, id, provider, model)
       const [source, sibling] = await Promise.all([launch('source', path), launch('reserve')])
       const before = await source.request({ type: 'get_state' })
       const history = await source.request({ type: 'get_messages' })

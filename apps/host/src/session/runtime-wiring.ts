@@ -1,5 +1,4 @@
 import { realpathSync } from 'node:fs'
-import { hostCodexUsage } from '../providers/machine-usage'
 import { claudeAccountEnv } from '@phosphor/session-runtime/claude/routing'
 import { DEFAULT_AGENT_DIRECTIVES, type SessionPush } from '@phosphor/shared/models'
 import { errorText } from '@phosphor/shared/errors'
@@ -30,17 +29,31 @@ const NO_ROUTINES = {
   cancel: async () => {},
 }
 
+/** The parser resolves this first. A reserved folder belongs only to its own lane. */
+const resolveWorkspace =
+  (state: RuntimeState): Parameters<typeof createSessionStartup>[0]['resolveWorkspace'] =>
+  (workspace, { reserved }) => {
+    const real = realpathSync.native(workspace)
+    if (reserved) {
+      if (state.reserved.includes(reserved) && real === reserved.folder) return real
+      throw new Error('the folder is not this reserved lane’s')
+    }
+    if (!isReservedPath(state, real) && state.roots.some((root) => isInside(root, real)))
+      return real
+    throw new Error('the folder is outside the configured repositories')
+  }
+
 /** `laneReload` is for a caller that reloads lanes on config changes; the Host binds none yet. */
 export function wireRuntimeStartup(
   state: RuntimeState,
   laneReload?: Pick<LaneReload, 'capture' | 'track'>,
 ) {
-  const { machine, options, roots, machineContext, registry, budget, agentDir, accounts } = state
+  const { machine, options, machineContext, registry, budget, agentDir, accounts } = state
   return createSessionStartup({
     registry,
     checkpointEnabled: options.checkpointEnabled,
     usageReaders: {
-      codex: hostCodexUsage(machine.pi, machine.env),
+      codex: state.codexUsage,
       claude: async (id) => {
         const slots = options.claudeAccounts
         const account = slots?.readMetadata().accounts.find((a) => a.id === id)
@@ -52,19 +65,7 @@ export function wireRuntimeStartup(
       },
     },
     log: machine.log.write,
-    // The parser resolved it already. This holds for a caller that skipped it, too. A reserved
-    // folder belongs only to its own lane's spawn.
-    resolveWorkspace: (workspace, { reserved }) => {
-      const real = realpathSync.native(workspace)
-      if (reserved) {
-        if (state.reserved.includes(reserved) && real === reserved.folder) return real
-        throw new Error('the folder is not this reserved lane’s')
-      }
-      if (isReservedPath(state, real))
-        throw new Error('the folder is outside the configured repositories')
-      if (roots.some((root) => isInside(root, real))) return real
-      throw new Error('the folder is outside the configured repositories')
-    },
+    resolveWorkspace: resolveWorkspace(state),
     launch: () =>
       prepareSessionLaunch({
         resolveExecutable: async () => ({ stub: false, ...machine.pi }),

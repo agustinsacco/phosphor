@@ -22,7 +22,7 @@ export interface MachineSettingsOptions {
   configPath: string
   env: Record<string, string>
   store: Pick<HostStore, 'listLanes' | 'listRepositories'>
-  runtime: Pick<HostRuntime, 'accountForSession'>
+  runtime: Pick<HostRuntime, 'accountForSession' | 'codexUsage'>
   accounts: HostClaudeAccounts
   /** How the Host starts pi; `version` is the one it checked at start. */
   pi: { binaryPath: string; prefixArgs: string[]; version?: string }

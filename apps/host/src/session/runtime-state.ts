@@ -10,6 +10,7 @@ import { hostname, type as osType } from 'node:os'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { piAgentDir } from '@phosphor/session-runtime/pi/pi-paths'
 import type { HostClaudeAccounts } from '../providers/accounts'
+import { hostCodexUsage } from '../providers/machine-usage'
 import { createRuntimeAccounts } from './runtime-accounts'
 import type { MachineContext } from '@phosphor/shared/machine-prompt'
 import type { AgentDirectivePrefs, SessionPush } from '@phosphor/shared/models'
@@ -91,6 +92,7 @@ export interface RuntimeOptions {
 export interface RuntimeState {
   machine: HostMachine
   agentDir: string
+  codexUsage: ReturnType<typeof hostCodexUsage>
   authorization: AsyncLocalStorage<() => boolean>
   accounts: ReturnType<typeof createRuntimeAccounts>
   options: RuntimeOptions
@@ -141,6 +143,7 @@ export function createRuntimeState(machine: HostMachine, options: RuntimeOptions
   return {
     machine,
     agentDir: piAgentDir(machine.env),
+    codexUsage: hostCodexUsage(machine.pi, machine.env),
     authorization,
     accounts: createRuntimeAccounts(registry, options.claudeAccounts, log),
     options,
