@@ -1,3 +1,4 @@
+import { useCompactPresentation } from '@/platform/Platform'
 import type { ReactNode, RefObject } from 'react'
 import { SubmitIconButton } from '@/components/ComposerButtons'
 import { WaitingNote } from '@/components/Waiting'
@@ -40,6 +41,7 @@ export interface StartTarget {
   /** What the locked field waits for, while its machine connects. */
   waiting: string | null
   status: string | null
+  modelStatus?: ReactNode
   warning: string | null
   setWarning: (warning: string | null) => void
 }
@@ -65,12 +67,19 @@ export function StartComposer({
   textareaRef: RefObject<HTMLTextAreaElement | null>
   machinePicker: ReactNode
 }): React.JSX.Element {
+  const compact = useCompactPresentation()
   return (
     <section className="start-composer" aria-label="New lane">
       <div className="start-composer-targets mb-2 flex flex-wrap items-center gap-1.5 px-0.5">
         {machinePicker}
         {t.targets}
       </div>
+      {compact && (
+        <>
+          <StartNote target={t} />
+          {!t.waiting && !t.status && t.modelStatus}
+        </>
+      )}
       <fieldset disabled={t.locked} aria-busy={t.waiting ? true : undefined} className="min-w-0">
         <ComposerInput
           workspacePath={t.workspacePath}
@@ -104,7 +113,7 @@ export function StartComposer({
         {t.contextSources}
         {t.text === '' && <StartHints commands={!!t.slash} files={!!t.files} />}
       </div>
-      <StartNote target={t} />
+      {!compact && <StartNote target={t} />}
     </section>
   )
 }

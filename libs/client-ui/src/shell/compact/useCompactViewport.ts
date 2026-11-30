@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { Platform } from '@/platform/Platform'
 
-/** Presentation only: crossing this width never enables native capabilities. */
+/** Presentation only: changing the viewport never enables native capabilities. */
 export const EXPANDED_CLIENT_WIDTH = 900
+const EXPANDED_CLIENT_HEIGHT = 500
 const currentFactor = (): Platform['formFactor'] =>
-  window.innerWidth >= EXPANDED_CLIENT_WIDTH ? 'expanded' : 'compact'
+  window.innerWidth >= EXPANDED_CLIENT_WIDTH && window.innerHeight >= EXPANDED_CLIENT_HEIGHT
+    ? 'expanded'
+    : 'compact'
 
 /**
  * How much of the page's bottom an on-screen keyboard covers, in CSS pixels.

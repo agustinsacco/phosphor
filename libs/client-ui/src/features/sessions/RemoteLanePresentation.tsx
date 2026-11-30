@@ -1,3 +1,5 @@
+import { useCompactPresentation } from '@/platform/Platform'
+import { CompactLaneSubtitle } from './CompactLaneSubtitle'
 import clsx from 'clsx'
 import { PrBadge } from './PrBadge'
 import { AgentDots, AgentStack, useHostLaneSessionId, useLaneWork } from './LaneAgents'
@@ -103,6 +105,7 @@ export function RemoteLanePresentation({
   select,
   ...props
 }: RemoteLanePresentationProps): React.JSX.Element {
+  const compact = useCompactPresentation()
   const prs = useRemoteLanePrs(hostId, lane)
   const work = useLaneWork(useHostLaneSessionId(hostId, lane.laneId))
   const showPr = useLanePrefsStore((s) => s.lanes.prStatus)
@@ -118,25 +121,35 @@ export function RemoteLanePresentation({
     'data-activity': activity,
     className: active ? 'bg-sidebar-active' : 'hover:bg-sidebar-hover',
   }
+  const badges = laneBadges(work.agents, showPr ? prs : undefined)
   const body = laneRowBody({
     indicator: <SelectableIndicator state={view.indicator} select={select} />,
     marker: marker,
     title: titleEditor ?? <span className={SESSION_TITLE_CLASS}>{title}</span>,
     subtitleClassName:
       'text-text-secondary @container/lane-line flex items-center gap-1 text-base leading-4',
-    subtitle: (
+    subtitle: compact ? (
+      <CompactLaneSubtitle
+        hostId={hostId}
+        repoId={lane.repositoryId}
+        time={view.segments.find((s) => s.key === 'time')?.text}
+      />
+    ) : (
       <>
         <SubtitleSegments segments={view.segments} activity={activity} doing={work.doing} />
         {view.needsYou && <span className="text-warning shrink-0">needs you</span>}
-        <span className="ml-auto flex shrink-0 items-center gap-1.5">
-          {work.agents && <AgentDots agents={work.agents} />}
-          {showPr && <PrBadge prs={prs} />}
-        </span>
+        {badges}
       </>
     ),
     trailing: (
       <>
-        {workspaceName && <LaneWorkspaceBadge name={workspaceName} />}
+        {!compact && workspaceName && <LaneWorkspaceBadge name={workspaceName} />}
+        {compact && view.needsYou && (
+          <span className="text-warning shrink-0 text-xs" aria-hidden>
+            ●
+          </span>
+        )}
+        {compact && badges}
         {pinned && (
           <span data-testid="lane-pin" className="shrink-0">
             <PinIcon className="text-text-tertiary" />
@@ -163,9 +176,22 @@ export function RemoteLanePresentation({
       )}
       {active && work.agents && <AgentStack agents={work.agents} />}
       <span id={description} className="sr-only">
+        {compact && <CompactLaneSubtitle hostId={hostId} repoId={lane.repositoryId} />}
         {laneDescription(view, activity, pinned)}
       </span>
     </>
+  )
+}
+
+function laneBadges(
+  agents: ReturnType<typeof useLaneWork>['agents'],
+  prs?: ReturnType<typeof useRemoteLanePrs>,
+) {
+  return (
+    <span className="ml-auto flex shrink-0 items-center gap-1.5">
+      {agents && <AgentDots agents={agents} />}
+      {prs && <PrBadge prs={prs} />}
+    </span>
   )
 }
 

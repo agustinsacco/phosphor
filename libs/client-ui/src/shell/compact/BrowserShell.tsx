@@ -1,3 +1,5 @@
+import { ChevronIcon } from '@/components/icons'
+import { PageHeaderActions } from '@/components/PageHeaderActions'
 import { PaletteButton } from '@/components/PaletteButton'
 import { BrowserPalette } from './BrowserPalette'
 import { NotificationsButton } from '@/features/notifications/NotificationsButton'
@@ -36,8 +38,7 @@ export function BrowserShell({ pending }: { pending: boolean }): React.JSX.Eleme
   useNotificationPrFocus()
   // A phone's lane and start page own the bottom of the screen: the composer is there.
   const tabs = compact && location.to !== 'lane' && location.to !== 'new'
-  // Settings carries the phone bell in its title row, leaving more room for its panel.
-  const settingsOwnsHeader = compact && location.to === 'page' && location.page === 'settings'
+  const home = compact && location.to === 'lanes' && !machine
   return (
     <div className="compact-shell browser-shell" data-testid="compact-shell">
       {!compact && <BrowserNavigation machine={machine} />}
@@ -46,12 +47,16 @@ export function BrowserShell({ pending }: { pending: boolean }): React.JSX.Eleme
         {compact && location.to === 'lane' ? (
           <CompactLaneHeader location={location} />
         ) : (
-          !settingsOwnsHeader && <BrowserHeader machine={machine} />
+          (!compact || location.to === 'new') && <BrowserHeader machine={machine} />
         )}
-        <main className="compact-main" data-route={location.to} data-tabs={tabs || undefined}>
-          <BrowserScreen machine={machine} pending={pending} />
-        </main>
-        {tabs && <NewLaneAction floating />}
+        <div className="browser-screen-frame" data-home={home || undefined}>
+          <main className="compact-main" data-route={location.to}>
+            <PageHeaderActions.Provider value={compact ? <ShellActions /> : null}>
+              <BrowserScreen machine={machine} pending={pending} />
+            </PageHeaderActions.Provider>
+          </main>
+          {home && <NewLaneAction floating />}
+        </div>
         {tabs && <BottomTabs />}
       </div>
       <BrowserNotifications />
@@ -84,7 +89,7 @@ function BrowserHeader({ machine }: { machine?: string }): React.JSX.Element {
     <header className="compact-header">
       {(location.to === 'lane' || (compact && location.to === 'new')) && (
         <Button aria-label="Back to lanes" onClick={() => navigate(back)}>
-          ←
+          {compact ? <ChevronIcon size={18} strokeWidth={2} className="rotate-180" /> : '←'}
         </Button>
       )}
       {location.to === 'lane' && 'laneId' in location.lane ? (
@@ -103,6 +108,15 @@ function BrowserHeader({ machine }: { machine?: string }): React.JSX.Element {
       {!compact && <NewLaneAction />}
       <NotificationsButton />
     </header>
+  )
+}
+
+function ShellActions() {
+  return (
+    <>
+      <PaletteButton />
+      <NotificationsButton />
+    </>
   )
 }
 

@@ -138,7 +138,8 @@ export const WIDE_BROWSER_PLATFORM: Platform = Object.freeze({
  * The phone app (Expo) hosts the compact shell. Its native side owns installation,
  * notification permission and sign-in's system browser, so the page can cancel a
  * sign-in but never install itself or ask for permission. Terminal, Host configuration
- * and HTML previews are not admitted to its page, and it has no way to keep a file yet. Machine management (enroll, rename, reach, remove) stays:
+ * and HTML previews are not admitted to its page. Saves use the native share sheet.
+ * Machine management (enroll, rename, reach, remove) stays:
  * it needs only Control, not `machineSettings`.
  */
 export const EXPO_PLATFORM: Platform = Object.freeze({
@@ -146,7 +147,6 @@ export const EXPO_PLATFORM: Platform = Object.freeze({
   terminal: false,
   machineSettings: false,
   htmlPreview: false,
-  saveFiles: false,
   installableApp: false,
   cancelSignIn: true,
   notificationPermission: false,
@@ -160,3 +160,6 @@ export const EXPO_WIDE_PLATFORM: Platform = Object.freeze({
 const PlatformContext = createContext(DESKTOP_PLATFORM)
 export const PlatformProvider = PlatformContext.Provider
 export const usePlatform = (): Platform => useContext(PlatformContext)
+
+/** For layout variations only, not a capability or a device check. */
+export const useCompactPresentation = (): boolean => usePlatform().formFactor === 'compact'

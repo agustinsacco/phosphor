@@ -1,6 +1,7 @@
 import { remotePrKey } from '@phosphor/shared/host-protocol-github'
 import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { FileMentionSource } from '@/features/chat/composer/useFileMentions'
+import { StartModelStatus } from './StartModelStatus'
 import { RemoteModelPicker } from '@/features/machines/RemoteModelPicker'
 import { HostFolderBrowser } from '@/features/machines/HostFolderBrowser'
 import { ChoiceMenu } from '@/components/ChoiceMenu'
@@ -83,6 +84,7 @@ function useHostStart(
     ...(offersCommands ? commands : { slash: null }),
     swarm: { enabled: c.swarm, onChange: c.setSwarm },
     modelPicker: <RemoteModelPicker key={generation} selection={c.selection} />,
+    modelStatus: !c.selection.model && <StartModelStatus selection={c.selection} />,
     targets: <HostStartTargets hostId={hostId} controller={c} />,
     contextSources: null,
     busy: false,

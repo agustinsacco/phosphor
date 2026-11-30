@@ -1,3 +1,4 @@
+import { useCompactPresentation } from '@/platform/Platform'
 import { TooltipButton } from '@/components/Tooltip'
 import { useEffect, useId, useMemo, useRef } from 'react'
 import clsx from 'clsx'
@@ -79,6 +80,7 @@ export function SettingsSearchField({
   search: SettingsSearch
   inputRef: React.RefObject<HTMLInputElement | null>
 }): React.JSX.Element {
+  const compact = useCompactPresentation()
   const { query, listing, active, listId } = search
   const setQuery = useSettingsUiStore((s) => s.setQuery)
   // Inside the overlay, so it outranks the overlay's own Escape-to-close.
@@ -106,11 +108,11 @@ export function SettingsSearchField({
       <TextInput
         ref={inputRef}
         size="sm"
-        autoFocus
+        autoFocus={!compact}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         onKeyDown={onKeyDown}
-        placeholder="Search settings"
+        placeholder={compact ? 'Search' : 'Search settings'}
         aria-label="Search settings"
         role="combobox"
         aria-expanded={listing}

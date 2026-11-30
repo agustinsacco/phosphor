@@ -1,3 +1,4 @@
+import { dismissCompactDetail } from '@/components/compactBack'
 import { useAgentChangesItem } from '@/features/agent-control/LaneAgentChanges'
 import { PaletteButton } from '@/components/PaletteButton'
 import { requestChatFind } from '@/features/chat/useChatFind'
@@ -81,7 +82,13 @@ export function CompactLaneHeader({ location }: { location: LaneLocation }): Rea
   )
   return (
     <header className="compact-header compact-lane-header">
-      <Button aria-label="Back to lanes" onClick={() => navigate(laneListFor(hostId))}>
+      <Button
+        aria-label={pane === 'chat' ? 'Back to lanes' : 'Back'}
+        onClick={() => {
+          if (!dismissCompactDetail())
+            navigate(pane === 'chat' ? laneListFor(hostId) : { ...location, pane: 'chat' })
+        }}
+      >
         <ChevronIcon size={18} strokeWidth={2} className="rotate-180" />
       </Button>
       <TooltipButton
@@ -104,8 +111,10 @@ export function CompactLaneHeader({ location }: { location: LaneLocation }): Rea
           pane={pane === 'chat' ? undefined : SCREENS[pane].title}
         />
       </TooltipButton>
-      <PaletteButton />
-      {session && <LaneLinks sessionId={session.phosphorId} sheet />}
+      <div className="compact-lane-actions">
+        <PaletteButton />
+        {session && <LaneLinks sessionId={session.phosphorId} sheet />}
+      </div>
       {lane ? (
         <HostLaneMenu hostId={hostId} lane={lane} open={open} onClose={() => setOpen(false)}>
           {({ items, error }) => sheet(items, error)}

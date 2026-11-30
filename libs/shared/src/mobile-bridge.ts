@@ -23,7 +23,15 @@ export type ApprovalRef =
  * could not settle it; it is never resent.
  */
 export type ReviewOutcome =
-  'approved' | 'denied' | 'cancelled' | 'expired' | 'changed' | 'busy' | 'unavailable' | 'unknown'
+  | 'approved'
+  | 'denied'
+  | 'cancelled'
+  | 'expired'
+  | 'changed'
+  | 'busy'
+  | 'unavailable'
+  | 'enrollment-required'
+  | 'unknown'
 export type DeviceEffect =
   | { kind: 'haptic'; style: 'selection' }
   | { kind: 'save'; name: string; mime: string; bytes: string }

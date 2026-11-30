@@ -37,6 +37,9 @@ export function CompactSignIn({
       >
         Sign in with GitHub
       </Button>
+      {view?.account.status === 'signing-in' && (
+        <p role="status">Finish signing in in your browser, then return here.</p>
+      )}
       {cancelSignIn && view?.account.status === 'signing-in' && (
         <Button
           onClick={() => {

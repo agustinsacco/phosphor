@@ -55,11 +55,11 @@ export function SettingsSurface({
       ref={rootRef}
       data-testid="settings-surface"
       onKeyDown={onKeyDown}
-      className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden md:flex-row"
+      className="settings-surface flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden md:flex-row"
     >
       <aside
         className={clsx(
-          'border-border bg-bg-secondary/50 flex shrink-0 flex-col gap-2 border-b px-3 py-3 md:w-52 md:border-b-0 md:border-r md:py-4 md:pr-3',
+          'settings-aside border-border bg-bg-secondary/50 flex shrink-0 flex-col gap-2 border-b px-3 py-3 md:w-52 md:border-b-0 md:border-r md:py-4 md:pr-3',
           asideClassName,
         )}
       >
@@ -81,7 +81,7 @@ export function SettingsSurface({
             go(() => useSettingsUiStore.getState().setMachine(next))
           }
         />
-        {!machine && <NoMachineNotice />}
+        {!machine && (platform.machineSettings || platform.localLanes) && <NoMachineNotice />}
         {platform.feedback && (
           <div className="border-border mt-auto border-t px-2 pt-3" data-testid="settings-footer">
             <FeedbackButton />
