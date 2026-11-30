@@ -12,7 +12,7 @@ type NativeResponse = Pick<Response, 'status' | 'headers' | 'url' | 'redirected'
 export type NativeFetch = (url: string, init: RequestInit) => Promise<NativeResponse>
 
 export interface JsonRequest {
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE'
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   headers: Record<string, string>
   body?: unknown
   signal?: AbortSignal
