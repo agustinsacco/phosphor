@@ -22,6 +22,17 @@ import type { IpcInvokeMap, IpcInvokeChannel } from '../ipc'
  */
 export type PhosphorPlatform = 'darwin' | 'win32' | 'linux'
 
+/**
+ * Native device effects on a client that has them (the phone app's realm, over its broker).
+ * Absent on Desktop and the PWA, whose call sites keep their own paths.
+ */
+export interface DevicePort {
+  /** Keep a file on the device (the phone's share sheet); rejects when it isn't kept. */
+  save(file: { name: string; mime: string; data: string | Uint8Array }): Promise<void>
+  /** One selection tick; fire and forget. */
+  haptic(style: 'selection'): void
+}
+
 export interface PhosphorApi {
   /**
    * The host platform, synchronously. Key-hint labels are rendered during the
@@ -32,6 +43,9 @@ export interface PhosphorApi {
 
   /** Optional on clients that cannot reach a Host Brain. No local fallback. */
   hostBrain?: BrainSurfacePort
+
+  /** Only on clients with native device effects; see `DevicePort`. */
+  device?: DevicePort
 
   invoke<C extends IpcInvokeChannel>(
     channel: C,

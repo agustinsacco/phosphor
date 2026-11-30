@@ -8,6 +8,7 @@ import type {
 import { MOBILE_BRIDGE_UPDATE } from '@phosphor/shared/mobile-bridge'
 import { createApprovals } from './approvals'
 import { createCalls, type Call } from './calls'
+import { createDevicePort } from './device'
 import { createPreviews } from './previews'
 import { createTopics, realmSurface, type RealmTopics } from './surface'
 import type { NativeMessage, RealmWire } from './wire'
@@ -117,6 +118,7 @@ export function createRealmStub(wire: RealmWire, options: RealmStubOptions) {
   const approvals = createApprovals()
   const calls = createCalls(wire, (call: Call, value) => {
     if (call.review) return call.review.answer(value)
+    if (call.effect) return undefined
     approvals.adopt(call.channel, value)
     return call.channel === 'hosts:filePreviewUrl' ? previews.adopt(call.args[0], value) : value
   })
@@ -181,5 +183,6 @@ export function createRealmStub(wire: RealmWire, options: RealmStubOptions) {
     )
   }) as PhosphorApi['invoke']
   const api = realmSurface(invoke, topics, options.platform)
+  api.device = createDevicePort((call) => calls.add(call))
   return { api, ready: run.ready, onStopped: run.onStopped, reuseNext: reads.reuseNext }
 }

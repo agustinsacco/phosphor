@@ -1,5 +1,5 @@
 import type { IpcInvokeMap } from '@phosphor/shared/ipc'
-import { MOBILE_BRIDGE_LIMITS } from '@phosphor/shared/mobile-bridge'
+import { MOBILE_BRIDGE_LIMITS, type DeviceEffect } from '@phosphor/shared/mobile-bridge'
 import type { ApprovalReview } from './approvals'
 import type { NativeMessage, RealmWire } from './wire'
 
@@ -11,6 +11,8 @@ export interface Call {
   args: unknown[]
   /** Sent as `approval.review` of its reference instead of an invoke. */
   review?: ApprovalReview
+  /** Sent as this `device.effect` instead of an invoke (the `device` port). */
+  effect?: DeviceEffect
   resolve(value: unknown): void
   reject(error: Error): void
 }
@@ -45,7 +47,9 @@ export function createCalls(wire: RealmWire, adopt: (call: Call, value: unknown)
       try {
         const seq = call.review
           ? wire.send({ type: 'approval.review', ref: call.review.ref })
-          : wire.send({ type: 'invoke', channel: call.channel, args: call.args as never })
+          : call.effect
+            ? wire.send({ type: 'device.effect', effect: call.effect })
+            : wire.send({ type: 'invoke', channel: call.channel, args: call.args as never })
         inFlight.set(seq, call)
       } catch (error) {
         fail(call, (error as Error).message)

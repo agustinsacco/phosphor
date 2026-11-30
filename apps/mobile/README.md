@@ -102,7 +102,9 @@ that it isn't available yet (no share-sheet module in the build).
 `webview/` is the realm itself: `main.tsx` installs a forwarding `window.phosphor`
 (`webview/src/stub.ts`) before any UI loads, then renders `CompactApp` with the Expo
 platform. The page holds no credential, grant or verdict. It speaks bridge v1 only
-(`webview/src/wire.ts`), serves the image clipboard itself, and sends approvals
+(`webview/src/wire.ts`), serves the image clipboard itself, provides the optional
+`window.phosphor.device` port (save and haptic cross as `device.effect`,
+`webview/src/device.ts`), and sends approvals
 (`confirm.approve`/`confirm.deny`, and every reply to a confirm or select dialog it
 was shown) as `approval.review` references for native review
 (`webview/src/approvals.ts`). Its

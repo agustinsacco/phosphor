@@ -54,7 +54,7 @@ export type {
   LocalServiceInstall,
 } from './ipc/views'
 export type { OpsChangedEvent } from './ipc/ops'
-export type { PhosphorApi, PhosphorPlatform } from './ipc/api'
+export type { DevicePort, PhosphorApi, PhosphorPlatform } from './ipc/api'
 
 export type IpcInvokeMap = BrainInvokeMap &
   HostsInvokeMap &

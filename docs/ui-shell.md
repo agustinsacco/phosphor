@@ -482,7 +482,8 @@ onto itself, which opens the menu three ways:
   fields inside the element keep those keys.
 - **Long-press**: holding a touch or pen pointer for 480ms opens it at the press
   point and asks for one 10ms vibration where the browser has the Vibration API
-  (iOS has none, so it stays silent). Moving more than 10px, `pointercancel`,
+  (iOS has none, so it stays silent). A client with a device port (the phone
+  app's `window.phosphor.device`) ticks its native selection haptic instead. Moving more than 10px, `pointercancel`,
   release or a scroll cancels the hold, so rows still pan. A mouse hold never
   opens it. The click that follows a long-press is swallowed, on the element and
   on the menu that opened under the finger, so the row does not also open.

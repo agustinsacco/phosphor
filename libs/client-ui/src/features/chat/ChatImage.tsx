@@ -30,13 +30,23 @@ export async function copyChatImage(img: ImageContent): Promise<void> {
   }
 }
 
-/** Download original bytes as an octet stream, never navigate to authored image content. */
+/**
+ * Download original bytes as an octet stream, never navigate to authored image content. A
+ * client with a device port (the phone app) keeps the original bytes and MIME through it.
+ */
 export function saveChatImage(img: ImageContent): void {
   const extension =
     { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' }[
       img.mimeType
     ] ?? 'img'
-  downloadBytes(`image.${extension}`, base64ToBytes(img.data))
+  const name = `image.${extension}`
+  const device = window.phosphor?.device
+  if (!device) return downloadBytes(name, base64ToBytes(img.data))
+  device
+    .save({ name, mime: img.mimeType, data: base64ToBytes(img.data) })
+    .catch((error: unknown) =>
+      useExtensionUiStore.getState().pushToast(`Save failed: ${ipcErrorText(error)}`, 'error'),
+    )
 }
 
 /**
