@@ -36,6 +36,12 @@ it('preserves role restrictions and unrelated settings when applying the same-pr
     'model',
   )
 })
+it('refuses to create an explicit override that bypasses the bulk builtin disable', () => {
+  expect(() => applyRolePreset({ subagents: { disableBuiltins: true } }, choice)).toThrow(
+    'Built-in roles are disabled',
+  )
+})
+
 it('refuses to overwrite malformed role data', () => {
   expect(() =>
     applyRolePreset(
@@ -57,6 +63,7 @@ it('keeps the machine mutation narrow; no arbitrary role settings, model, tools 
     { ...choice, tools: ['bash'] },
     { ...choice, role: '__proto__' },
     { ...choice, thinking: 'medium:high' },
+    { ...choice, thinking: ['high'] },
     { ...choice, model: 'unrelated' },
     {},
   ])

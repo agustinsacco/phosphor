@@ -80,15 +80,16 @@ it('an opted-in saved lane steers once at 95%, never at agent_end, and reports a
     ...h.runtime,
     checkpointEnabled: enabled,
     usageReaders: {
-      codex: async () => ({ ok: true, snapshot: { fetchedAt: Date.now(), windows: [five(95)] } }),
-      claude: vi.fn(),
+      codex: vi.fn(),
+      claude: async () => ({ ok: true, snapshot: { fetchedAt: Date.now(), windows: [five(95)] } }),
     },
+    policy: { ...h.runtime.policy, account: async () => ({ id: 'work', env: {} }) },
   })
   try {
-    await spawn({ workspacePath: '/work' }, h.sink)
+    await spawn({ workspacePath: '/work', provider: 'pi-claude-cli' }, h.sink)
     const c = h.clients[0]!
     c.sessionFile = '/lanes/a.jsonl'
-    const turn = batch('openai-codex', 'gpt-6.2-sol')
+    const turn = batch()
     c.emit('event', turn)
     await flush()
     const before = c.request.mock.calls.length
@@ -99,6 +100,31 @@ it('an opted-in saved lane steers once at 95%, never at agent_end, and reports a
     expect(JSON.stringify(h.emit.mock.calls)).toContain('Checkpoint was not queued')
     c.emit('event', { type: 'agent_end', messages: [] })
     expect(JSON.stringify(h.emit.mock.calls)).not.toContain('Lane settled.')
+  } finally {
+    await h.registry.disposeAll()
+  }
+})
+
+it('does not steer from provider-only Codex readings, even when the lane opted in', async () => {
+  const h = sessionFixture()
+  const spawn = createSessionStartup({
+    ...h.runtime,
+    checkpointEnabled: () => true,
+    usageReaders: {
+      codex: async () => ({ ok: true, snapshot: { fetchedAt: Date.now(), windows: [five(95)] } }),
+      claude: vi.fn(),
+    },
+  })
+  try {
+    await spawn({ workspacePath: '/work', sessionPath: '/lanes/a.jsonl' }, h.sink)
+    const c = h.clients[0]!
+    const turn = batch('openai-codex', 'gpt-6.2-sol')
+    c.emit('event', turn)
+    await flush()
+    c.emit('event', turn)
+    await flush()
+    expect(JSON.stringify(h.emit.mock.calls)).toContain('95% used')
+    expect(c.request.mock.calls.map(([command]) => command.type)).not.toContain('steer')
   } finally {
     await h.registry.disposeAll()
   }
