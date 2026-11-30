@@ -82,9 +82,13 @@ rows in `channels.ts` and the topics in `topics.ts`.
 - `authority()` is the trusted reviewer's pin: `{owner, client, document, epoch}`, or
   null unless the broker is ready, active and has an admitted document.
 - `remote()` exposes the trusted adapter to trusted native code only.
+- `reopenDialog(handle, request)` re-emits a still-pending dialog to the current document
+  as its lane's `extension-ui` event. The trusted reviewer calls it after refusing a
+  realm reply that the page had already dropped.
 - `deps.approvals` is the remote adapter's `ApprovalPort`. Its optional `review(ref)`
   answers `approval.review`; without it, or without an `authority()`, the answer is
-  `unavailable`. Its optional `cancelAll()` runs on every fence.
+  `unavailable`. Its optional `cancelAll()` runs on every fence, on every `connect`
+  and when the current endpoint disconnects.
 - `deps.opsGuard.admitInvoke(channel, args)` runs before every admitted invoke.
   A refusal of `ops:run` is answered in band as an `OpsRunResult` denial.
 
@@ -117,7 +121,8 @@ While inactive:
 | Sign-out or owner change             | Fence, send `authority-changed`, close admission, clear page storage, reload            |
 | Active ↔ inactive                    | Fence, then `lifecycle`, whose stamp installs the new epoch. Then the background grace. |
 
-Every fence also cancels an open approval review (`cancelAll`). The adapter
+Every fence, endpoint replacement and disconnect also cancels an open approval review
+(`cancelAll`). The adapter
 invalidates its own lanes, Hosts, drafts and file bytes on the owner change
 (`ControlEvents.invalidate`), and the broker then forgets this document's lane
 subscriptions, so a lane opened again subscribes again.

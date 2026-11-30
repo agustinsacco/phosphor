@@ -12,15 +12,16 @@ import type { NativeRuntime } from '../native/runtime'
 import { createBearerControl, type BearerControl } from './bearer-control'
 import { createDeviceEffects, type DevicePorts } from './device-effects'
 import { createRealmLink, type CallPin, type LinkCore } from './realm-link'
-import { createInvokeRouter, type OpsGuard } from './router'
+import type { OpsGuard } from './ops-guard'
+import { createInvokeRouter } from './router'
 import { phaseOf, transition, type Authority, type BrokerEffect } from './state'
 import { createPartition, type Slot } from './partition'
 import { createSuspension } from './suspend'
 import { createTaps, type LinkTarget } from './taps'
-import { EXPO_GLOBAL_TOPICS } from './topics'
+import { EXPO_GLOBAL_TOPICS, laneTopic } from './topics'
 import type { RealmEndpoint } from './wire'
 
-export type { OpsGuard } from './router'
+export type { OpsGuard } from './ops-guard'
 export type { RealmEndpoint } from './wire'
 
 export interface BrokerDeps {
@@ -253,14 +254,25 @@ export function createBroker(deps: BrokerDeps) {
   return {
     /** One realm document source at a time; the returned function disconnects it. */
     connect(endpoint: RealmEndpoint): () => void {
+      // A review belongs to the document it opened for: a new endpoint or none ends it.
+      deps.approvals.cancelAll?.()
       slot.link?.dispose()
       const own = createRealmLink(endpoint, core)
       Object.assign(slot, { link: own, endpoint })
       loop.partition.retry()
       return () => {
         own.dispose()
-        if (slot.link === own) Object.assign(slot, { link: null, endpoint: null })
+        if (slot.link !== own) return
+        Object.assign(slot, { link: null, endpoint: null })
+        deps.approvals.cancelAll?.()
       }
+    },
+    /**
+     * The trusted reviewer refused a realm reply to a still-pending dialog the page dropped
+     * when it answered: show it to the current document again (APPROVALS `reopen`).
+     */
+    reopenDialog(handle: string, request: unknown) {
+      slot.link?.enqueue(laneTopic(handle), [{ kind: 'extension-ui', request }])
     },
     /** Android Back: the next broker-stamped `back`, or undefined to leave it to Android. */
     backRequest: (): Extract<NativeToRealm, { type: 'back' }> | undefined => slot.link?.back(),

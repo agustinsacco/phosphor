@@ -5,7 +5,7 @@ import { createDeviceEffects } from './device-effects'
 import { createInvokeRouter } from './router'
 
 /** The broker's preview path, end to end: the adapter's stash, the router, the realm's decoder. */
-function previewRouter(mime: string, bytes: Uint8Array) {
+function previewRouter(mime: string, bytes: Uint8Array<ArrayBuffer>) {
   const device = createDeviceEffects(
     { confirmOpen: async () => false, openUrl: async () => {} },
     () => 1,

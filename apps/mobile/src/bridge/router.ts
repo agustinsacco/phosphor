@@ -3,16 +3,9 @@ import { bytesToBase64 } from '@phosphor/shared/base64'
 import { SIGN_IN_FIRST, expoAdmission } from './channels'
 import { BASH_REFUSED, isBashCommand } from './decoders'
 import type { BrokerDeviceEffects } from './device-effects'
+import type { OpsGuard } from './ops-guard'
 import { NOT_SENT, type InvokeOutcome } from './realm-link'
 import { admits, type BrokerPhase } from './state'
-
-/** Agreed with APPROVALS: `createOpsGuard()` in `./ops-guard` returns this shape. */
-export type OpsGuard = {
-  admitInvoke(
-    channel: string,
-    args: unknown[],
-  ): { ok: true } | { ok: false; code: string; message: string }
-}
 
 export const INVALID_ARGUMENTS = 'This request isn’t valid.'
 export const UNCONFIGURED = 'This build is missing its Phosphor configuration.'
@@ -34,11 +27,14 @@ const ok = (value: unknown): InvokeOutcome => ({ status: 'ok', value })
 const local = (channel: string) => channel.startsWith('app:') || channel.startsWith('account:')
 const unconfiguredView = { account: { status: 'signed-out', error: UNCONFIGURED } }
 
-/** A preview's bytes leave Hermes once, for the realm to make its own Blob URL. */
+/**
+ * A preview's bytes leave Hermes once, as contract §1.2's `{mime, bytes}` (base64), for the
+ * realm to make its own Blob URL.
+ */
 function previewValue(device: RouterPorts['device'], token: unknown): InvokeOutcome {
   const preview = device?.takePreview(token)
   if (!preview) return error('Preview unavailable.')
-  return ok({ mime: preview.mime, data: bytesToBase64(preview.bytes) })
+  return ok({ mime: preview.mime, bytes: bytesToBase64(preview.bytes) })
 }
 
 /** Contract §1: admission by row, phase and decoder; the ops guard; then the adapter. */
