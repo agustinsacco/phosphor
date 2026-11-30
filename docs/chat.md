@@ -794,7 +794,10 @@ also offers Retry for failed message-list requests, including transport errors.
 - Code: Shiki, language badge, the three hover actions, horizontal scroll
   contained in the block. One highlighter carries both themes, so a theme
   switch re-paints from CSS variables and never re-highlights. Unknown
-  languages load on demand and fall back to plain text.
+  languages load on demand and fall back to plain text. Shiki uses its
+  Oniguruma (WASM) engine; where a CSP refuses WebAssembly (the PWA's production
+  policy and the phone app's realm have no `'wasm-unsafe-eval'`) it loads its
+  JavaScript regex engine instead, so code still highlights.
 - ` ```mermaid ` → diagram in the Phosphor palette, re-rendered on theme
   change. Click (or focus and press Enter/Space) opens a near-full-window
   viewer, initially fit to its canvas. Zoom buttons and scroll/pinch zoom up
