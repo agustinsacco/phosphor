@@ -13,8 +13,12 @@ import {
 
 const LANE = '00000000-0000-4000-8000-000000000001'
 
-function host(limits: Partial<Limits> = {}): FakeHostState {
+function host(
+  limits: Partial<Limits> = {},
+  more: Partial<Parameters<typeof createFakeHostState>[0]> = {},
+): FakeHostState {
   return createFakeHostState({
+    ...more,
     expectations: { iss: 'https://control.test', hostId: 'host', owner: 'owner', epoch: 1 },
     verify: () => true,
     sign: () => new Uint8Array(64),
@@ -160,6 +164,37 @@ describe('call', () => {
       0,
       0,
     ])
+  })
+})
+
+describe('machine catalogue', () => {
+  const MODEL = { id: 'qa-model', name: 'QA model', provider: 'qa', reasoning: false }
+  const data = (v: ReturnType<typeof viewer>) =>
+    v.wire.frames.flatMap((f) => (f.type === 'result' && f.ok ? [f.data] : []))
+
+  it('serves its configured models and their providers to a skills.read grant on a skills.read Host', async () => {
+    const caps: HostCapability[] = ['sessions.read', 'sessions.control', 'skills.read']
+    const state = host({}, { capabilities: caps, models: [MODEL] })
+    const v = viewer(state, caps)
+    call(state, v.c, frame('m', 'machine.models', { partial: true }))
+    call(state, v.c, frame('p', 'machine.providers', {}))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(v.results()).toEqual(['m ok', 'p ok'])
+    expect(data(v)).toEqual([
+      { models: [MODEL], defaults: { model: { provider: 'qa', id: 'qa-model' } } },
+      { providers: [{ id: 'qa', name: 'qa', status: 'ready' }] },
+    ])
+  })
+
+  it('refuses a grant without skills.read, and a Host with no catalogue does not offer one', () => {
+    const caps: HostCapability[] = ['sessions.read', 'sessions.control', 'skills.read']
+    const state = host({}, { capabilities: caps, models: [MODEL] })
+    const reader = viewer(state, ['sessions.read'])
+    call(state, reader.c, frame('a', 'machine.models', {}))
+    const plain = host()
+    const v = viewer(plain, caps)
+    call(plain, v.c, frame('b', 'machine.models', {}))
+    expect([reader.results(), v.results()]).toEqual([['a forbidden'], ['b unsupported']])
   })
 })
 
