@@ -30,7 +30,7 @@ import type { PhosphorApi } from '@shared/ipc'
 import { mockLocalRoutineCall, onMockRoutinesChanged } from './mockRoutines'
 import { mockHostConnectionInvoke } from './mockHostConnectionInvoke'
 import { OPS_MOCK, mockOpsInvoke, mockOpsSnapshot, onMockOpsChanged } from './mock/ops'
-import { LOCAL_MACHINE_MOCK, mockLocalMachineInvoke } from './mock/localMachine'
+import { LOCAL_MACHINE_MOCK, mockLocalMachineInvoke, mockPlatform } from './mock/localMachine'
 import { MAINTENANCE_MOCK, mockMaintenanceInvoke, mockMaintenancePrefs } from './mock/maintenance'
 import { REACH_MOCK, mockReachFlags, mockReachInvoke } from './mock/reach'
 import { TELEMETRY_MOCK, mockTelemetryInvoke } from './mock/telemetry'
@@ -965,11 +965,7 @@ export function installMockPhosphor(): void {
   const api: PhosphorApi = {
     // The browser harness has no Electron; report the real host so key hints
     // in `npm run dev:web` match the machine the developer is sitting at.
-    platform: navigator.userAgent.includes('Mac')
-      ? 'darwin'
-      : navigator.userAgent.includes('Windows')
-        ? 'win32'
-        : 'linux',
+    platform: mockPlatform(),
 
     invoke: (channel: string, ...args: unknown[]) => {
       // Brain channels include clock-driven Defrag and reasoned changes, with no inference.

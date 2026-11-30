@@ -1,3 +1,4 @@
+import { localMachineLabel } from '@/lib/localMachine'
 import { HostBrainEvidence, type HostEvidence } from './HostBrainEvidence'
 import { HostBrainAccess, HostBrainApprovals } from './HostBrainAccess'
 import { Activity, Fragment, useCallback, useEffect, useRef, useState } from 'react'
@@ -105,7 +106,7 @@ function HostPicker({ hostId }: { hostId?: string }) {
         <option value="" disabled>
           Choose a Host
         </option>
-        {localBrain && <option value="local">This Mac</option>}
+        {localBrain && <option value="local">{localMachineLabel()}</option>}
         {ids
           .filter((id) => !desktopBrainOwner || !hosts[id]?.local)
           .map((id) => (

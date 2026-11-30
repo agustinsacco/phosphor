@@ -1,6 +1,7 @@
 import type { LocalRuntimeMode } from '@phosphor/shared/ipc'
 import type { OwnerKey } from '../daemon/owner-key'
 import type { LocalDaemonLocation } from './transport'
+import { LOCAL_MACHINE_NAME } from './label'
 
 /**
  * Who runs This Mac's lanes in this process: Desktop itself (`in-app`) or the
@@ -17,8 +18,7 @@ export interface LocalDaemonAccess {
   ownerKey: () => Promise<OwnerKey>
 }
 
-export const IN_APP_RUNTIME_REFUSED =
-  "The Phosphor service runs this Mac's lanes, so Desktop does not start or edit them itself."
+export const IN_APP_RUNTIME_REFUSED = `The Phosphor service runs ${LOCAL_MACHINE_NAME}’s lanes, so Desktop does not start or edit them itself.`
 
 /** The one line a read-only This Mac answers wherever a lane would start or change. */
 export const IN_APP_READ_ONLY = 'Answer the merge question in Settings → Advanced first.'

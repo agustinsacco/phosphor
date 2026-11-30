@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { lstatSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
+import { localMachineName } from '@phosphor/shared/local-machine-label'
 import type { HostReleaseArtifactV2, HostReleaseManifestV2 } from '@phosphor/shared/host-release'
 import { isUuid } from '@phosphor/shared/control-api'
 import { HOST_CONFIG_FILE } from '@phosphor/shared/host-local'
@@ -262,7 +263,7 @@ export async function attemptDaemonInstall(
   report: (status: DaemonInstallStatus) => void = () => {},
 ): Promise<DaemonInstallStatus> {
   const { roots } = ports
-  const machine = roots.platform === 'darwin' ? 'this Mac' : 'this computer'
+  const machine = localMachineName(roots.platform)
   try {
     report({ state: 'checking' })
     const readiness = await checkRelease(roots.release, roots.target, signal)

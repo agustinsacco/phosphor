@@ -1,6 +1,7 @@
 import { ownerCall } from '@phosphor/host-client/owner'
 import type { LeaseRefusal } from '@phosphor/shared/host-protocol-owner'
 import { sameMachine, type SameMachineView } from './same-machine'
+import { LOCAL_MACHINE_LABEL } from './label'
 
 /**
  * A workspace lease on This Mac's service (`owner.lease.*`): while Desktop
@@ -12,8 +13,7 @@ import { sameMachine, type SameMachineView } from './same-machine'
 
 export const WORKSPACE_LEASE_TTL_MS = 60_000
 
-export const LOCAL_SERVICE_UNAVAILABLE =
-  "This Mac's Phosphor service isn't connected, so the checkout was kept."
+export const LOCAL_SERVICE_UNAVAILABLE = `${LOCAL_MACHINE_LABEL}’s Phosphor service isn’t connected, so the checkout was kept.`
 
 export const LEASE_REFUSED: Record<LeaseRefusal, string> = {
   'live-lane': 'Suspend all sessions before removing this checkout.',

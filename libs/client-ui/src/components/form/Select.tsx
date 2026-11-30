@@ -19,6 +19,7 @@ export function Select<T extends string>({
   label,
   disabled = false,
   className,
+  title,
 }: {
   value: T
   options: readonly SelectOption<T>[]
@@ -26,11 +27,14 @@ export function Select<T extends string>({
   label?: string
   disabled?: boolean
   className?: string
+  /** The chosen option's full text, for a control too narrow to show it. */
+  title?: string
 }): React.JSX.Element {
   const rowLabel = useRowLabel()
   return (
     <select
       aria-label={label ?? rowLabel}
+      title={title}
       value={value}
       disabled={disabled}
       onChange={(event) => onChange(event.target.value as T)}

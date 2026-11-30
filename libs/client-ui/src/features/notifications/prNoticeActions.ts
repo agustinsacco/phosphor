@@ -1,3 +1,4 @@
+import { localMachineName } from '@/lib/localMachine'
 import { appendToDraft, focusComposer } from '@/features/chat/composer/appendToDraft'
 import { prHandoff } from '@/features/sessions/prHandoff'
 import { useExtensionUiStore } from '@/stores/extensionUi'
@@ -35,7 +36,7 @@ export async function openPrLane(notice: Pick<PrNotice, 'lane'>): Promise<string
     return (await navigateToLane({ sessionId: running.phosphorId })) ? running.phosphorId : null
   const meta = sessions.disk[lane.workspacePath]?.find((m) => m.path === lane.path)
   try {
-    if (!meta) throw new Error(`${lane.title} is no longer on This Mac.`)
+    if (!meta) throw new Error(`${lane.title} is no longer on ${localMachineName()}.`)
     const sessionId = await sessions.openDiskSession(lane.workspacePath, meta)
     return useSessionsStore.getState().activeSessionId === sessionId ? sessionId : null
   } catch (error) {

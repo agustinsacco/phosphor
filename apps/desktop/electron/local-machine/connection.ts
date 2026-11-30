@@ -15,6 +15,7 @@ import {
 import type { OwnerKey } from '../daemon/owner-key'
 import { desktopIdentity } from '../hosts/connection'
 import type { LocalHostSlot } from '../hosts/manager-state'
+import { LOCAL_MACHINE_LABEL } from './label'
 import { localSocketPath, readLocalIdentity, type LocalDaemonLocation } from './transport'
 
 /**
@@ -59,9 +60,6 @@ const defaultTransport = {
   identity: readLocalIdentity,
   socketPath: localSocketPath,
 }
-
-/** What the sidebar and notifications call the local service: never "This Mac" off macOS. */
-export const LOCAL_MACHINE_LABEL = process.platform === 'darwin' ? 'This Mac' : 'This computer'
 
 /** The connection to the service whose identity is `identity`; it never talks to another. */
 export function createLocalMachineConnection(

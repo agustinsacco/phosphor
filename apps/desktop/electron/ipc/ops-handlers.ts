@@ -4,6 +4,7 @@ import { OP_CATALOG } from '@phosphor/shared/ops-catalog'
 import { localRuntimeMode } from '../local-machine/mode'
 import { sameMachine } from '../local-machine/same-machine'
 import { handle } from './handle'
+import { LOCAL_MACHINE_LABEL } from '../local-machine/label'
 
 type OpsConnection = Parameters<typeof opsRun>[0]
 
@@ -21,7 +22,7 @@ export const OPS_HOST_UNREACHABLE: OpsRunResult = {
 export const OPS_SERVICE_NOT_READY: OpsRunResult = {
   status: 'denied',
   code: 'unavailable',
-  text: "This Mac's Phosphor service isn't ready yet. Try again in a moment.",
+  text: `${LOCAL_MACHINE_LABEL}’s Phosphor service isn’t ready yet. Try again in a moment.`,
 }
 const BAD_REQUEST: OpsRunResult = {
   status: 'denied',
@@ -63,11 +64,14 @@ export function registerOpsHandlers(): void {
     }
     const request = parseOpsRunRequest(raw)
     if (!request || request.actor) return BAD_REQUEST
-    return (await import('../ops/service'))
-      .desktopOps()
-      .run(
-        { kind: 'surface', via: 'owner', label: 'This Mac', clientId: String(event.sender.id) },
-        request,
-      )
+    return (await import('../ops/service')).desktopOps().run(
+      {
+        kind: 'surface',
+        via: 'owner',
+        label: LOCAL_MACHINE_LABEL,
+        clientId: String(event.sender.id),
+      },
+      request,
+    )
   })
 }

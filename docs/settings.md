@@ -74,7 +74,10 @@ two are never mixed.
 Below the `md` breakpoint the navigation becomes a top bar: the search field, then
 the sections and the Configure selector as one horizontally scrolling strip. On wider
 layouts the navigation is a column beside the open section, with Send feedback pinned
-to its bottom.
+to its bottom. There **Configure** is a label with the machine selector on its own row
+under it, as wide as the column, so the whole machine name shows; a name longer than
+that is cut with an ellipsis and its full text is the selector's tooltip. Desktop's
+Settings dialog is up to 1200px wide and never wider than 94% of the window.
 
 ## Machine scope
 

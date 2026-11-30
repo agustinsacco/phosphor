@@ -1,5 +1,5 @@
 import type { MachineView } from '@shared/control-api'
-import { localMachineLabel } from '@/lib/localMachine'
+import { localMachineName } from '@/lib/localMachine'
 import type { HostConnectionView } from '@shared/ipc'
 import { otherDeviceReachability, type Reachability } from '@/features/machines/machineReachability'
 
@@ -34,7 +34,7 @@ export function hostReachability(input: HostReachabilityInput): HostReachability
   // A local connection is this computer: one line, then the action.
   const detail =
     connection.local && reach.short === 'Not reachable yet'
-      ? `Your other devices can’t reach ${localMachineLabel(machine.platform).replace(/^This/, 'this')} yet.`
+      ? `Your other devices can’t reach ${localMachineName(machine.platform)} yet.`
       : withoutCommand(reach.detail)
   // Linux still needs setup's one-time operator setting before the action can publish.
   if (machine.platform === 'linux' && reach.short === 'Not reachable yet')

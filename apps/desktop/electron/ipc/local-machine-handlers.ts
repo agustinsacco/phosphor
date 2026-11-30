@@ -6,9 +6,10 @@ import { localSlotConnection, sameMachine } from '../local-machine/same-machine'
 import { handle } from './handle'
 import { runOnHost, OPS_SERVICE_NOT_READY } from './ops-handlers'
 import { exportServiceDiagnostics, restartToFinish, startService } from './local-service-actions'
+import { LOCAL_MACHINE_LABEL } from '../local-machine/label'
 
 export const IN_APP_LOCAL_MACHINE: LocalMachineStatus = { mode: 'in-app', migration: 'not-needed' }
-type Answer = { ok: boolean; message?: string }
+type Answer = { ok: boolean; message?: string; restart?: true }
 export interface LocalMachineGate {
   status(): LocalMachineStatus
   onStatus(cb: (s: LocalMachineStatus) => void): () => void
@@ -164,9 +165,12 @@ async function action(current: LocalMachineGate, name: LocalMachineAction): Prom
 
 export function registerLocalMachineHandlers(): void {
   handle('app:localMachine', status)
+  handle('app:relaunch', () => restartToFinish())
   handle('app:localMachineAction', (_event, name) =>
     gate
       ? action(gate, name).catch((error: unknown) => refused(errorText(error)))
-      : refused('This Mac runs its lanes in Phosphor itself; there is nothing to do yet.'),
+      : refused(
+          `${LOCAL_MACHINE_LABEL} runs its lanes in Phosphor itself; there is nothing to do yet.`,
+        ),
   )
 }

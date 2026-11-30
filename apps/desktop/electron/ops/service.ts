@@ -19,6 +19,7 @@ import { controlHandlers, markHandlers, deferred } from './controls'
 import { liveOpLane, liveOpRef, resolveLiveLane, findDiskLane } from './lanes'
 import { activeDesktopOps, installDesktopOps } from './lifecycle'
 import type { OpsBinding } from '@phosphor/session-runtime/ops/types'
+import { LOCAL_MACHINE_LABEL } from '../local-machine/label'
 
 const isCurrent: UndoPorts['isCurrent'] = async (entry) => {
   const ref = entry.target
@@ -43,7 +44,10 @@ export function openDesktopOps(userData: string) {
     const confirms = createConfirmStore()
     const changed = () => notify({ kind: 'confirm' })
     const handlers = {
-      ...metaHandlers(audit, confirms, changed, { gaps: OP_GAPS.desktop, machine: 'This Mac' }),
+      ...metaHandlers(audit, confirms, changed, {
+        gaps: OP_GAPS.desktop,
+        machine: LOCAL_MACHINE_LABEL,
+      }),
       ...settingsHandlers(policyStore, notify, (p, id) => dispatcher.undo(p, id)),
       ...controlHandlers,
       ...markHandlers,

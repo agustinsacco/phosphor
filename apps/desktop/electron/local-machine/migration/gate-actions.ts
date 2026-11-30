@@ -10,6 +10,7 @@ import {
   type MigrationPermit,
 } from './journal'
 import type { OwnerChannel } from './owner-channel'
+import { LOCAL_MACHINE_LABEL, LOCAL_MACHINE_NAME } from '../label'
 
 /**
  * The two buttons on This Mac's runtime card that change the migration:
@@ -21,6 +22,8 @@ import type { OwnerChannel } from './owner-channel'
 export interface ActionResult {
   readonly ok: boolean
   readonly message?: string
+  /** The fix is a restart: the card offers **Restart Phosphor** beside `message`. */
+  readonly restart?: true
 }
 
 export interface GateActionPorts {
@@ -37,9 +40,9 @@ export interface GateActionPorts {
   readonly published: (migration: LocalMachineStatus['migration']) => void
 }
 
-export const RESTART_TO_RETRY = 'Restart Phosphor to try moving this Mac’s lanes again.'
-export const RESTART_TO_MOVE = 'Restart Phosphor to move this Mac’s lanes to the Phosphor service.'
-const NOT_PERMITTED = 'This build does not move this Mac’s lanes.'
+export const RESTART_TO_RETRY = `Restart Phosphor to try moving ${LOCAL_MACHINE_NAME}’s lanes again.`
+export const RESTART_TO_MOVE = `Restart Phosphor to move ${LOCAL_MACHINE_NAME}’s lanes to the Phosphor service.`
+const NOT_PERMITTED = `This build does not move ${LOCAL_MACHINE_NAME}’s lanes.`
 
 const current = (ports: GateActionPorts): MigrationJournal | null => {
   const read = readJournal(ports.migrationDir)
@@ -55,7 +58,7 @@ export function retryMigration(ports: GateActionPorts): Promise<ActionResult> {
   const at = new Date(ports.runner.now()).toISOString()
   ports.writer().write({ ...journal, retryRequested: true, updatedAt: at })
   ports.published('waiting')
-  return Promise.resolve({ ok: true, message: RESTART_TO_RETRY })
+  return Promise.resolve({ ok: true, message: RESTART_TO_RETRY, restart: true })
 }
 
 /**
@@ -68,7 +71,10 @@ export async function consentMigration(ports: GateActionPorts): Promise<ActionRe
   if (!ports.access) return { ok: false, message: 'Phosphor cannot reach the Phosphor service.' }
   const previous = current(ports)
   if (previous && pastCommitPoint(previous.state))
-    return { ok: false, message: 'This Mac already runs its lanes on the Phosphor service.' }
+    return {
+      ok: false,
+      message: `${LOCAL_MACHINE_LABEL} already runs its lanes on the Phosphor service.`,
+    }
   const at = new Date(ports.runner.now()).toISOString()
   const base =
     previous ??
@@ -82,7 +88,7 @@ export async function consentMigration(ports: GateActionPorts): Promise<ActionRe
   if (!channel) return { ok: false, message: 'The Phosphor service did not answer.' }
   try {
     await channel.call('machine.owner', { action: 'release' })
-    return { ok: true, message: RESTART_TO_MOVE }
+    return { ok: true, message: RESTART_TO_MOVE, restart: true }
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : String(error) }
   } finally {
