@@ -11,6 +11,8 @@ export const MOBILE_BRIDGE_LIMITS = Object.freeze({
   liveEventBytes: 512 * 1024,
 })
 export const MOBILE_BRIDGE_UPDATE = 'Update Phosphor to use this mobile shell.'
+export const BIOMETRIC_ENROLLMENT_REQUIRED =
+  'Enroll a strong biometric in your phone’s Settings, then try again. Nothing was sent.'
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 export type BridgeStamp = { v: 1; document: string; epoch: number; seq: number }

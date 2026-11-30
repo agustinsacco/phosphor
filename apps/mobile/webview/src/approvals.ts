@@ -1,5 +1,9 @@
 import type { OpsDenyCode, OpsRunResult } from '@phosphor/shared/host-protocol-ops'
-import type { ApprovalRef, ReviewOutcome } from '@phosphor/shared/mobile-bridge'
+import {
+  BIOMETRIC_ENROLLMENT_REQUIRED,
+  type ApprovalRef,
+  type ReviewOutcome,
+} from '@phosphor/shared/mobile-bridge'
 
 const NOT_ANSWERED = 'Not answered on this phone.'
 
@@ -10,10 +14,7 @@ const UNDECIDED: Record<Exclude<ReviewOutcome, 'approved' | 'denied'>, [OpsDenyC
   unknown: ['confirm-mismatch', 'Not confirmed. Check the request before retrying.'],
   cancelled: ['forbidden', NOT_ANSWERED],
   busy: ['busy', 'Another approval is open.'],
-  'enrollment-required': [
-    'unavailable',
-    'Enroll a strong biometric in your phone’s Settings, then try again. Nothing was sent.',
-  ],
+  'enrollment-required': ['unavailable', BIOMETRIC_ENROLLMENT_REQUIRED],
   unavailable: ['unavailable', "Approvals aren't available on this phone right now."],
 }
 const undecided = (outcome: unknown) =>

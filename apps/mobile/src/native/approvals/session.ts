@@ -57,6 +57,8 @@ export interface ReviewUi {
   ask(sheet: ReviewSheet): Promise<ReviewAnswer>
   /** Close the open sheet as a cancel: the review it belonged to stopped. */
   dismiss?(): void
+  /** Explain the refusal above any realm overlay that reopens after review. */
+  enrollmentRequired?(): void
 }
 
 export interface ExpoApprovalDeps {
@@ -169,6 +171,7 @@ export async function askAndConfirm(
   if (!choice) return changed(session.deps, 'choice-missing')
   const result = await session.race(session.deps.gate.confirm(sheet.title))
   if (result === 'approved') return { choice }
+  if (result === 'enrollment-required' && session.current()) session.deps.ui.enrollmentRequired?.()
   if (
     result === 'busy' ||
     result === 'enrollment-required' ||

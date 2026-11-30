@@ -1,5 +1,6 @@
+import { BIOMETRIC_ENROLLMENT_REQUIRED } from '@phosphor/shared/mobile-bridge'
 import { useEffect, useState } from 'react'
-import { Linking, Platform } from 'react-native'
+import { Alert, Linking, Platform } from 'react-native'
 import type { Broker } from '../bridge/broker'
 import { createNativeRuntime, listenForAttentionTaps, type NativeRuntime } from '../native'
 import { ReviewModal } from '../native/approvals/ReviewModal'
@@ -71,7 +72,11 @@ export function WebShell() {
       storage: openBrokerStorage(),
       ownerMarker: openOwnerMarker(),
       device: expoDevicePorts,
-      ui: sheets.ui,
+      ui: {
+        ...sheets.ui,
+        enrollmentRequired: () =>
+          Alert.alert('Biometric enrollment required', BIOMETRIC_ENROLLMENT_REQUIRED),
+      },
     })
     const unbind = runtime ? bindRealmLinks(broker, runtime) : () => {}
     setShell({ broker, sheets })
