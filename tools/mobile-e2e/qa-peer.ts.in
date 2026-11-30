@@ -11,6 +11,9 @@ import type { NativeFetch } from './http'
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const label = 'QA Android'
+// skills.read carries the machine catalogue: Home's Send needs one model to start a lane.
+const caps = ['sessions.read', 'sessions.control', 'skills.read'] as const
+const models = [{ id: 'qa-echo', name: 'QA echo', provider: 'qa', reasoning: false }]
 function account(config: NativeConfig, index: number) {
   const offset = index * 10
   const sub = id(1 + offset),
@@ -28,6 +31,8 @@ function account(config: NativeConfig, index: number) {
   const expectations = { hostId, iss, epoch: 1, owner: sub }
   const host = createFakeHost({
     expectations,
+    capabilities: caps,
+    models,
     id: platformRandom.randomUUID,
     epoch: () => '0123456789abcdef',
     verify: (msg, sig) => ed25519.verify(sig, msg, pub),
@@ -66,7 +71,7 @@ function account(config: NativeConfig, index: number) {
           client: { id: clientId, label },
           kid: 'qa',
           jti: '0123456789abcdef',
-          caps: ['sessions.read', 'sessions.control'],
+          caps: [...caps],
           iat,
           exp,
         },

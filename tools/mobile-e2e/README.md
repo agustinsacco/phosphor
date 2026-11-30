@@ -20,7 +20,9 @@ python3 "$here/flow.py"
   and command-line `latest/` directory. No global device resets or license prompts.
 - `build.sh` regenerates a short, private staging tree from `git archive HEAD`.
   Only there does `stage.py` install an in-process PKCE/Control peer and shared
-  fake Host at the native ports. The app still runs its own entry, account,
+  fake Host at the native ports. The fake Host grants `skills.read` and serves one
+  synthetic model (`qa-echo`), so Home can start a lane; a prompt gets the fake's
+  scripted reply. The app still runs its own entry, account,
   Keystore, registration, fingerprint/signature verification, subscriptions,
   receipts, lifecycle and local authentication. APK package `works.phosphor.mobile.qa`
   cannot open network sockets; the production entry has no QA flag or launch

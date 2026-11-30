@@ -10,6 +10,7 @@ import {
   type RepositorySummary,
   type StreamCursor,
 } from '../../host-protocol'
+import type { MachineModel } from '../../host-protocol-machine'
 import type { HostCapability } from '../../remote-host'
 import type { AgentMessage, ExtensionUIRequest, PiEvent, ThinkingLevel } from '../../rpc'
 import type { FakeOpsHandler } from './ops'
@@ -56,6 +57,11 @@ export interface FakeHostOptions {
   id: () => string
   epoch: () => string
   capabilities?: readonly HostCapability[]
+  /**
+   * A synthetic machine catalogue served by `machine.models` and `machine.providers` under
+   * `skills.read`; the first model is the Host's default. Absent: those reads are unsupported.
+   */
+  models?: readonly MachineModel[]
   repositories?: readonly RepositorySummary[]
   limits?: Partial<Limits>
   commandDelayMs?: number
