@@ -31,9 +31,6 @@ const answerAfter =
   }
 const deny = (h: Harness) => {
   h.t.answer = choose('deny')
-  h.t.biometric = async () => {
-    throw new Error('Deny needs no biometric.')
-  }
 }
 const ALL: Kind[] = ['machine', 'bound', 'plain']
 const LANES: Kind[] = ['bound', 'plain']
@@ -230,6 +227,26 @@ const CASES: Case[] = [
   },
   {
     kinds: ALL,
+    name: 'deny, biometric failed',
+    setup: (h) => {
+      deny(h)
+      h.t.biometric = async () => 'cancelled'
+    },
+    outcome: 'cancelled',
+    decisions: 0,
+  },
+  {
+    kinds: ALL,
+    name: 'deny, biometric unavailable',
+    setup: (h) => {
+      deny(h)
+      h.t.biometric = async () => 'unavailable'
+    },
+    outcome: 'unavailable',
+    decisions: 0,
+  },
+  {
+    kinds: ALL,
     name: 'not signed in',
     setup: (h) => (h.t.authority = null),
     outcome: 'unavailable',
@@ -247,6 +264,8 @@ it.each(CASES.flatMap((c) => c.kinds.map((kind) => [kind, c.name, c] as const)))
     c.setup?.(h, approvals)
     await expect(approvals.review(h.ref)).resolves.toBe(c.outcome)
     expect(h.t.decisions).toHaveLength(c.decisions)
+    // Biometric only: every answer that reaches the Host, a deny included, passed the prompt.
+    if (c.decisions) expect(h.t.biometrics).toBe(1)
   },
 )
 

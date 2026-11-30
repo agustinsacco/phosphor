@@ -69,10 +69,10 @@ it('an input reply is ordinary and goes once; an unknown dialog is refused', asy
   ).rejects.toThrow('no longer pending')
 })
 
-it('reviews a four-option select in its own words; any option but a recognised deny needs the biometric', async () => {
+it('reviews a four-option select in its own words; every option, a recognised deny included, needs the biometric', async () => {
   for (const [pick, biometrics] of [
     ['Always', 1],
-    ['No', 0],
+    ['No', 1],
   ] as const) {
     const h = reviewHarness('plain')
     h.t.dialog.request = select(['Yes', 'No', 'Always', 'Never'], 'Allow this tool?')
@@ -103,6 +103,18 @@ it('a timed select whose age is unknown offers only its deny', async () => {
   h.t.answer = choose('deny')
   await expect(createExpoApprovals(h.deps).review(h.ref)).resolves.toBe('denied')
   expect(h.t.sheets[0]?.choices).toEqual([{ label: 'No', tone: 'deny' }])
+  expect(h.t.biometrics).toBe(1)
+})
+
+it('a select option whose wording only looks like a deny is never sent without the biometric', async () => {
+  const h = reviewHarness('plain')
+  // An extension may name any option "No"; the label says nothing about what it does.
+  h.t.dialog.request = select(['Yes', 'No'], 'Allow this tool?')
+  h.t.answer = choose('No')
+  h.t.biometric = async () => 'cancelled'
+  await expect(createExpoApprovals(h.deps).review(h.ref)).resolves.toBe('cancelled')
+  expect(h.t.biometrics).toBe(1)
+  expect(sent(h)).toEqual([])
 })
 
 it.each([
