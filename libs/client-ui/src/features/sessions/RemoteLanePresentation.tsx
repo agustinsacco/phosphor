@@ -142,20 +142,7 @@ export function RemoteLanePresentation({
       </>
     ),
     trailing: (
-      <>
-        {!compact && workspaceName && <LaneWorkspaceBadge name={workspaceName} />}
-        {compact && view.needsYou && (
-          <span className="text-warning shrink-0 text-xs" aria-hidden>
-            ●
-          </span>
-        )}
-        {compact && badges}
-        {pinned && (
-          <span data-testid="lane-pin" className="shrink-0">
-            <PinIcon className="text-text-tertiary" />
-          </span>
-        )}
-      </>
+      <LaneTrailing {...{ compact, workspaceName, pinned, badges }} needsYou={view.needsYou} />
     ),
   })
   return (
@@ -179,6 +166,37 @@ export function RemoteLanePresentation({
         {compact && <CompactLaneSubtitle hostId={hostId} repoId={lane.repositoryId} />}
         {laneDescription(view, activity, pinned)}
       </span>
+    </>
+  )
+}
+
+function LaneTrailing({
+  compact,
+  workspaceName,
+  pinned,
+  badges,
+  needsYou,
+}: {
+  compact: boolean
+  workspaceName?: string
+  pinned: boolean
+  badges: React.ReactNode
+  needsYou: boolean
+}) {
+  return (
+    <>
+      {!compact && workspaceName && <LaneWorkspaceBadge name={workspaceName} />}
+      {compact && needsYou && (
+        <span className="text-warning shrink-0 text-xs" aria-hidden>
+          ●
+        </span>
+      )}
+      {compact && badges}
+      {pinned && (
+        <span data-testid="lane-pin" className="shrink-0">
+          <PinIcon className="text-text-tertiary" />
+        </span>
+      )}
     </>
   )
 }

@@ -47,6 +47,6 @@ it('does not write anything when the share sheet is unavailable', async () => {
       mime: 'application/pdf',
       bytes: Uint8Array.of(1),
     }),
-  ).rejects.toThrow(/not available/)
+  ).rejects.toThrow(/available in the phone app/)
   expect(mockWrite).not.toHaveBeenCalled()
 })

@@ -1,3 +1,5 @@
+import { TooltipButton } from '@/components/Tooltip'
+
 import { useCompactPresentation } from '@/platform/Platform'
 import { CompactNamedDialog } from '@/components/CompactNamedDialog'
 import { useEffect, useRef, useState } from 'react'
@@ -70,35 +72,9 @@ export function DialogSheet({ dialog }: { dialog: PendingDialog }): React.JSX.El
         </div>
       )}
 
-      {request.method === 'input' && (
-        <div className="px-4 py-3">
-          <TextInput
-            ref={inputRef}
-            size="lg"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            onKeyDown={(e) => {
-              if (!ignoreShortcut(e.nativeEvent) && e.key === 'Enter') resolve({ value })
-            }}
-            aria-label={compact ? title || 'Extension input' : undefined}
-            placeholder={request.placeholder}
-            className="w-full"
-          />
-        </div>
-      )}
-
-      {request.method === 'editor' && (
-        <div className="px-4 py-3">
-          <textarea
-            ref={textareaRef}
-            aria-label={compact ? title || 'Extension editor' : undefined}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            rows={10}
-            className="border-border bg-code-bg text-text w-full resize-y rounded-lg border px-3 py-2 font-mono text-base outline-none focus:border-[var(--px-border-strong)]"
-          />
-        </div>
-      )}
+      <DialogField
+        {...{ request, inputRef, textareaRef, title, compact, value, setValue, resolve }}
+      />
     </ModalPanel>
   )
   return createPortal(
@@ -225,6 +201,57 @@ function DialogOptions({
           {stripAnsi(option)}
         </TooltipButton>
       ))}
+    </div>
+  )
+}
+
+function DialogField({
+  request,
+  inputRef,
+  textareaRef,
+  compact,
+  title,
+  value,
+  setValue,
+  resolve,
+}: {
+  request: PendingDialog['request']
+  inputRef: React.RefObject<HTMLInputElement | null>
+  textareaRef: React.RefObject<HTMLTextAreaElement | null>
+  compact: boolean
+  title: string
+  value: string
+  setValue(value: string): void
+  resolve(response: DialogResponse): void
+}) {
+  if (request.method === 'input')
+    return (
+      <div className="px-4 py-3">
+        <TextInput
+          ref={inputRef}
+          size="lg"
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          onKeyDown={(event) => {
+            if (!ignoreShortcut(event.nativeEvent) && event.key === 'Enter') resolve({ value })
+          }}
+          aria-label={compact ? title || 'Extension input' : undefined}
+          placeholder={request.placeholder}
+          className="w-full"
+        />
+      </div>
+    )
+  if (request.method !== 'editor') return null
+  return (
+    <div className="px-4 py-3">
+      <textarea
+        ref={textareaRef}
+        aria-label={compact ? title || 'Extension editor' : undefined}
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+        rows={10}
+        className="border-border bg-code-bg text-text w-full resize-y rounded-lg border px-3 py-2 font-mono text-base outline-none focus:border-[var(--px-border-strong)]"
+      />
     </div>
   )
 }

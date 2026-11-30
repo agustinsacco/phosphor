@@ -11,6 +11,8 @@ type ViewProps = {
 }
 const mockViews: ViewProps[] = []
 const mockSent: string[] = []
+jest.mock('expo-status-bar', () => ({ StatusBar: () => null }))
+jest.mock('expo-crypto', () => ({ randomUUID: () => 'test-share' }))
 jest.mock('expo', () => {
   const { forwardRef, useImperativeHandle } = jest.requireActual('react')
   return {

@@ -117,22 +117,7 @@ export function RealmShell({ broker }: { broker: RealmBroker }) {
   useEffect(() => {
     if (held) for (const resolve of onHeld.current.splice(0)) resolve()
   }, [held])
-  // A stopped or held document disconnects at once, so the broker settles what it had in flight.
-  useEffect(() => {
-    if (failure || held) return
-    const current = createEndpoint({
-      view,
-      stopped: () => controls.current!.stopped(),
-      clearStorage: () => controls.current!.clearStorage(),
-      reload: () => controls.current!.reload(),
-    })
-    wire.current = current
-    const disconnect = broker.connect(current.endpoint)
-    return () => {
-      current.close()
-      disconnect()
-    }
-  }, [broker, document, failure, held])
+  useRealmEndpoint({ broker, document, failure, held, wire, controls, view })
 
   if (failure)
     return (
@@ -161,6 +146,41 @@ export function RealmShell({ broker }: { broker: RealmBroker }) {
       />
     </>
   )
+}
+
+function useRealmEndpoint({
+  broker,
+  document,
+  failure,
+  held,
+  wire,
+  controls,
+  view,
+}: {
+  broker: RealmBroker
+  document: number
+  failure: Failure | undefined
+  held: boolean
+  wire: React.RefObject<ReturnType<typeof createEndpoint> | undefined>
+  controls: React.RefObject<ShellControls | undefined>
+  view: React.RefObject<RealmHostHandle | null>
+}) {
+  // A stopped or held document disconnects at once, so the broker settles what it had in flight.
+  useEffect(() => {
+    if (failure || held) return
+    const current = createEndpoint({
+      view,
+      stopped: () => controls.current!.stopped(),
+      clearStorage: () => controls.current!.clearStorage(),
+      reload: () => controls.current!.reload(),
+    })
+    wire.current = current
+    const disconnect = broker.connect(current.endpoint)
+    return () => {
+      current.close()
+      disconnect()
+    }
+  }, [broker, controls, document, failure, held, view, wire])
 }
 
 function RealmFailure({
