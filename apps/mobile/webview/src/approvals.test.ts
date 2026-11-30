@@ -90,9 +90,7 @@ describe('realm approval interception', () => {
   it.each([
     ['a confirm, confirmed', confirmDialog, { confirmed: true }],
     ['a confirm, declined', confirmDialog, { confirmed: false }],
-    ['a confirm, cancelled', confirmDialog, { cancelled: true }],
     ['a select, by value', selectDialog, { value: 'Allow' }],
-    ['a select, cancelled', selectDialog, { cancelled: true }],
   ])('every reply to %s the page saw asks review for its lane', async (_, dialog, answer) => {
     const setupResult = setup()
     const { native, api, review } = setupResult
@@ -109,6 +107,34 @@ describe('realm approval interception', () => {
     await expect(answering).resolves.toBeUndefined()
     expect(native.of('invoke')).toHaveLength(invokes)
   })
+
+  it.each([
+    ['a confirm', confirmDialog, { confirmed: true }],
+    ['a select', selectDialog, { value: 'Allow' }],
+  ])(
+    'a page Cancel or Back on %s hides it locally: no review, nothing sent, still answerable',
+    async (_, dialog, answer) => {
+      const setupResult = setup()
+      const { native, api, review } = setupResult
+      await openLane(setupResult)
+      showDialog(setupResult, dialog)
+      const invokes = native.of('invoke').length
+      const dismissed = api.invoke(
+        'pi:extensionUiResponse',
+        'handle-1',
+        reply(dialog.id, { cancelled: true }),
+      )
+      await expect(dismissed).resolves.toBeUndefined()
+      expect(native.of('approval.review')).toEqual([])
+      expect(native.of('invoke')).toHaveLength(invokes)
+      // The dialog stays pending on the Host; its real answer still goes to native review.
+      const answering = api.invoke('pi:extensionUiResponse', 'handle-1', reply(dialog.id, answer))
+      expect(native.of('approval.review')).toHaveLength(1)
+      review('approved')
+      await expect(answering).resolves.toBeUndefined()
+      expect(native.of('invoke')).toHaveLength(invokes)
+    },
+  )
 
   it('a dialog review that did not decide rejects with its reason', async () => {
     const setupResult = setup()
