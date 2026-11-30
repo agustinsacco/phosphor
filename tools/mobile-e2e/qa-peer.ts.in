@@ -38,6 +38,8 @@ function account(config: NativeConfig, index: number) {
     verify: (msg, sig) => ed25519.verify(sig, msg, pub),
     sign: (bytes) => ed25519.sign(bytes, seed),
   })
+  // Fixed per machine: a changed enrolledAt is a re-enrollment, which replaces the connection.
+  const enrolled = new Date().toISOString()
   const asked = new Set<string>()
   const socket = async (url: string) => {
     if (url !== endpoint.replace('https:', 'wss:') + '/v1/stream')
@@ -122,7 +124,7 @@ function account(config: NativeConfig, index: number) {
             arch: 'arm64',
             hostVersion: '0.2.0',
             keyFingerprint: formatKeyFingerprint(sha256(pub)),
-            enrolledAt: time,
+            enrolledAt: enrolled,
             lastSeenAt: time,
             state: 'running',
             readiness: { pi: 'ok', claude: 'signed-out', tailscale: 'ok' },
