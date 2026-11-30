@@ -23,6 +23,7 @@ import type { LanePane, Location } from '@/navigation/location'
 import { useChatStore } from '@/stores/chat'
 import { LaneLinks } from '@/features/sessions/LaneLinks'
 import { useRemoteLaneTitle } from '@/features/sessions/RemoteLanePresentation'
+import { UNTITLED_LANE } from '@/features/sessions/remoteLaneView'
 import { useMachinesStore } from '@/stores/machines'
 import { machineLabel, useRemoteLanesStore } from '@/stores/remoteLanes'
 import { hostPhaseLabel, hostReady } from '@/stores/hostReadiness'
@@ -180,7 +181,7 @@ function HostLaneMenu({
       onClose()
       void promptText({
         title: 'Rename lane',
-        initialValue: actions.title === 'Untitled lane' ? '' : actions.title,
+        initialValue: actions.title === UNTITLED_LANE ? '' : actions.title,
         submitLabel: 'Rename',
       }).then((name) => (name ? actions.saveName(name) : false))
     },

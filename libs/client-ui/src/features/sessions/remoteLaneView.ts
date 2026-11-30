@@ -5,13 +5,16 @@ import { relativeTimeShort, absoluteTime } from '@/lib/time'
 import type { SubtitleSegment } from './sessionSubtitle'
 import { hostLaneNeedsYou } from '@/features/home/boardSections'
 
+/** What `remoteLaneTitle` reads when nothing (name, Host title, first prompt) names the lane. */
+export const UNTITLED_LANE = 'Untitled lane'
+
 export function remoteLaneTitle(
   name?: string | null,
   summary?: string | null,
   first?: string,
 ): string {
   return (
-    sessionTitle({ explicitName: name?.trim() || summary, firstUserText: first }) ?? 'Untitled lane'
+    sessionTitle({ explicitName: name?.trim() || summary, firstUserText: first }) ?? UNTITLED_LANE
   )
 }
 

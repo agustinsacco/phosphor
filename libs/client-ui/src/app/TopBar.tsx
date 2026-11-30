@@ -26,6 +26,7 @@ import { formatShortcut } from '@/lib/shortcuts'
 import { useLaneWorkBadge } from '@/features/chat/workBadge'
 import { LaneLinks } from '@/features/sessions/LaneLinks'
 import { useRemoteLaneTitle } from '@/features/sessions/RemoteLanePresentation'
+import { UNTITLED_LANE } from '@/features/sessions/remoteLaneView'
 import { NotificationsButton } from '@/features/notifications/NotificationsButton'
 import { HostTelemetryButton } from '@/features/telemetry/HostTelemetryButton'
 
@@ -161,7 +162,8 @@ function ActiveSessionControls({ sessionId }: { sessionId: string }): React.JSX.
       firstUserText: first?.kind === 'user' ? first.text : undefined,
     })
   })
-  const title = hostTitle ?? localTitle
+  // Desktop names a lane nothing names yet as any new session, Host lane or not.
+  const title = (hostTitle === UNTITLED_LANE ? undefined : hostTitle) ?? localTitle
   const naming = useNameTransition(sessionId)
   const rightPane = useLayoutStore((s) => sessionPanes(s, sessionId).pane)
 
