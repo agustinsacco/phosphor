@@ -1,5 +1,8 @@
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
 import { expect, it } from 'vitest'
 
 const read = (path: string) => readFileSync(path, 'utf8')
@@ -63,3 +66,58 @@ it.each(secretNames)('fails closed and does not print credentials if %s is absen
   expect(result.stdout).toContain(`Missing Android signing secret ${missing}`)
   expect(result.stdout + result.stderr).not.toContain('fixture-secret')
 })
+
+it.each(['V2 Signer', 'Signer #1'])(
+  'verifies the expected SDK certificate format: %s',
+  (prefix) => {
+    const script = resolve('apps/mobile/scripts/sign-android.sh')
+    const dir = mkdtempSync(join(tmpdir(), 'phosphor-sign-'))
+    const digest = createHash('sha256').update('release-cert').digest('hex')
+    const run = (name: string, text: string) => {
+      const path = join(dir, name)
+      mkdirSync(dirname(path), { recursive: true })
+      writeFileSync(path, `#!/bin/bash\n${text}\n`, { mode: 0o700 })
+    }
+    try {
+      run(
+        'bin/keytool',
+        `case "$1 $*" in
+      *-printcert*) echo 'SHA256: ${digest}' ;;
+      *androiddebugkey*) printf debug-cert ;;
+      *) printf release-cert ;;
+    esac`,
+      )
+      run('bin/jarsigner', "echo 'jar verified.'")
+      run(
+        'build-tools/37.0.0/apksigner',
+        `echo 'Number of signers: 1'
+      echo '${prefix} certificate SHA-256 digest: ${digest}'`,
+      )
+      run(
+        'gradlew',
+        `mkdir -p app/build/outputs/{apk,bundle}/release
+      echo apk > app/build/outputs/apk/release/app-release.apk
+      echo aab > app/build/outputs/bundle/release/app-release.aab`,
+      )
+      const result = spawnSync('bash', [script], {
+        cwd: dir,
+        env: {
+          ...process.env,
+          PATH: `${join(dir, 'bin')}:${process.env.PATH}`,
+          RUNNER_TEMP: dir,
+          ANDROID_HOME: dir,
+          MOBILE_VERSION: '0.1.1',
+          ...Object.fromEntries(secretNames.map((name) => [name, 'a2V5'])),
+        },
+        encoding: 'utf8',
+      })
+      expect(result.status, result.stdout + result.stderr).toBe(0)
+      expect(result.stdout).toContain(`APK certificate SHA-256: ${digest}`)
+      expect(readFileSync(join(dir, 'mobile-assets/checksums.txt'), 'utf8')).toContain(
+        'Phosphor-0.1.1.apk',
+      )
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  },
+)
