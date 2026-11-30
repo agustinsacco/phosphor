@@ -21,6 +21,11 @@ export interface Platform {
    * default apps, and Host files stream into viewers. A browser downloads and holds them instead.
    */
   nativeFiles: boolean
+  /**
+   * This client can keep a file on this device: a save dialog, a download or a share sheet.
+   * Without it no save, export or download is offered (the phone app has no share module yet).
+   */
+  saveFiles: boolean
   machineSettings: boolean
   /** Spellcheck, autocomplete and prompt learning in text fields (Settings → Writing). */
   writingAssist: boolean
@@ -63,6 +68,7 @@ export const DESKTOP_PLATFORM: Platform = Object.freeze({
   htmlPreview: true,
   nativeImageClipboard: true,
   nativeFiles: true,
+  saveFiles: true,
   machineSettings: true,
   writingAssist: true,
   appShortcuts: true,
@@ -104,6 +110,7 @@ export const COMPACT_PLATFORM: Platform = Object.freeze({
   htmlPreview: true,
   nativeImageClipboard: false,
   nativeFiles: false,
+  saveFiles: true,
   // Host settings over the Host connection, after the explicit configuration access request.
   machineSettings: true,
   writingAssist: false,
@@ -131,7 +138,7 @@ export const WIDE_BROWSER_PLATFORM: Platform = Object.freeze({
  * The phone app (Expo) hosts the compact shell. Its native side owns installation,
  * notification permission and sign-in's system browser, so the page can cancel a
  * sign-in but never install itself or ask for permission. Terminal, Host configuration
- * and HTML previews are not admitted to its page. Machine management (enroll, rename, reach, remove) stays:
+ * and HTML previews are not admitted to its page, and it has no way to keep a file yet. Machine management (enroll, rename, reach, remove) stays:
  * it needs only Control, not `machineSettings`.
  */
 export const EXPO_PLATFORM: Platform = Object.freeze({
@@ -139,6 +146,7 @@ export const EXPO_PLATFORM: Platform = Object.freeze({
   terminal: false,
   machineSettings: false,
   htmlPreview: false,
+  saveFiles: false,
   installableApp: false,
   cancelSignIn: true,
   notificationPermission: false,

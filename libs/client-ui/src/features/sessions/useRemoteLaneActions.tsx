@@ -86,7 +86,7 @@ export function useRemoteLaneActions({
   onDone,
 }: RemoteLaneActionProps): RemoteLaneActions {
   const { navigate } = useNavigation()
-  const { nativeFiles } = usePlatform()
+  const { nativeFiles, saveFiles } = usePlatform()
   const orderActions = useSessionOrderActions()
   const entry = useRemoteLaneSession(hostId, lane.laneId)
   const runner = useLaneActionRunner(onDone)
@@ -114,7 +114,7 @@ export function useRemoteLaneActions({
     act: runner.act,
     sessionId: entry?.phosphorId,
     session,
-    exportAs: { title, nativeFiles },
+    exportAs: { title, nativeFiles, saveFiles },
     onRename,
     openDialog,
     onMarked: () => onDone?.(),
@@ -256,7 +256,7 @@ function useLaneActionRunner(onDone: (() => void) | undefined) {
   return { busy, error, act }
 }
 
-function laneHandlers({
+export function laneHandlers({
   hostId,
   lane,
   navigate,
@@ -264,7 +264,7 @@ function laneHandlers({
   act,
   sessionId,
   session,
-  exportAs: { title, nativeFiles },
+  exportAs: { title, nativeFiles, saveFiles },
   onRename,
   openDialog,
   onMarked,
@@ -278,8 +278,11 @@ function laneHandlers({
   /** The lane's open session, if any; `session()` opens one when absent. */
   sessionId: string | undefined
   session: () => Promise<string>
-  /** The export's file name, and whether this device saves through a dialog or a download. */
-  exportAs: { title: string; nativeFiles: boolean }
+  /**
+   * The export's file name, whether this device saves through a dialog or a download, and
+   * whether it can keep the file at all (no Export HTML where it can't).
+   */
+  exportAs: { title: string; nativeFiles: boolean; saveFiles: boolean }
   onRename: () => void
   openDialog: (dialog: LaneDialog) => void
   onMarked: () => void
@@ -310,8 +313,9 @@ function laneHandlers({
     pin: () => mark({ pinned: !lane.pinned }),
     marker: () => openDialog('marker'),
     makeRoutine: () => void act(async () => routineFromLane(hostId, lane, await session())),
-    exportHtml: () =>
-      void act(async () => exportRemoteLaneHtml(await session(), title, nativeFiles)),
+    exportHtml: saveFiles
+      ? () => void act(async () => exportRemoteLaneHtml(await session(), title, nativeFiles))
+      : undefined,
     // The Host exports only a stopped lane; the menu allows this only while it is idle.
     moveTo: () =>
       void act(async () => {

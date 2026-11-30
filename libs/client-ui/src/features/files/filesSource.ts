@@ -107,6 +107,8 @@ const BROWSER_BYTES_FEATURES: FilesFeatures = {
   download: true,
   hostPreview: 'blob',
 }
+// A client that previews a Host's file bytes but can't keep a file (the phone app).
+const PREVIEW_ONLY_FEATURES: FilesFeatures = { ...BROWSER_BYTES_FEATURES, download: false }
 const NATIVE_BYTE_LIMITS = {
   download: FILE_BYTES_LIMITS.fileBytes,
   tooLarge: FILE_BYTES_ERRORS.tooLarge,
@@ -153,7 +155,7 @@ export function useHostFilesSource(sessionId: string, workspacePath: string): Fi
     return JSON.stringify([laneOf(s), host?.state, host?.connectionToken, host?.cursor?.epoch])
   })
   const writeRefusal = useLaneWriteRefusal(sessionId) ?? null
-  const native = usePlatform().nativeFiles
+  const { nativeFiles: native, saveFiles } = usePlatform()
   const local =
     useRemoteLanesStore((s) => hostOf(s)?.local === true && laneOf(s) !== undefined) && native
   const served = useRemoteLanesStore((s) => hostOf(s)?.fileBytes === true)
@@ -175,7 +177,9 @@ export function useHostFilesSource(sessionId: string, workspacePath: string): Fi
               ? HOST_FEATURES
               : native
                 ? NATIVE_BYTES_FEATURES
-                : BROWSER_BYTES_FEATURES,
+                : saveFiles
+                  ? BROWSER_BYTES_FEATURES
+                  : PREVIEW_ONLY_FEATURES,
           },
     [
       local,

@@ -159,9 +159,11 @@ export function MermaidViewer({
             100%
           </Button>
           <CopyButton text={code} label="Copy source" />
-          <Button size="sm" disabled={saving} onClick={() => void save()}>
-            {saving ? 'Saving…' : saveActionLabel('SVG', platform.nativeFiles)}
-          </Button>
+          {platform.saveFiles && (
+            <Button size="sm" disabled={saving} onClick={() => void save()}>
+              {saving ? 'Saving…' : saveActionLabel('SVG', platform.nativeFiles)}
+            </Button>
+          )}
           <Button size="sm" aria-label="Close diagram" onClick={onClose}>
             Close
           </Button>

@@ -19,14 +19,14 @@ export function SessionMenu({
   className?: string
   onFind?: () => void
 }): React.JSX.Element {
-  const { nativeFiles } = usePlatform()
+  const { nativeFiles, saveFiles } = usePlatform()
   const changes = useAgentChangesItem(sessionId)
   return (
     <TooltipButton
       onClick={(event) =>
         showMenuBelow(
           event.currentTarget,
-          [...currentSessionMenuItems(sessionId, nativeFiles, onFind), ...changes],
+          [...currentSessionMenuItems(sessionId, nativeFiles, onFind, saveFiles), ...changes],
           {
             title: SESSION_OPTIONS,
           },

@@ -20,7 +20,8 @@ interface ArtifactToolbarProps {
   promoted: boolean
   copyReference: () => void
   saveTitle: string
-  save: () => Promise<void>
+  /** Absent where this device can't keep a file: no save is offered. */
+  save?: () => Promise<void>
   exporting: boolean
   downloads: string
   exportPdf: () => Promise<void>
@@ -109,14 +110,16 @@ function CompactControls({
           ))}
         </select>
       )}
-      <TooltipButton
-        title={saveTitle}
-        aria-label={saveTitle}
-        onClick={() => void save()}
-        className="text-text-secondary hover:bg-bg-secondary flex h-11 w-11 shrink-0 items-center justify-center rounded-md"
-      >
-        <DownloadIcon />
-      </TooltipButton>
+      {save && (
+        <TooltipButton
+          title={saveTitle}
+          aria-label={saveTitle}
+          onClick={() => void save()}
+          className="text-text-secondary hover:bg-bg-secondary flex h-11 w-11 shrink-0 items-center justify-center rounded-md"
+        >
+          <DownloadIcon />
+        </TooltipButton>
+      )}
     </>
   )
 }
@@ -200,9 +203,11 @@ function ExpandedControls(props: ArtifactToolbarProps): React.JSX.Element {
       >
         <LinkIcon />
       </ActionIcon>
-      <ActionIcon title={saveTitle} onClick={() => void save()}>
-        <DownloadIcon />
-      </ActionIcon>
+      {save && (
+        <ActionIcon title={saveTitle} onClick={() => void save()}>
+          <DownloadIcon />
+        </ActionIcon>
+      )}
       {/* PDF prints model HTML, which a browser could only do in the app's own origin. */}
       {platform.nativeFiles && (
         <ActionIcon

@@ -247,9 +247,11 @@ right-click hints. The browser lightbox and that sheet offer Copy image where
 the API exists (permission is still browser-controlled) and Save image, an
 original-byte download served as an octet stream, never navigated to as content.
 Where the client has the optional `window.phosphor.device` port (the phone app's
-realm; never Desktop or the PWA), Save image, file downloads without `nativeFiles`
-(`saveToDevice`) and the long-press tick go through it instead: the phone's share
-sheet and native haptic.
+realm; never Desktop or the PWA), saves without `nativeFiles` (`saveToDevice`) and the
+long-press tick go through it instead: the share sheet and native haptic. The phone
+app has no share module yet, so it declares no `saveFiles`: Save image, Save SVG,
+Save source, Export HTML (menus and `/export`), skill Export and Host file Download
+are not offered there, and its adapter refuses a download before reading bytes.
 The lightbox reserves space below the image for those actions, so they never
 cover image content. Expanded-browser attachment Remove controls keep their
 visible hit area; phone Remove controls sit beside the annotation thumbnail.

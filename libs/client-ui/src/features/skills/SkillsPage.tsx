@@ -561,7 +561,11 @@ function SkillDetail({
           skill={skill}
           workspacePath={workspacePath}
           disabled={pending != null}
-          onExport={(source) => void run('export', () => exportSkill(skill, source))}
+          onExport={
+            platform.saveFiles
+              ? (source) => void run('export', () => exportSkill(skill, source))
+              : undefined
+          }
         />
         {platform.fileEditing && skill.writable && (
           <Button

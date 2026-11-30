@@ -292,23 +292,25 @@ function SessionOptionsGroup({
   const changes = useAgentChangesItem(sessionId)
   // Subscribed so the hints follow the session; the items read the stores themselves.
   useChatStore((s) => s.sessions[sessionId]?.meta)
-  const { nativeFiles } = usePlatform()
+  const { nativeFiles, saveFiles } = usePlatform()
   return (
     <div role="group" aria-label={SESSION_OPTIONS} className="action-sheet-group">
       <p className="action-sheet-label">Session</p>
-      {[...currentSessionMenuItems(sessionId, nativeFiles, onFind), ...changes].map((item) => (
-        <ActionSheetItem
-          key={item.label}
-          disabled={item.disabled}
-          hint={item.hint}
-          onClick={() => {
-            onClose()
-            item.onClick()
-          }}
-        >
-          {item.label}
-        </ActionSheetItem>
-      ))}
+      {[...currentSessionMenuItems(sessionId, nativeFiles, onFind, saveFiles), ...changes].map(
+        (item) => (
+          <ActionSheetItem
+            key={item.label}
+            disabled={item.disabled}
+            hint={item.hint}
+            onClick={() => {
+              onClose()
+              item.onClick()
+            }}
+          >
+            {item.label}
+          </ActionSheetItem>
+        ),
+      )}
     </div>
   )
 }

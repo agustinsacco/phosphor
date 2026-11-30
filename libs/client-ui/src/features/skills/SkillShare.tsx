@@ -32,8 +32,8 @@ export function SkillShareActions({
   skill: ResolvedSkill
   workspacePath: string
   disabled: boolean
-  /** Called with the skill's machine: `'local'` or a Host id. */
-  onExport: (source: string) => void
+  /** Called with the skill's machine: `'local'` or a Host id. Absent: no Export (can't keep files). */
+  onExport?: (source: string) => void
 }): React.JSX.Element {
   const source = hostIdOfPath(workspacePath) ?? 'local'
   const machines = useShareMachines(source)
@@ -51,9 +51,11 @@ export function SkillShareActions({
   }
   return (
     <>
-      <Button size="sm" disabled={disabled} onClick={() => onExport(source)}>
-        Export
-      </Button>
+      {onExport && (
+        <Button size="sm" disabled={disabled} onClick={() => onExport(source)}>
+          Export
+        </Button>
+      )}
       <div className="relative">
         <Button
           ref={trigger}
