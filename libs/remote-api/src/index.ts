@@ -41,6 +41,24 @@ const browserLaneMoves = (
     branchPrefix: async () => (await prefs.read()).worktrees.branchPrefix,
   })
 
+/** One account-then-directory refresh at a time; none once the adapter has stopped. */
+function singleRefresh(
+  control: { refresh(): Promise<unknown> },
+  hosts: { refresh(): Promise<unknown> },
+  isStopped: () => boolean,
+): () => Promise<void> {
+  let refreshing: Promise<void> | undefined
+  return () => {
+    if (isStopped()) return Promise.resolve()
+    return (refreshing ??= (async () => {
+      await control.refresh()
+      if (!isStopped()) await hosts.refresh()
+    })().finally(() => {
+      refreshing = undefined
+    }))
+  }
+}
+
 /** Compose the trusted adapter before installing its IPC/event surface. */
 export function createRemoteApi(options: RemoteApiOptions) {
   const isStopped = () => stopped
@@ -48,7 +66,6 @@ export function createRemoteApi(options: RemoteApiOptions) {
   const digest: HexDigest = (bytes) => sha256Hex(bytes, options.hash)
   const prefs = createBrowserPreferences(options.storage, options.ownerChanged, digest)
   let stopped = false
-  let refreshing: Promise<void> | undefined
   const controlEvents: ControlEvents = {
     changed: (view) => {
       events.emit('account', view)
@@ -150,15 +167,7 @@ export function createRemoteApi(options: RemoteApiOptions) {
     options.platform,
     brain,
   )
-  function refresh() {
-    if (stopped) return Promise.resolve()
-    return (refreshing ??= (async () => {
-      await control.refresh()
-      if (!stopped) await hosts.refresh()
-    })().finally(() => {
-      refreshing = undefined
-    }))
-  }
+  const refresh = singleRefresh(control, hosts, isStopped)
   return {
     api,
     refresh,

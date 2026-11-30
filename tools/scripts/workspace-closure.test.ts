@@ -26,7 +26,14 @@ const nodeLibraries = [
   'libs/brain-client',
   'libs/brain-runtime',
 ]
-const libraries = [...nodeLibraries.slice(0, 4), 'libs/client-ui', ...nodeLibraries.slice(4)]
+// remote-api and client-ui are browser/Hermes libraries: shared sources, never Node-installed.
+const libraries = [
+  ...nodeLibraries.slice(0, 3),
+  'libs/remote-api',
+  nodeLibraries[3]!,
+  'libs/client-ui',
+  ...nodeLibraries.slice(4),
+]
 
 describe('workspace installation closure', () => {
   it('shares only source libraries, never the native Desktop or independently locked site', () => {
@@ -49,7 +56,8 @@ describe('workspace installation closure', () => {
         string,
         string | { default: string },
       ]
-      expect(require.resolve(`${source.name}/${subpath.slice(2)}`)).toBe(
+      const specifier = subpath === '.' ? source.name : `${source.name}/${subpath.slice(2)}`
+      expect(require.resolve(specifier)).toBe(
         join(root, library, typeof entry === 'string' ? entry : entry.default),
       )
     }
