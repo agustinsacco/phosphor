@@ -15,7 +15,7 @@ module.exports = function withRealmChrome(config) {
         'android:windowLightStatusBar': 'false',
         'android:windowLightNavigationBar': 'false',
         ...(style.$.name === 'Theme.App.SplashScreen' && {
-          windowSplashScreenBackground: background,
+          'android:windowSplashScreenBackground': background,
         }),
       }
       style.item ??= []
