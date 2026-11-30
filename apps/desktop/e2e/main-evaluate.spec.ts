@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { quietGithub } from './fixtures/github'
 import { launch, shutdown, type Harness } from './fixtures/local-app'
+import { evaluateMainIdempotent } from './fixtures/main-evaluate'
 
 let harness: Harness
 
@@ -9,11 +10,9 @@ test.beforeEach(async () => {
 })
 
 test.afterEach(async () => {
-  await harness.app
-    .evaluate(() => {
-      ;(globalThis as { stopBusy?: () => void }).stopBusy?.()
-    })
-    .catch(() => {})
+  await evaluateMainIdempotent(harness.app, () => {
+    ;(globalThis as { stopBusy?: () => void }).stopBusy?.()
+  })
   await shutdown(harness)
 })
 

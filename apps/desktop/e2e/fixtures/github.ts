@@ -1,4 +1,5 @@
 import type { ElectronApplication } from '@playwright/test'
+import { evaluateMainIdempotent } from './main-evaluate'
 
 /**
  * E2E never reaches GitHub. A spec that stubs branch discovery makes the
@@ -7,7 +8,7 @@ import type { ElectronApplication } from '@playwright/test'
  * stubs `gh:prSummaries` itself.
  */
 export async function quietGithub(app: ElectronApplication): Promise<void> {
-  await app.evaluate(({ ipcMain }) => {
+  await evaluateMainIdempotent(app, ({ ipcMain }) => {
     ipcMain.removeHandler('gh:prSummaries')
     ipcMain.handle('gh:prSummaries', () => null)
   })

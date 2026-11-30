@@ -176,6 +176,13 @@ reject. `installFakePhosphor(fake)` returns a restore function; restore and
 The helper stays test-only outside the shipping browser graph and changes no globals until explicitly installed. Event emitters model
 keyed subscriptions and unsubscribe behaviour without Electron.
 
+Desktop e2e fixtures that patch the main process after the first window use
+`evaluateMainIdempotent` (`apps/desktop/e2e/fixtures/main-evaluate.ts`). V8's
+inspector holds an `app.evaluate` result promise weakly, so a call that lands in
+a long, allocating main-process task fails with "Resulting promise was garbage
+collected" while the app keeps running. The helper sends the call again until it
+lands between tasks, so it takes only functions that are safe to run twice.
+
 ## Characterization and freeze rules
 
 A unit that specifies characterization starts with a test-only
