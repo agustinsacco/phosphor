@@ -1,10 +1,19 @@
-const { AndroidConfig, withAndroidManifest, withAndroidStyles } = require('expo/config-plugins')
+const fs = require('node:fs')
+const { join } = require('node:path')
+const {
+  AndroidConfig,
+  withAndroidManifest,
+  withAndroidStyles,
+  withInfoPlist,
+  withDangerousMod,
+} = require('expo/config-plugins')
 
 // Keep the pre-RN launch surface in sync with the packaged realm's default theme.
 const background = '#1e1c18'
 
 module.exports = function withRealmChrome(config) {
   if (config.extra?.phosphor?.shell !== 'web') return config
+  config = withIosLaunchColor(config)
   config = withAndroidStyles(config, (mod) => {
     const styles = mod.modResults.resources.style ?? []
     for (const style of styles.filter(
@@ -36,4 +45,31 @@ module.exports = function withRealmChrome(config) {
       .join('|')
     return mod
   })
+}
+
+function withIosLaunchColor(config) {
+  const hex = background.slice(1)
+  config = withInfoPlist(config, (mod) => {
+    // Expo System UI starts the root from opaque ARGB before JavaScript runs.
+    mod.modResults.RCTRootViewBackgroundColor = Number.parseInt(`ff${hex}`, 16)
+    return mod
+  })
+  const [red, green, blue] = hex.match(/../g).map((part) => Number.parseInt(part, 16) / 255)
+  const fill = `<color key="backgroundColor" red="${red}" green="${green}" blue="${blue}" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>`
+  return withDangerousMod(config, [
+    'ios',
+    (mod) => {
+      const { platformProjectRoot, projectName } = mod.modRequest
+      const file = join(platformProjectRoot, projectName, 'SplashScreen.storyboard')
+      const source = fs.readFileSync(file, 'utf8')
+      const value = source.replace(
+        /<color key="backgroundColor" systemColor="systemBackgroundColor"\s*\/>/,
+        fill,
+      )
+      if (value === source && !source.includes(fill))
+        throw new Error('Unrecognized realm launch storyboard background')
+      if (value !== source) fs.writeFileSync(file, value)
+      return mod
+    },
+  ])
 }
