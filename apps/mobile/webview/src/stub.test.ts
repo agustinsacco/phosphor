@@ -158,6 +158,33 @@ describe('createRealmStub', () => {
     expect(popped).toHaveBeenCalled()
   })
 
+  it('a lane tap that arrives before the shell listens is held, one at a time, for its first listener', async () => {
+    const { native, api } = setup()
+    native.ready()
+    const tap = (laneId: string) => ({ topic: 'openLane', args: [{ hostId: 'h', laneId }] })
+    native.send({ type: 'events', events: [tap('l1')] })
+    native.send({ type: 'events', events: [tap('l2')] })
+    const open = vi.fn()
+    api.onHostOpenLane(open)
+    await vi.waitFor(() => expect(open).toHaveBeenCalledWith({ hostId: 'h', laneId: 'l2' }))
+    expect(open).toHaveBeenCalledTimes(1)
+    const later = vi.fn()
+    api.onHostOpenLane(later)
+    await Promise.resolve()
+    expect(later).not.toHaveBeenCalled()
+  })
+
+  it('a held lane tap is dropped when the document is revoked', async () => {
+    const { native, api } = setup()
+    native.ready()
+    native.send({ type: 'route', route: { to: 'lane', hostId: 'h', laneId: 'l' } })
+    native.send({ type: 'authority-changed' })
+    const open = vi.fn()
+    api.onHostOpenLane(open)
+    await Promise.resolve()
+    expect(open).not.toHaveBeenCalled()
+  })
+
   it('a revoked document fails every call and never forwards another, and offers no reload', async () => {
     const { native, api, options, onStopped } = setup()
     native.ready()
