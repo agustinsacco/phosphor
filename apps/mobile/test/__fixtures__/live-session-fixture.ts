@@ -12,6 +12,9 @@ import { enrolled, link, lifecycle, disposals } from './mobile-host-fixture'
 import { openSession } from '../../src/app-client/session'
 import { project } from '../../src/app-client/project'
 import { bindCommands } from '../../src/app-client/commands'
+/** Approvals require enrolled strong biometrics. */
+const strongBiometric = async () => 'biometric-strong' as const
+
 export async function liveSession() {
   const t = enrolledFixture(),
     wire = link(t),
@@ -26,7 +29,7 @@ export async function liveSession() {
     openAuthSession: async (_, url) => ({ type: 'success', url: url + '&code=fixture' }),
     socket: wire.socket,
     lifecycle: device,
-    localAuth: { enrolledLevel: async () => 'secret', foreground: device.active, authenticate },
+    localAuth: { enrolledLevel: strongBiometric, foreground: device.active, authenticate },
     haptics: { impact: async () => {}, selection: async () => {}, notification: async () => {} },
     push: {
       permission: async () => 'denied',

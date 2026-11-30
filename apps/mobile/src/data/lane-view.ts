@@ -2,7 +2,8 @@ import { createLaneProjection, type LaneProjectionView } from '@phosphor/host-cl
 import type { LaneFrame } from '@phosphor/host-client/connection'
 import { HOST_LIMITS, utf8Length } from '@phosphor/shared/host-protocol'
 import type { ExtensionUIRequest, ExtensionUIResponse } from '@phosphor/shared/rpc'
-import { CONFIRM_TITLE_PREFIX, type ConfirmInfo } from '@phosphor/shared/ops'
+import type { ConfirmInfo } from '@phosphor/shared/ops'
+import { boundRecordMatches, isBoundDialog, plainDialogDeadline } from '../native/approvals/dialogs'
 import { transcript, type ChatLine } from './transcript'
 import type { MobileConnection } from './host-transport'
 
@@ -130,11 +131,7 @@ export class MobileLaneStream {
     if (this.projection) this.arm()
   }
   private bound(r: ExtensionUIRequest): r is Extract<Dialog, { method: 'confirm' }> {
-    return (
-      r.method === 'confirm' &&
-      typeof r.title === 'string' &&
-      r.title.startsWith(CONFIRM_TITLE_PREFIX)
-    )
+    return isBoundDialog(r)
   }
   private ui(request: ExtensionUIRequest, snapshot: boolean) {
     if (!this.projection) return
@@ -147,14 +144,7 @@ export class MobileLaneStream {
       void this.inspect(this.hostId, { dialogId: r.id })
         .then((i) => {
           if (!this.current(r)) return
-          if (
-            i.state !== 'pending' ||
-            i.expiresAt <= this.now() ||
-            i.title !== r.title ||
-            i.message !== r.message ||
-            i.dialogId !== r.id
-          )
-            throw new Error('Approval changed.')
+          if (!boundRecordMatches(r, i, this.now())) throw new Error('Approval changed.')
           this.reviews.set(r, i)
           this.expires.set(r.id, i.expiresAt)
           this.arm()
@@ -168,15 +158,14 @@ export class MobileLaneStream {
           }
         })
     } else {
-      if ('timeout' in request && request.timeout !== undefined) {
-        // Plain extension dialogs have no absolute deadline on the wire.
-        if (snapshot) {
-          this.approvalError = 'Timed dialog has no verifiable deadline.'
-          return
-        }
-        if (!Number.isFinite(request.timeout) || request.timeout <= 0) return
-        this.expires.set(request.id, this.now() + request.timeout)
-      } else this.expires.delete(request.id)
+      const deadline = plainDialogDeadline(request, snapshot, this.now())
+      if (deadline === 'unverifiable') {
+        this.approvalError = 'Timed dialog has no verifiable deadline.'
+        return
+      }
+      if (deadline === 'invalid') return
+      if (deadline === null) this.expires.delete(request.id)
+      else this.expires.set(request.id, deadline)
       this.projection.apply({ kind: 'extension-ui', request })
     }
     if (this.projection) this.arm()

@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest'
 import type { ConfirmInfo } from '@phosphor/shared/ops'
 import type { MobileConnection } from '../data/host-transport'
 import type { MobileLaneStream } from '../data/lane-view'
-import { machineApprovals } from '../data/approvals'
+import { machineApprovals } from '../native/approvals/machine'
 import { laneActions } from '../data/lane-actions'
 const request = {
   type: 'extension_ui_request',

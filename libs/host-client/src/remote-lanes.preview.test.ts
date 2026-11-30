@@ -12,6 +12,7 @@ function setup() {
   })
   const c = {
     snapshot: () => ({ state: 'ready', capabilities: ['sessions.read'], lanes: [lane] }),
+    incarnation: () => ({ generation: 1 }),
     watchLane,
   } as unknown as ReturnType<typeof createHostConnection>
   const lanes = createRemoteLanes({

@@ -13,7 +13,7 @@ import { readFeature } from '@phosphor/host-client/read-features'
 import { parseArtifactList } from '@phosphor/shared/host-protocol-artifacts'
 import { remoteLaneKey } from '@phosphor/shared/remote-host'
 import type { IpcInvokeMap } from '@phosphor/shared/ipc'
-import { machineApprovals } from './approvals'
+import { machineApprovals } from '../native/approvals/machine'
 import type { MobileConnection } from './host-transport'
 
 type Ports = {
