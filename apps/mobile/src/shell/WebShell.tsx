@@ -5,7 +5,7 @@ import { createNativeRuntime, listenForAttentionTaps, type NativeRuntime } from 
 import { ReviewModal } from '../native/approvals/ReviewModal'
 import { createReviewSheets, type ReviewSheets } from '../native/approvals/review-sheets'
 import { composeWebShell, linkTarget } from './compose'
-import { expoDevicePorts, openBrokerStorage } from './expo-ports'
+import { expoDevicePorts, openBrokerStorage, openOwnerMarker } from './expo-ports'
 import { RealmShell } from './RealmShell'
 
 /** Unconfigured: there is no account, so nothing ever dials. */
@@ -68,6 +68,7 @@ export function WebShell() {
       // The runtime's own opener: native/index.ts is the one composition root.
       socket: runtime?.socket ?? NO_SOCKET,
       storage: openBrokerStorage(),
+      ownerMarker: openOwnerMarker(),
       device: expoDevicePorts,
       ui: sheets.ui,
     })

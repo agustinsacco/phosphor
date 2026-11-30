@@ -177,15 +177,20 @@ subscriptions, so a lane opened again subscribes again.
 
 ### Page storage partition (`partition.ts`)
 
-- Broker storage holds `REALM_OWNER_KEY`: an owner's SHA-256 tag, or `none` for
-  storage that was cleared and has had no owner since. The realm never sees it.
-- Admission is closed until the tag proves the page storage belongs to the current
+- The owner marker (`owner-marker.ts`) records whose page storage the WebView holds: an
+  owner's SHA-256 tag, or `none` for storage that was cleared and has had no owner since.
+  It has its own file (`documentDirectory/phosphor/realm-owner`), separate from
+  write-behind preferences, and each write settles only once it is on disk. The realm
+  never sees it.
+- Admission is closed until the marker proves the page storage belongs to the current
   owner or is clean. Any other tag, an absent or unreadable one included, closes
-  admission at once, clears page storage, then commits the new tag and reloads.
-- A rejected or missing clear keeps admission closed. The next foreground or connect
-  tries again.
-- The same owner relaunching keeps page storage; a first owner over `none` commits
-  its tag without a reload. Without persistent broker storage every launch clears once.
-- `broker-storage.ts` is that persistent storage: one JSON record (at most 256 KiB) in
+  admission at once, clears page storage, writes the new tag and only then reloads.
+- A first owner over `none` keeps its document, but nothing more reaches it (replies,
+  events) until the owner's tag is written; then what was held crosses in order. The same
+  owner relaunching keeps page storage.
+- A rejected or missing clear, or a rejected marker write, keeps admission closed (a
+  first owner's held document is refused). The next foreground or connect clears and
+  writes again. Without a marker file every launch clears once.
+- `broker-storage.ts` holds the broker's preferences: one JSON record (at most 256 KiB) in
   the app's document directory, read once at start and written behind, one write in
   flight with later changes coalesced.

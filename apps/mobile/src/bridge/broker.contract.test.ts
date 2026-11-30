@@ -2,13 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   brokerWorld,
   fakeRealm,
-  memoryPrefs,
+  fakeOwnerMarker,
   readyHost,
   signedIn,
   startBroker,
   tick,
 } from './__fixtures__/broker'
-import { REALM_NO_OWNER, REALM_OWNER_KEY } from './broker'
+import { REALM_NO_OWNER } from './broker'
 import { NO_TERMINAL, NO_CONFIGURE, SIGN_IN_FIRST, UNKNOWN_CHANNEL } from './channels'
 import { BASH_REFUSED } from './decoders'
 import { NOT_SENT } from './realm-link'
@@ -97,16 +97,16 @@ describe('createBroker over a fake Control and fake Host', () => {
   })
 
   it('owner change revokes: the document is told, its storage cleared and reloaded', async () => {
-    const prefs = memoryPrefs({ [REALM_OWNER_KEY]: REALM_NO_OWNER })
-    const { world, realm } = started(brokerWorld({ prefs }))
+    const marker = fakeOwnerMarker(REALM_NO_OWNER)
+    const { world, realm } = started(brokerWorld({ marker }))
     await signedIn(world, realm)
-    await vi.waitFor(() => expect(prefs.data.get(REALM_OWNER_KEY)).toMatch(/^[0-9a-f]{64}$/))
+    await vi.waitFor(() => expect(marker.tag).toMatch(/^[0-9a-f]{64}$/))
     expect(realm.endpoint.clearStorage).not.toHaveBeenCalled()
     realm.send('account:signOut')
     await vi.waitFor(() => expect(realm.endpoint.reload).toHaveBeenCalledTimes(1))
     expect(realm.history.some((m) => m.type === 'authority-changed')).toBe(true)
     expect(realm.endpoint.clearStorage).toHaveBeenCalledTimes(1)
-    expect(prefs.data.get(REALM_OWNER_KEY)).toBe(REALM_NO_OWNER)
+    expect(marker.tag).toBe(REALM_NO_OWNER)
     expect(await realm.result(1)).toMatchObject({ status: 'ok' })
     expect(await realm.invoke('account:get')).toMatchObject({
       value: { account: { status: 'signed-out' } },
@@ -115,16 +115,16 @@ describe('createBroker over a fake Control and fake Host', () => {
   })
 
   it("a second owner's first document starts with empty page storage; the same owner keeps it", async () => {
-    const prefs = memoryPrefs({ [REALM_OWNER_KEY]: 'f'.repeat(64) })
-    const { world, realm } = started(brokerWorld({ prefs }))
+    const marker = fakeOwnerMarker('f'.repeat(64))
+    const { world, realm } = started(brokerWorld({ marker }))
     await signedIn(world, realm)
     await vi.waitFor(() => expect(realm.endpoint.reload).toHaveBeenCalledTimes(1))
     expect(realm.endpoint.clearStorage).toHaveBeenCalledTimes(1)
-    const tag = prefs.data.get(REALM_OWNER_KEY)
+    const tag = marker.tag
     expect(tag).toMatch(/^[0-9a-f]{64}$/)
 
     // The same owner relaunches: the vault restores the session, the page storage is kept.
-    const again = brokerWorld({ prefs, relaunch: world })
+    const again = brokerWorld({ marker, relaunch: world })
     const second = started(again)
     await second.realm.ready()
     await vi.waitFor(() =>
@@ -132,7 +132,7 @@ describe('createBroker over a fake Control and fake Host', () => {
     )
     await tick()
     expect(second.realm.endpoint.clearStorage).not.toHaveBeenCalled()
-    expect(prefs.data.get(REALM_OWNER_KEY)).toBe(tag)
+    expect(marker.tag).toBe(tag)
   })
 
   it('background fences in-flight calls and refuses Host calls until foreground', async () => {

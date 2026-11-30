@@ -4,6 +4,7 @@ import type { PhosphorPlatform } from '@phosphor/shared/ipc'
 import { createBroker, type Broker } from '../bridge/broker'
 import type { DevicePorts } from '../bridge/device-effects'
 import { createOpsGuard } from '../bridge/ops-guard'
+import type { OwnerMarker } from '../bridge/owner-marker'
 import type { LinkTarget } from '../bridge/taps'
 import { NOT_PENDING, createExpoApprovals } from '../native/approvals/review'
 import type { ReviewUi } from '../native/approvals/session'
@@ -17,6 +18,8 @@ export interface WebShellPorts {
   socket(url: string): Promise<FrameSocket>
   /** `createBrokerStorage` over the app's document directory. */
   storage?: PreferenceStorage
+  /** `createOwnerMarker` over its own file in the app's document directory. */
+  ownerMarker?: OwnerMarker
   device: DevicePorts
   /** The native review sheet (`createReviewSheets().ui`, drawn by `ReviewModal`). */
   ui: ReviewUi
@@ -53,6 +56,7 @@ export function composeWebShell(runtime: NativeRuntime | null, ports: WebShellPo
     platform: ports.platform,
     socket: ports.socket,
     storage: ports.storage,
+    ownerMarker: ports.ownerMarker,
     device: ports.device,
     approvals,
     opsGuard: createOpsGuard(),

@@ -58,8 +58,12 @@ export const STREAM_TOO_LARGE = 'This answer is too large for the phone app.'
  */
 export function createOutbound(endpoint: RealmEndpoint, document: string, epoch: () => number) {
   let seq = 0
-  const emit = (text: string, message: () => NativeToRealm) =>
+  /** While held, texts wait here in order; a document change discards them with this outbound. */
+  let held: string[] | null = null
+  const deliver = (text: string, message: () => NativeToRealm) =>
     (endpoint.post ? endpoint.post(text) : endpoint.send(message())) !== false
+  const emit = (text: string, message: () => NativeToRealm) =>
+    held ? held.push(text) > 0 : deliver(text, message)
   function stream(text: string, first: number, at: number) {
     const bytes = new TextEncoder().encode(text)
     const size = MOBILE_BRIDGE_LIMITS.partBytes
@@ -103,6 +107,14 @@ export function createOutbound(endpoint: RealmEndpoint, document: string, epoch:
   return {
     document,
     send,
+    /** Nothing crosses until `flush`: the owner's marker is still being written. */
+    hold: () => void (held ??= []),
+    /** Delivers what was held, in order, stopping at the first refusal as `send` would. */
+    flush() {
+      const texts = held ?? []
+      held = null
+      for (const text of texts) if (!deliver(text, () => JSON.parse(text) as NativeToRealm)) break
+    },
     /** The next seq a broker-stamped message (Android Back) takes, consumed by the caller. */
     stamp(): { v: 1; document: string; epoch: number; seq: number } {
       return { v: 1, document, epoch: epoch(), seq: ++seq }

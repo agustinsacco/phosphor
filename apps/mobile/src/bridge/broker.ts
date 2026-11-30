@@ -15,6 +15,7 @@ import { createRealmLink, type CallPin, type LinkCore } from './realm-link'
 import type { OpsGuard } from './ops-guard'
 import { createInvokeRouter } from './router'
 import { phaseOf, transition, type Authority, type BrokerEffect } from './state'
+import { memoryOwnerMarker, type OwnerMarker } from './owner-marker'
 import { createPartition, type Slot } from './partition'
 import { createSuspension } from './suspend'
 import { createTaps, type LinkTarget } from './taps'
@@ -32,6 +33,8 @@ export interface BrokerDeps {
   socket(url: string): Promise<FrameSocket>
   /** Broker-side preference storage; absent keeps preferences in memory. */
   storage?: PreferenceStorage
+  /** The page-storage owner marker's durable file; absent clears page storage every launch. */
+  ownerMarker?: OwnerMarker
   device: DevicePorts
   /**
    * APPROVALS' `createExpoApprovals`: `review` answers the realm's `approval.review` and reads
@@ -43,7 +46,7 @@ export interface BrokerDeps {
   now?: () => number
 }
 
-export { REALM_NO_OWNER, REALM_OWNER_KEY } from './partition'
+export { REALM_NO_OWNER } from './partition'
 export { SUSPEND_GRACE_MS } from './suspend'
 const HAPTIC_MS = 100
 /** Capabilities the phone refuses are masked, so the shared UI hides their affordances. */
@@ -99,7 +102,8 @@ const signedIn = (a: Authority) => a.phase === 'registering' || a.phase === 'rea
 function createAuthorityLoop(deps: BrokerDeps, slot: Slot, composed: Composed | null) {
   const runtime = deps.runtime
   const authority = () => authorityOf(runtime)
-  const partition = createPartition(deps.storage, slot, runtime?.identity.sha256, authority)
+  const marker = deps.ownerMarker ?? memoryOwnerMarker()
+  const partition = createPartition(marker, slot, runtime?.identity.sha256, authority)
   const taps = createTaps(slot, authority, () => composed?.remote.hosts ?? null)
   let release = () => {}
   const restored = new Promise<void>((resolve) => (release = resolve))

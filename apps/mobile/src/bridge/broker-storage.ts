@@ -27,9 +27,9 @@ function readRecord(file: BrokerStorageFile): Map<string, string> {
 }
 
 /**
- * The broker's synchronous `PreferenceStorage` (R/preferences and the page-storage owner tag),
- * read once at start and written behind: one file write in flight, later changes coalesced
- * into the next. A failed write keeps memory for this launch; the next change writes again.
+ * The broker's synchronous `PreferenceStorage` (R/preferences, never the owner marker), read
+ * once at start and written behind: one file write in flight, later changes coalesced into the
+ * next. A failed write keeps memory for this launch; the next change writes again.
  */
 export function createBrokerStorage(file: BrokerStorageFile) {
   const data = readRecord(file)

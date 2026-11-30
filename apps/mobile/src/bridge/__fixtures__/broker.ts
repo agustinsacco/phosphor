@@ -5,7 +5,7 @@ import { CONTROL, TARGET, fakeFetch, nodeRandom, sessionBody } from '../../nativ
 import { enrolledHost, fakeSocketModule } from '../../native/__fixtures__/host'
 import { createNativeSocketOpener } from '../../native/native-socket'
 import { composeNativeRuntime } from '../../native/runtime'
-import { REALM_NO_OWNER, REALM_OWNER_KEY, createBroker, type BrokerDeps } from '../broker'
+import { REALM_NO_OWNER, createBroker, type BrokerDeps } from '../broker'
 import { fakeRealm, type FakeRealm } from './realm'
 
 export { fakeRealm, type FakeRealm } from './realm'
@@ -213,8 +213,8 @@ export function brokerWorld(
     runtime,
     platform: 'linux',
     socket: createNativeSocketOpener(native),
-    // A clean install's tag: tests that need absent or foreign tags pass their own.
-    storage: options.prefs ?? memoryPrefs({ [REALM_OWNER_KEY]: REALM_NO_OWNER }),
+    storage: options.prefs ?? memoryPrefs(),
+    // A clean install's marker: tests that need absent or foreign tags pass their own.
     ownerMarker: options.marker ?? fakeOwnerMarker(),
     now: () => clock.now,
     device: { confirmOpen: async () => false, openUrl: async () => {} },

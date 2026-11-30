@@ -1,6 +1,7 @@
 import { Directory, File, Paths } from 'expo-file-system'
 import { Alert, Linking } from 'react-native'
 import { createBrokerStorage } from '../bridge/broker-storage'
+import { createOwnerMarker } from '../bridge/owner-marker'
 import type { DevicePorts } from '../bridge/device-effects'
 
 /**
@@ -25,23 +26,39 @@ export const expoDevicePorts: DevicePorts = {
   },
 }
 
+/** `documentDirectory/phosphor/<name>`, created on first use. */
+function brokerFile(name: string) {
+  const folder = new Directory(Paths.document, 'phosphor')
+  folder.create({ idempotent: true, intermediates: true })
+  const file = new File(folder, name)
+  return {
+    get exists() {
+      return file.exists
+    },
+    textSync: () => file.textSync(),
+    write: (text: string) => file.write(text),
+  }
+}
+
 /**
  * Broker storage in `documentDirectory/phosphor/broker-prefs.json` (contract §3.5), or
- * undefined when the file can't be opened: the broker then keeps preferences in memory and
- * clears page storage once per launch (fail closed).
+ * undefined when the file can't be opened: the broker then keeps preferences in memory.
  */
 export function openBrokerStorage() {
   try {
-    const folder = new Directory(Paths.document, 'phosphor')
-    folder.create({ idempotent: true, intermediates: true })
-    const file = new File(folder, 'broker-prefs.json')
-    return createBrokerStorage({
-      get exists() {
-        return file.exists
-      },
-      textSync: () => file.textSync(),
-      write: (text) => file.write(text),
-    })
+    return createBrokerStorage(brokerFile('broker-prefs.json'))
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The page-storage owner marker in its own file, `documentDirectory/phosphor/realm-owner`, or
+ * undefined when it can't be opened: the broker then clears page storage once per launch.
+ */
+export function openOwnerMarker() {
+  try {
+    return createOwnerMarker(brokerFile('realm-owner'))
   } catch {
     return undefined
   }

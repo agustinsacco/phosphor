@@ -361,6 +361,9 @@ export function createRealmLink(endpoint: RealmEndpoint, core: LinkCore) {
       s.forwarder?.reset()
     },
     release,
+    /** The owner's marker is being written: the adopted document receives nothing yet. */
+    hold: () => s.out?.hold(),
+    flush: () => s.out?.flush(),
     send: (body: Parameters<Outbound['send']>[0]) => s.out?.send(body),
     enqueue,
     /** The adopted document, or null while none is admitted. */
