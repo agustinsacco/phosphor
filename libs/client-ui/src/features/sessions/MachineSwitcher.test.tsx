@@ -9,12 +9,8 @@ import { useRemoteComposer, rememberRemoteRepository } from '@/features/home/rem
 import { requestReveal, remoteLaneGroupKey } from './laneReveal'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import {
-  MachineSwitcher,
-  MachineLabelLine,
-  OtherMachinesActivity,
-  otherMachineActivity,
-} from './MachineSwitcher'
+import { MachineSwitcher, MachineLabelLine, OtherMachinesActivity } from './MachineSwitcher'
+import { otherMachineActivity } from './machineIdentity'
 import { RemoteLanes } from './RemoteLanes'
 import { stubSidebarPhosphor } from './__fixtures__/sidebarHarness'
 import { useMachinesStore } from '@/stores/machines'
@@ -334,7 +330,8 @@ it('labels each elsewhere signal and gives the cluster a readable breakdown, wit
   expect(cluster.querySelector('[aria-label="1 need you"]')).not.toBeNull()
   expect(cluster.textContent).not.toContain('!')
   click('Machine filter')
-  expect(container.querySelector('[role=listbox]')?.textContent).not.toContain('default')
+  // The open list is a portal on the document now, no longer inside the sidebar.
+  expect(document.querySelector('[role=listbox]')?.textContent).not.toContain('default')
 })
 
 it('notice reveal expands the Host repository and clears its search', () => {

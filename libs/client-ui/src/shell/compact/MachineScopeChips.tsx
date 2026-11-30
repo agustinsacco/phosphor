@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { TooltipButton } from '@/components/Tooltip'
-import { MachineDot } from '@/features/sessions/MachineSwitcher'
+import { MachineDot } from '@/features/sessions/machineIdentity'
 import { useNavigation } from '@/navigation/Navigation'
 import { usePlatform } from '@/platform/Platform'
 import { useMachinesStore } from '@/stores/machines'

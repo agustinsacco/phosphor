@@ -150,7 +150,16 @@ divider, a “Lanes on” caption and a bordered field with the selected machine
 status dot, name and state in words (“Idle”, “2 running”, reachability). It is
 a picker, not a nav row, so it never uses the Machines page icon. Opening it
 asks for the machine directory if this run has not loaded it, and its header
-reads “Loading…” until the list arrives. The local
+reads “Loading…” until the list arrives. Each row is one line: the machine's
+mark, its name, and its state right-aligned where the closed field puts it, so
+the list and the field agree. The list has no fixed size, so its box is the
+anchored `PopupMenu` (`escapeContainer`), like the branch menu in the home
+composer: it caps at the room the window has left under the
+field and opens above when that room runs out. A box that only asked for
+`max-h-[70vh]` put its last rows under the window's bottom edge, **All
+machines** and `+ Add machine` first, with nothing to say the list went on.
+`MachineScopeMenu.tsx` owns the list; the marks and the state words it shares
+with the rest of the UI live in `machineIdentity.tsx`. The local
 machine is named in its platform's word everywhere in the UI: **This Mac** on
 macOS and **This computer** on Linux (`localMachineLabel`,
 `lib/localMachine.ts`); these docs call it This Mac. Each window

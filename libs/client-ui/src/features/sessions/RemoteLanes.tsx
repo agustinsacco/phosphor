@@ -1,6 +1,7 @@
 import { orderedHostIds } from '@/stores/localServiceScope'
 import { RemoteHostLanes } from './RemoteHostLanes'
-import { MachineLabelLine, machineStateText } from './MachineSwitcher'
+import { MachineLabelLine } from './MachineSwitcher'
+import { machineStateText } from './machineIdentity'
 import { WorkspaceGroupSkeletons } from './SidebarPrimitives'
 export { LAST_FOLDER_REFUSAL } from './RemoteRepositoryRemoval'
 import { useMachinesStore } from '@/stores/machines'
