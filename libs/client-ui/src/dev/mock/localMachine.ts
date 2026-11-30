@@ -20,6 +20,11 @@ const SCENARIOS: Record<string, LocalMachineStatus> = {
     migration: 'not-needed',
     install: { state: 'installed', version: '0.2.116' },
   },
+  'installed-older': {
+    mode: 'in-app',
+    migration: 'not-needed',
+    install: { state: 'installed', version: '0.2.116', latest: '0.2.120' },
+  },
   locked: {
     mode: 'daemon',
     migration: 'not-needed',

@@ -52,12 +52,21 @@ export type DaemonInstallStatus =
   | { state: 'idle' }
   | { state: 'checking' }
   | { state: 'waiting'; reason: ReleaseWait; detail: string }
-  | { state: 'blocked'; reason: DaemonBlock; detail: string; pid?: number; installed?: string }
+  | {
+      state: 'blocked'
+      reason: DaemonBlock
+      detail: string
+      pid?: number
+      installed?: string
+      latest?: string
+    }
   | { state: 'installing'; step: 'download' | 'setup'; version?: string }
   | { state: 'failed'; detail: string }
   | {
       state: 'installed'
       version: string
+      /** The manifest's newer release, when Desktop kept an older one that was set up. */
+      latest?: string
       /** Desktop calls the service by this absolute path, never through PATH. */
       program: string
       machineId: string
@@ -297,7 +306,7 @@ export async function attemptDaemonInstall(
         return blocked(
           'needs-update',
           `Phosphor service ${existing.version} must update to ${release.version} first.`,
-          { installed: existing.version },
+          { installed: existing.version, latest: release.version },
         )
       version = existing.version
     } else {
@@ -305,7 +314,10 @@ export async function attemptDaemonInstall(
       await installRelease(ports, release, artifact, signal)
     }
     report({ state: 'installing', step: 'setup', version })
-    return await runSetup(ports, key.key, pi, version, signal)
+    const done = await runSetup(ports, key.key, pi, version, signal)
+    return done.state === 'installed' && isNewerVersion(release.version, version)
+      ? { ...done, latest: release.version }
+      : done
   } catch (error) {
     return { state: 'failed', detail: errorText(error) }
   }

@@ -224,6 +224,11 @@ export interface LocalServiceInstall {
   /** While installing: downloading the release, or running its setup. */
   step?: 'download' | 'setup'
   version?: string
+  /**
+   * The newest release Desktop's signed manifest offers, when it is newer than
+   * `version`: an installed service Desktop kept, or one that must update first.
+   */
+  latest?: string
   detail?: string
 }
 

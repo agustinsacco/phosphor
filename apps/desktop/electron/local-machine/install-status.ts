@@ -19,9 +19,19 @@ export function installView(status: DaemonInstallStatus): LocalServiceInstall | 
         ...(status.version && { version: status.version }),
       }
     case 'installed':
-      return { state: 'installed', version: status.version }
-    case 'waiting':
+      return {
+        state: 'installed',
+        version: status.version,
+        ...(status.latest && { latest: status.latest }),
+      }
     case 'blocked':
+      return {
+        state: 'blocked',
+        detail: status.detail,
+        ...(status.installed && { version: status.installed }),
+        ...(status.latest && { latest: status.latest }),
+      }
+    case 'waiting':
     case 'failed':
       return { state: status.state, detail: status.detail }
   }

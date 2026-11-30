@@ -24,13 +24,13 @@ export function serviceVersions(
   desktop: string | null | undefined,
   latest: string | undefined,
 ): ServiceVersions {
+  const install = status.install
   const installed =
-    status.mode === 'in-app' && status.install?.state === 'installed'
-      ? status.install.version
-      : undefined
+    install?.state === 'installed' || install?.state === 'blocked' ? install.version : undefined
+  const newest = install?.latest ?? latest
   const service =
     status.serviceVersion ?? installed ?? (status.mode === 'daemon' ? 'Unknown' : undefined)
-  return { desktop, service, latest: latest && latest !== service ? latest : undefined }
+  return { desktop, service, latest: newest && newest !== service ? newest : undefined }
 }
 
 function Versions({ versions }: { versions: ServiceVersions }) {
@@ -44,7 +44,7 @@ function Versions({ versions }: { versions: ServiceVersions }) {
     rows.push([
       'Latest service',
       <span key="latest" className="text-warning">
-        {versions.latest} · update available under Software
+        {versions.latest} · newer than the installed service
       </span>,
     ])
   return (
@@ -78,7 +78,7 @@ function Part({
       {part.details && (
         <details className="text-text-secondary text-sm">
           <TooltipSummary>Details</TooltipSummary>
-          {part.details.step}: {part.details.code}
+          <span className="font-mono">{part.details}</span>
         </details>
       )}
     </>

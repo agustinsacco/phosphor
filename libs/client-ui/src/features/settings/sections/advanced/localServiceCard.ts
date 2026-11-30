@@ -11,6 +11,7 @@ import {
   refusalCause,
   waitingLanesLine,
 } from '@/lib/localMachineNotice'
+import { installFailureCause } from './installFailureCause'
 
 /**
  * Settings → Advanced → Phosphor service as one status card: a headline for the
@@ -29,7 +30,8 @@ export interface ServiceCardPart {
   /** What the user can do about it, in a sentence. */
   fix?: string
   buttons: ServiceCardButton[]
-  details?: { step: string; code: string }
+  /** The raw step and code, or installer text, behind the **Details** disclosure. */
+  details?: string
 }
 
 export interface ServiceCardView extends ServiceCardPart {
@@ -48,6 +50,8 @@ const EXPORT = act('export-diagnostics', 'Export diagnostics')
 const IN_DESKTOP = 'Lanes run in Desktop for now'
 const ON_SERVICE = 'Lanes run on the Phosphor service'
 const inDesktop = () => `${localMachineLabel()} keeps running its lanes in Desktop.`
+const stepCode = (failure: LocalMachineStatus['failure']) =>
+  failure ? `${failure.step}: ${failure.code}` : undefined
 const RETRY_THEN_RESTART = 'Press Retry, then restart Phosphor to try again.'
 
 type View = ServiceCardView
@@ -81,33 +85,54 @@ function installView(install: LocalServiceInstall | undefined, locked: boolean):
       return view('attention', 'Ready to move lanes to the Phosphor service', {
         why: [
           `Phosphor service${version} is installed. ${localMachineLabel()} moves its lanes to it the next time Phosphor starts.`,
+          ...(install.latest
+            ? [`${install.latest} is newer. Once lanes move, update it under Advanced → Software.`]
+            : []),
         ],
         fix: 'Restart Phosphor to move them now.',
         buttons: [RESTART],
       })
     case 'failed':
-      return view('attention', 'Couldn’t set up the Phosphor service', {
-        why: [
-          `Couldn’t set up the Phosphor service: ${(install.detail ?? 'unknown error').replace(/\.$/, '')}.`,
-          ...(locked ? [] : [inDesktop()]),
-        ],
-        fix: locked
-          ? 'Fix the cause above if you can, then press Retry.'
-          : 'Fix the cause above if you can. Phosphor tries again later; restart Phosphor to try now.',
-        buttons: locked ? [] : [RESTART],
-      })
+      return failedInstallView(install.detail ?? 'unknown error', locked)
     case 'waiting':
     case 'blocked':
-      return install.detail
-        ? view('working', IN_DESKTOP, {
-            why: [install.detail],
-            fix: 'Phosphor tries again later.',
-            buttons: [],
-          })
-        : null
+      return install.detail ? waitingInstallView(install.detail, locked) : null
     default:
       return null
   }
+}
+
+/** The headline once, then the cause in plain words; a known cause keeps the raw text under Details. */
+function failedInstallView(detail: string, locked: boolean): View {
+  const known = installFailureCause(detail)
+  const meanwhile = locked ? [] : [inDesktop()]
+  return view('attention', 'Couldn’t set up the Phosphor service', {
+    why: [known?.cause ?? `The installer reported: ${detail.replace(/\.$/, '')}.`, ...meanwhile],
+    fix:
+      known?.fix ??
+      (locked
+        ? 'Fix the cause above if you can, then press Retry.'
+        : 'Fix the cause above if you can. Phosphor tries again later; restart Phosphor to try now.'),
+    buttons: locked || known?.restart === false ? [] : [RESTART],
+    ...(known ? { details: detail } : {}),
+  })
+}
+
+/** Setup waits on something outside Phosphor (a release, pi, the key, another install). */
+function waitingInstallView(detail: string, locked: boolean): View {
+  const known = installFailureCause(detail)
+  if (!known)
+    return view('working', IN_DESKTOP, {
+      why: [detail],
+      fix: 'Phosphor tries again later.',
+      buttons: [],
+    })
+  return view('attention', IN_DESKTOP, {
+    why: [known.cause],
+    fix: known.fix,
+    buttons: locked || !known.restart ? [] : [RESTART],
+    details: detail,
+  })
 }
 
 /** Packaged builds: This Mac runs no lanes in Desktop until they move to the service. */
@@ -122,8 +147,11 @@ function lockedView(status: LocalMachineStatus): View {
   const install = installView(status.install, true)
   return view(install?.tone === 'attention' ? 'attention' : 'working', 'Waiting for setup', {
     why: [...why, ...(install?.why ?? ['Setting up the Phosphor service…'])],
-    fix: install?.fix ?? 'Press Retry if setup seems stuck.',
+    fix: install?.details
+      ? `${install.fix} Or press Retry to try again now.`
+      : (install?.fix ?? 'Press Retry if setup seems stuck.'),
     buttons: [RETRY],
+    ...(install?.details ? { details: install.details } : {}),
   })
 }
 
@@ -133,7 +161,7 @@ function refusalView(status: LocalMachineStatus): View {
     why: [refusalCause(status.refusal!), inDesktop()],
     fix: 'Once it’s fixed, press Retry, then restart Phosphor. Otherwise Phosphor checks again a day later.',
     buttons: [RETRY, EXPORT],
-    details: status.failure,
+    details: stepCode(status.failure),
   })
 }
 
@@ -224,7 +252,7 @@ function movingView(status: LocalMachineStatus): View | null {
         ],
         fix: `${RETRY_THEN_RESTART} If it fails again, export diagnostics and report it.`,
         buttons: [RETRY, EXPORT],
-        details: status.failure,
+        details: stepCode(status.failure),
       })
     case 'consent-needed':
       return consentView(status)
@@ -242,7 +270,7 @@ function movingView(status: LocalMachineStatus): View | null {
           ],
           fix: 'Phosphor tries again when it restarts. If it keeps failing, export diagnostics and report it.',
           buttons: [RESTART, EXPORT],
-          details: status.failure,
+          details: stepCode(status.failure),
         })
       return view('working', 'Moving lanes to the Phosphor service', { why: [setup], buttons: [] })
     case 'running':
