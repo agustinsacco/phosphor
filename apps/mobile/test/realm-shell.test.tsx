@@ -3,7 +3,7 @@ import { BackHandler, Platform } from 'react-native'
 import { createRoot } from 'test-renderer'
 import type { NativeToRealm, RealmToNative } from '@phosphor/shared/mobile-bridge'
 import { RealmShell } from '../src/shell/RealmShell'
-import type { Broker, RealmEndpoint } from '../src/shell/realm-types'
+import type { Broker, RealmEndpoint } from '../src/bridge/broker'
 
 type ViewProps = {
   onRealmMessage(event: { nativeEvent: { text: string } }): void
@@ -55,7 +55,7 @@ function fakeBroker() {
   const received: RealmToNative[] = []
   const disconnects = jest.fn()
   const admit = { value: true }
-  const broker: Broker = {
+  const broker: Pick<Broker, 'connect' | 'backRequest'> = {
     connect(endpoint) {
       endpoints.push(endpoint)
       endpoint.onMessage((message) => {
@@ -80,7 +80,7 @@ const text = (root: Root, role: string) =>
     .concat(byRole(root, role)!.children.filter((c): c is string => typeof c === 'string'))
     .join('')
 
-async function mount(broker: Broker) {
+async function mount(broker: Pick<Broker, 'connect' | 'backRequest'>) {
   const root = createRoot()
   await act(async () => root.render(<RealmShell broker={broker} />))
   return root
@@ -129,6 +129,20 @@ it('only a Back reply the broker admits can leave the app', async () => {
   fake.admit.value = true
   mockViews.at(-1)!.onRealmMessage({ nativeEvent: { text: backResult(false) } })
   expect(exit).toHaveBeenCalledTimes(1)
+  await act(async () => root.unmount())
+})
+
+it('a native document start reaches the broker, once per load and only for the current view', async () => {
+  const fake = fakeBroker()
+  const root = await mount(fake.broker)
+  const starts = jest.fn()
+  fake.endpoints[0]!.onDocumentStart(starts)
+  await act(async () => mockViews.at(-1)!.onRealmState({ nativeEvent: { state: 'loading' } }))
+  expect(starts).toHaveBeenCalledTimes(1)
+  // A load start is not a failure: the same document stays connected.
+  expect(fake.disconnects).not.toHaveBeenCalled()
+  await act(async () => mockViews.at(-1)!.onRealmState({ nativeEvent: { state: 'loading' } }))
+  expect(starts).toHaveBeenCalledTimes(2)
   await act(async () => root.unmount())
 })
 
