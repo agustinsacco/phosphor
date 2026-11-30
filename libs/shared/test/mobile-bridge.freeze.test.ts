@@ -120,9 +120,11 @@ describe('mobile bridge v1 literal baseline', () => {
     const result = { type: 'result', replyTo: 2, status: 'ok', value: { status } }
     const decoded = decodeNativeMessage(encode(result))
     expect(decoded.ok).toBe(true)
-    expect(
-      decoded.ok && Object.keys((decoded.message as { value: { status: object } }).value.status),
-    ).toEqual(['constructor', '__proto__', 'prototype'])
+    const value =
+      decoded.ok && decoded.message.type === 'result' && decoded.message.status === 'ok'
+        ? (decoded.message.value as { status: object })
+        : null
+    expect(value && Object.keys(value.status)).toEqual(['constructor', '__proto__', 'prototype'])
     const events = { type: 'events', events: [{ topic: 'hosts', args: [{ constructor: 1 }] }] }
     expect(decodeNativeMessage(encode(events)).ok).toBe(true)
     expect(decodeRealmMessage(encode({ type: 'invoke', channel: 'x', args: [status] }))).toEqual(
