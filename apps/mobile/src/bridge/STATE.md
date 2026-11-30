@@ -56,8 +56,10 @@ own child frames' messages. Outgoing JSON is passed as data on both platforms.
 
 The RN view exposes a typed `send(message)` which returns false when there is no
 usable endpoint. Its `onMessage` callback returns whether the broker admitted the
-fence; only an admitted, correlated `back.result` can exit the Android app. No
-reply after a second signals `stalled`; the broker can recover by remounting.
+fence; only an admitted, correlated `back.result` at the Back's own epoch can exit
+the Android app. A correlated reply across a lifecycle fence (refused at the old epoch,
+or stamped with the new one) cancels the Back without exiting. No reply after a second
+signals `stalled`; the broker can recover by remounting.
 
 ## Broker
 

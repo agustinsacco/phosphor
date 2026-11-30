@@ -91,16 +91,16 @@ function useRealmBack(
     }
   }, [])
 
-  function reply(message: Extract<RealmToNative, { type: 'back.result' }>) {
+  /**
+   * The page answered this Back: it is alive, so the Back is settled. Only a reply the broker
+   * admitted at the request's own epoch may exit; one across a lifecycle fence (refused at the
+   * old epoch, or stamped with the new one) cancels the Back instead.
+   */
+  function reply(message: Extract<RealmToNative, { type: 'back.result' }>, admitted: boolean) {
     const request = pending.current?.message
-    if (
-      request?.seq !== message.replyTo ||
-      request.document !== message.document ||
-      request.epoch !== message.epoch
-    )
-      return
+    if (request?.seq !== message.replyTo || request.document !== message.document) return
     clearBack()
-    if (!message.handled) BackHandler.exitApp()
+    if (admitted && request.epoch === message.epoch && !message.handled) BackHandler.exitApp()
   }
 
   return { clearBack, reply }
@@ -133,8 +133,8 @@ export function RealmHost({
     const decoded = decodeRealmMessage(raw)
     if (!decoded.ok) return onWireError(decoded.reason)
     const message = decoded.message
-    if (!onMessage(message) || message.type !== 'back.result') return
-    reply(message)
+    const admitted = onMessage(message)
+    if (message.type === 'back.result') reply(message, admitted)
   }
 
   return (
