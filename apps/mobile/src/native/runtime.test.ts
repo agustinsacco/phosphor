@@ -89,6 +89,7 @@ function setup(options: { nativePush?: boolean } = {}) {
   }
   return {
     runtime: composeNativeRuntime(ports),
+    ports,
     t,
     native,
     calls,
@@ -100,6 +101,11 @@ function setup(options: { nativePush?: boolean } = {}) {
 }
 
 describe('composeNativeRuntime', () => {
+  it("exposes its Host socket opener, so the broker dials through the composition root's port", () => {
+    const { runtime, ports } = setup()
+    expect(runtime.socket).toBe(ports.socket)
+  })
+
   it('signs in, registers the client, and reaches a verified ready Host over the native socket', async () => {
     const s = setup()
     await s.runtime.account.restore()
