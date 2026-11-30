@@ -30,7 +30,7 @@ aab=app/build/outputs/bundle/release/app-release.aab
 signature=$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$apk")
 grep -qx 'Number of signers: 1' <<< "$signature"
 # New SDK tools label the certificate by scheme (e.g. "V2 Signer"), not just by number.
-actual=$(sed -nE 's/^(V[0-9.]+ Signer( #[0-9]+)?|Signer #[0-9]+) certificate SHA-256 digest: ([0-9a-f]+)$/\3/p' \
+actual=$(sed -nE 's/^(V[0-9.]+ Signer( #[0-9]+)?|Signer #[0-9]+):? certificate SHA-256 digest: ([0-9a-f]+)$/\3/p' \
   <<< "$signature" | sort -u)
 [[ "$actual" == "$expected" ]] || { echo '::error::APK certificate does not match the release key'; exit 1; }
 echo "APK certificate SHA-256: $actual"
