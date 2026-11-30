@@ -67,7 +67,7 @@ it.each(secretNames)('fails closed and does not print credentials if %s is absen
   expect(result.stdout + result.stderr).not.toContain('fixture-secret')
 })
 
-it.each(['V2 Signer', 'Signer #1'])(
+it.each(['V2 Signer:', 'Signer #1'])(
   'verifies the expected SDK certificate format: %s',
   (prefix) => {
     const script = resolve('apps/mobile/scripts/sign-android.sh')
