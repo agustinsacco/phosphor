@@ -278,3 +278,14 @@ it('says the service runs the lanes once it is ready', async () => {
   expect(el.textContent).toContain('Phosphor service1.2.3')
   expect(el.querySelectorAll('button')).toHaveLength(0)
 })
+
+it('lists the newest service release beside the installed one, flagged as an update', async () => {
+  current = {
+    mode: 'in-app',
+    migration: 'not-needed',
+    install: { state: 'installed', version: '0.2.116', latest: '0.2.120' },
+  }
+  await show()
+  expect(el.textContent).toContain('Phosphor service0.2.116')
+  expect(el.textContent).toContain('Latest service0.2.120 · newer than the installed service')
+})

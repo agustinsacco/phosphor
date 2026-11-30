@@ -20,6 +20,27 @@ describe('installView', () => {
       launcher: 'created',
     }
     expect(installView(installed)).toEqual({ state: 'installed', version: '0.2.93' })
+    expect(installView({ ...installed, latest: '0.2.120' })).toEqual({
+      state: 'installed',
+      version: '0.2.93',
+      latest: '0.2.120',
+    })
+  })
+  it('names the installed and newest release when the service must update first', () => {
+    expect(
+      installView({
+        state: 'blocked',
+        reason: 'needs-update',
+        detail: 'Phosphor service 1.0.0 must update to 1.2.3 first.',
+        installed: '1.0.0',
+        latest: '1.2.3',
+      }),
+    ).toEqual({
+      state: 'blocked',
+      detail: 'Phosphor service 1.0.0 must update to 1.2.3 first.',
+      version: '1.0.0',
+      latest: '1.2.3',
+    })
   })
   it('keeps the reason a setup is waiting, blocked or failed', () => {
     expect(installView({ state: 'failed', detail: 'pi: env: node' })).toEqual({

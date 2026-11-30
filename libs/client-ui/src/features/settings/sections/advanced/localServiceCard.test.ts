@@ -79,3 +79,41 @@ it('names this Mac on macOS', () => {
   expect(text(inApp)).toContain('This Mac keeps running its lanes in Desktop.')
   expect(readyView().why[0]).toContain('runs this Mac’s lanes')
 })
+
+it('a failed install: the headline once, then the cause in plain words, the raw text under Details', () => {
+  on('linux')
+  const detail = 'pi: pi --version failed: env: node: No such file'
+  const view = migrationView({ ...inApp, install: { state: 'failed', detail } })!
+  expect(view.headline).toBe('Couldn’t set up the Phosphor service')
+  expect(view.why[0]).not.toContain('Couldn’t set up')
+  expect(view.why[0]).toMatch(/^pi can’t find Node.js/)
+  expect(view.fix).toContain('Then restart Phosphor.')
+  expect(view.buttons).toEqual([{ kind: 'restart' }])
+  expect(view.details).toBe(detail)
+  const unknown = migrationView({ ...inApp, install: { state: 'failed', detail: 'disk full' } })!
+  expect(unknown.why[0]).toBe('The installer reported: disk full.')
+  expect(unknown.fix).toContain('Phosphor tries again later')
+  expect(unknown.details).toBeUndefined()
+})
+
+it('a locked setup that failed on a known cause says that cause, and still offers Retry', () => {
+  on('linux')
+  const view = migrationView({
+    ...STATES.locked!,
+    install: { state: 'failed', detail: 'systemctl --user: no user session' },
+  })!
+  expect(view.why.join(' ')).toContain('user session')
+  expect(view.fix).toContain('loginctl enable-linger $USER')
+  expect(view.buttons).toEqual([{ kind: 'action', action: 'retry-migration', label: 'Retry' }])
+})
+
+it('an installed service older than the newest release says it updates under Software once lanes move', () => {
+  on('linux')
+  const view = migrationView({
+    ...inApp,
+    install: { state: 'installed', version: '0.2.116', latest: '0.2.120' },
+  })!
+  expect(view.why.join(' ')).toContain(
+    '0.2.120 is newer. Once lanes move, update it under Advanced → Software.',
+  )
+})

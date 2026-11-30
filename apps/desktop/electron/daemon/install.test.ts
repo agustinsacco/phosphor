@@ -108,9 +108,11 @@ describe('attemptDaemonInstall', () => {
     m.mirror.publish()
     for (const name of readdirSync(m.mirror.assets).filter((n) => n.endsWith('.tar.gz')))
       rmSync(join(m.mirror.assets, name))
+    // The newer release stays known: the card offers it under Software once lanes move.
     expect(await attemptDaemonInstall(m.ports, signal())).toMatchObject({
       state: 'installed',
       version: '1.2.0',
+      latest: '1.2.3',
     })
     expect(setupArgs(m.roots.home)).toContain('--standby')
   })
@@ -123,6 +125,7 @@ describe('attemptDaemonInstall', () => {
       state: 'blocked',
       reason: 'needs-update',
       installed: '1.0.0',
+      latest: '1.2.3',
     })
     expect(existsSync(join(m.roots.home, 'setup-args'))).toBe(false)
   })
