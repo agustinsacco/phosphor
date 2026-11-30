@@ -6,7 +6,7 @@ html[data-form-factor='compact'] {
   --text-base: 1rem;
   --text-lg: 1.125rem;
   --text-xl: 1.3125rem;
-  --compact-chat-font-size: 1rem;
+  --compact-chat-font-size: max(1rem, calc(var(--px-chat-font-size) + 1.5px));
 }
 [data-form-factor='compact'] body {
   font-size: var(--text-base);
@@ -30,7 +30,7 @@ html[data-form-factor='compact'] {
   font-size: var(--text-lg);
   line-height: 1;
 }
-[data-form-factor='compact'] .lane-row-copy > :first-child:not(input) {
+[data-form-factor='compact'] .lane-row > .min-w-0.flex-1 > :first-child:not(input) {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;

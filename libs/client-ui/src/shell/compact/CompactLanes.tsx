@@ -16,6 +16,8 @@ import '@/features/home/remoteStart.css'
 import { Button } from '@/components/form'
 import { UpdatesFooter } from '@/features/updates/UpdatesFooter'
 import { usePlatform } from '@/platform/Platform'
+import { NewLaneAction } from './NewLaneAction'
+import { PaletteButton } from '@/components/PaletteButton'
 import { MachineScopeChips } from './MachineScopeChips'
 
 /** The browser's lane list for one machine, or every machine's lists: Desktop's sidebar lists. */
@@ -26,7 +28,18 @@ export function CompactLanes({ machine }: { machine?: string }): React.JSX.Eleme
   // A phone has no sidebar footer: its machine update row sits under the machine scope.
   const compact = usePlatform().formFactor === 'compact'
   return (
-    <PageShell title="Lanes" dismissible={false}>
+    <PageShell
+      title="Lanes"
+      dismissible={false}
+      actions={
+        compact && machine ? (
+          <>
+            <PaletteButton />
+            <NewLaneAction />
+          </>
+        ) : undefined
+      }
+    >
       <MachineScopeChips machine={machine} />
       <PageBody>
         {compact && <UpdatesFooter />}

@@ -18,7 +18,7 @@ export function CompactLaneSubtitle({
   return (
     <span className="compact-row-meta">
       <span>{[hostId && machineLabel(hostId), repository].filter(Boolean).join(' · ')}</span>
-      {time && <span> · {time}</span>}
+      {time && <span data-segment="time"> · {time}</span>}
     </span>
   )
 }

@@ -129,9 +129,9 @@ it('keeps Desktop lightbox markup image-only', () => {
   expect(container.firstElementChild?.tagName).toBe('IMG')
 })
 
-it('the phone app, which cannot keep files, offers no Save image', () => {
+it('a client without saving offers no Save image', () => {
   vi.useFakeTimers()
-  render(EXPO_PLATFORM)
+  render({ ...EXPO_PLATFORM, saveFiles: false })
   const trigger = container.querySelector('button')!
   const down = new MouseEvent('pointerdown', { bubbles: true, clientX: 20, clientY: 20 })
   Object.defineProperty(down, 'pointerType', { value: 'touch' })

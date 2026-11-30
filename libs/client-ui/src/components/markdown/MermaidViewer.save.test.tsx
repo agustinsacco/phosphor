@@ -80,13 +80,13 @@ it('a browser shows Download SVG and downloads the diagram, with no native chann
   click.mockRestore()
 })
 
-it('the phone app, which cannot keep files, offers no SVG save', async () => {
+it('a client without saving offers no SVG save', async () => {
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
   await act(async () =>
     root.render(
-      <PlatformProvider value={EXPO_PLATFORM}>
+      <PlatformProvider value={{ ...EXPO_PLATFORM, saveFiles: false }}>
         <MermaidViewer
           svg='<svg viewBox="0 0 10 10"><g/></svg>'
           code="graph TD"

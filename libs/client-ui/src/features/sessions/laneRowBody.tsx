@@ -35,7 +35,7 @@ export function laneRowBody({
     <>
       {indicator}
       {marker}
-      <span className="lane-row-copy min-w-0 flex-1">
+      <span className="min-w-0 flex-1">
         {title}
         <span className={subtitleClassName}>{subtitle}</span>
       </span>
