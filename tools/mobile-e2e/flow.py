@@ -16,6 +16,8 @@ HERE = Path(__file__).resolve().parent
 DEVICE = HERE / 'device.sh'
 PKG = 'works.phosphor.mobile.qa'
 EMPTY_HOME = 'No lanes yet. Start one with New lane.'
+# The broker's refusal of a Host call while the phone is offline (src/bridge/realm-link.ts).
+NOT_SENT = 'Not sent: the phone was offline or in the background.'
 WEBVIEW = 'android.webkit.WebView'
 STATE = Path(subprocess.check_output([DEVICE, 'state'], text=True).strip())
 OUT = STATE / 'evidence' / time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())
@@ -50,14 +52,14 @@ def labels(node):
     return node['text'], node['content-desc'], node['resource-id']
 
 
-def match(label, *, gone=False, prefix=False, native=False, timeout=45):
+def match(label, *, gone=False, prefix=False, contains=False, native=False, timeout=45):
     """A node by its visible or accessibility label. `native` needs a window with no WebView:
     the trusted review is a system modal above the realm, never part of the page."""
     until = time.monotonic() + timeout
     while time.monotonic() < until:
         nodes = tree()
         hits = [n for n in nodes if any(v == label or (prefix and v.startswith(label))
-                                        for v in labels(n))]
+                                        or (contains and label in v) for v in labels(n))]
         if native and any(n['class'] == WEBVIEW for n in nodes):
             hits = []
         if gone and nodes and not hits:
@@ -124,6 +126,39 @@ def launch(cold=False):
         raise AssertionError('Activity did not launch')
     total = re.search(r'TotalTime:\s*(\d+)', result)
     note('activity-start', cold=cold, androidMs=int(total[1]) if total else None)
+
+
+def airplane(enabled):
+    shell('cmd', 'connectivity', 'airplane-mode', 'enable' if enabled else 'disable')
+
+
+def network_back(timeout=30):
+    until = time.monotonic() + timeout
+    while time.monotonic() < until:
+        if 'Active default network: none' not in shell('dumpsys', 'connectivity'):
+            return
+        time.sleep(.4)
+    raise AssertionError('Network did not return')
+
+
+def offline_create_is_not_sent():
+    """Offline, the broker sends nothing to the Host: the page is told, and the lane never exists
+    (Home later lists exactly one). Back online, the next create dials a fresh Host session."""
+    try:
+        airplane(True)
+        # The native lifecycle hears the network drop asynchronously; give it a moment.
+        time.sleep(3)
+        type_into_field('Offline%slane')
+        back()
+        keyboard(False, 'Back did not dismiss keyboard')
+        tap('Start lane')
+        match(NOT_SENT, contains=True)
+        shot('offline-not-sent')
+    finally:
+        airplane(False)
+    network_back()
+    back()
+    match('Start lane')
 
 
 def back():
@@ -208,6 +243,7 @@ def run():
     shot('cold-restored')
     tap('New lane')
     match('Start lane')
+    offline_create_is_not_sent()
     type_into_field('QA%slane')
     keyboard(True, 'Keyboard did not appear')
     shot('keyboard')

@@ -31,8 +31,9 @@ python3 "$here/flow.py"
   and the checkout's root install (never `apps/web`), and fails if it produced no
   `index.html`.
 - `flow.py` drives the shared compact shell inside the WebView through Android's
-  accessibility tree: sign-in, Home, a cold restore, New lane with the keyboard, an
-  approval the page hands to the native review sheet (`match(..., native=True)` requires
+  accessibility tree: sign-in, Home, a cold restore, New lane with the keyboard, a lane
+  started offline that the broker refuses to send (and Home later lists only the lane
+  started back online), an approval the page hands to the native review sheet (`match(..., native=True)` requires
   that no WebView is on screen), a prompt and its reply, Android Back through the page
   history and out of the app, and a second account's isolation.
 - `bench/` compares the PWA's latency with the realm's on the owned device
