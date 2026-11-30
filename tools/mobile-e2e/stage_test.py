@@ -53,6 +53,16 @@ class StageTest(unittest.TestCase):
             result, _ = self.stage(scratch, {'E2E_SHELL': 'WEB'})
             self.assertNotEqual(result.returncode, 0)
 
+    def test_the_peer_keeps_its_machine_identity_across_directory_reads(self):
+        # A changed enrolledAt is a re-enrolled machine: the client drops its Host connection,
+        # and a native review open across a directory poll ends 'changed' (device audit N01).
+        with TemporaryDirectory() as scratch:
+            result, app = self.stage(scratch)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            peer = (app / 'src/native/qa-peer.ts').read_text()
+            self.assertNotIn('enrolledAt: time', peer)
+            self.assertIn('enrolledAt: enrolled', peer)
+
 
 if __name__ == '__main__':
     unittest.main()
