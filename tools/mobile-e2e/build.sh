@@ -21,18 +21,19 @@ git -C "$root" archive HEAD apps/mobile libs/shared libs/host-client libs/remote
   libs/client-ui libs/pi-extensions tools/vite tsconfig.base.json | tar -x -C "$stage"
 cd "$stage/apps/mobile"
 python3 "$here/stage.py"
-# qa-only source/config must never be used by the checkout's real build.
-npm ci --include=dev --no-audit --no-fund
 shell=$(node -p "require('./app.json').expo.extra.phosphor.shell")
 if [[ $shell == web ]]; then
   # Built from the committed sources with the checkout's root install (Vite, React, Tailwind):
   # never from apps/web, never with a second root install, and only for the web shell, so the
-  # native build's Metro never sees a node_modules above the app.
+  # native build's Metro never sees a node_modules above the app. Built before the app's own
+  # install: the realm refuses modules from apps/mobile/node_modules (its React DOM included).
   ln -s "$root/node_modules" "$stage/node_modules"
   npm run build:webview
   [[ -f webview/dist/index.html ]] || { echo "The realm build produced no index.html." >&2; exit 1; }
   rm "$stage/node_modules"
 fi
+# qa-only source/config must never be used by the checkout's real build.
+npm ci --include=dev --no-audit --no-fund
 node_modules/.bin/tsc --types node --noEmit -p tsconfig.json
 node_modules/.bin/expo prebuild --platform android --clean --no-install
 cd android
