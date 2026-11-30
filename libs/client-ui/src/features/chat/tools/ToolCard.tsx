@@ -59,10 +59,9 @@ export const ToolCard = memo(function ToolCard({
   const failed = tool.status === 'error'
 
   return (
-    // `.tool-card` is the selector the e2e density test (e2e/smoke.spec.ts
-    // "rows are dense and sit flush") measures rows by. Load-bearing: renaming
-    // it turns that test into a confusing red run. Only the phone styles it
-    // (styles/compact-chat.css), where `data-tool` picks the row's icon.
+    // `.tool-card`: e2e/smoke.spec.ts "rows are dense and sit flush" measures rows by it
+    // (load-bearing). Only the phone styles it (styles/compact-chat.css), where
+    // `data-tool` picks the row's icon.
     <div className="tool-card" data-tool={toolKind(tool.toolName)}>
       <TooltipButton
         tooltip={expanded ? 'Hide tool output' : 'Show tool output'}

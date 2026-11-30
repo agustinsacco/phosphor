@@ -169,18 +169,7 @@ export function ComposerInput({
             {platform.localVoice && (
               <DictateButton textareaRef={field.textareaRef} onChange={change} />
             )}
-            {options}
-            {swarm &&
-              !options &&
-              ('sessionId' in swarm ? (
-                <SwarmSwitch sessionId={swarm.sessionId} />
-              ) : (
-                <SwarmControl
-                  state={{ version: 1, available: true, enabled, requested: enabled }}
-                  hint="Authorize delegation for this new lane. Requires pi-subagents; checked before the first prompt. Nothing launches until you send."
-                  onToggle={() => swarm.onChange(!enabled)}
-                />
-              ))}
+            {options ?? (swarm && <SwarmSlot swarm={swarm} enabled={enabled} />)}
             {scopeStatus}
           </div>
           <div className="composer-toolbar-end flex items-center justify-end gap-1.5">
@@ -190,5 +179,24 @@ export function ComposerInput({
         </div>
       </div>
     </div>
+  )
+}
+
+/** The row's Swarm control: a live lane's switch, or a new lane's choice. */
+function SwarmSlot({
+  swarm,
+  enabled,
+}: {
+  swarm: NonNullable<ComposerInputProps['swarm']>
+  enabled: boolean
+}): React.JSX.Element {
+  return 'sessionId' in swarm ? (
+    <SwarmSwitch sessionId={swarm.sessionId} />
+  ) : (
+    <SwarmControl
+      state={{ version: 1, available: true, enabled, requested: enabled }}
+      hint="Authorize delegation for this new lane. Requires pi-subagents; checked before the first prompt. Nothing launches until you send."
+      onToggle={() => swarm.onChange(!enabled)}
+    />
   )
 }
