@@ -2,7 +2,7 @@
   "name": "phosphor-mobile",
   "private": true,
   "version": "0.1.0",
-  "description": "Phosphor for iOS and Android (Expo). Not released.",
+  "description": "Phosphor for iOS and Android (Expo).",
   "main": "expo-router/entry",
   "scripts": {
     "start": "expo start --dev-client",
