@@ -11,8 +11,9 @@ function withPorts(overrides: Partial<BrokerDeps>) {
   const world = brokerWorld()
   const broker = world.broker(overrides)
   const realm = fakeRealm()
-  cleanups.push(world.t.host.stop, () => broker.dispose(), broker.connect(realm.endpoint))
-  return { world, broker, realm }
+  const disconnect = broker.connect(realm.endpoint)
+  cleanups.push(world.t.host.stop, () => broker.dispose(), disconnect)
+  return { world, broker, realm, disconnect }
 }
 function reviewing() {
   const review = deferred<string>()
@@ -40,6 +41,38 @@ describe('approval reviews and device effects share the request lifetime', () =>
     review.resolve('approved')
     await tick()
     expect(resultsFor(realm, seq)).toHaveLength(1)
+  })
+
+  it('replacing the realm endpoint cancels the open review', async () => {
+    const { world, broker, realm, approvals } = reviewing()
+    await signedIn(world, realm)
+    realm.post({ type: 'approval.review', ref: ref(world.t.machine.id) })
+    await vi.waitFor(() => expect(approvals.review).toHaveBeenCalledTimes(1))
+    approvals.cancelAll.mockClear()
+    cleanups.push(broker.connect(fakeRealm().endpoint))
+    expect(approvals.cancelAll).toHaveBeenCalled()
+  })
+
+  it('disconnecting the realm endpoint cancels the open review', async () => {
+    const { world, realm, approvals, disconnect } = reviewing()
+    await signedIn(world, realm)
+    realm.post({ type: 'approval.review', ref: ref(world.t.machine.id) })
+    await vi.waitFor(() => expect(approvals.review).toHaveBeenCalledTimes(1))
+    approvals.cancelAll.mockClear()
+    disconnect()
+    expect(approvals.cancelAll).toHaveBeenCalled()
+  })
+
+  it('a dialog the reviewer reopens reaches the current document as its lane event', async () => {
+    const { world, broker, realm } = withPorts({})
+    await signedIn(world, realm)
+    const request = { type: 'extension_ui_request', id: 'd1', method: 'confirm', title: 'Run?' }
+    broker.reopenDialog('lane-handle', request)
+    await vi.waitFor(() =>
+      expect(realm.events('pi:event:lane-handle')).toEqual([
+        { topic: 'pi:event:lane-handle', args: [{ kind: 'extension-ui', request }] },
+      ]),
+    )
   })
 
   it('no review opens before the broker is ready', async () => {
