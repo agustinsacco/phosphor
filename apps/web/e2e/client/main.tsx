@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import { createBrowserApi } from '../../src/platform'
 import { openHostSocket } from '@phosphor/host-client/socket'
+import { withLaneScript } from '../lane-script'
 import '@phosphor/client-ui/styles/index.css'
 
 // Test-only entry, never included in the production build. Only transport is mapped:
@@ -16,7 +17,7 @@ const bridge = createBrowserApi({
     return openHostSocket(`ws://${location.host}/${path}`)
   },
 })
-window.phosphor = bridge.api
+window.phosphor = withLaneScript(bridge.api)
 await bridge.start()
 const root = createRoot(document.getElementById('root')!)
 if (location.pathname === '/sandbox') {

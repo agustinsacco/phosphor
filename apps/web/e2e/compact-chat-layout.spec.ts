@@ -1,10 +1,12 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { resolve } from 'node:path'
+import { test, expect } from './fixture'
 
 /*
  * The phone's lane chat at phone sizes with touch: tools, a failing tool, Claude Code
  * markers, a finished and a running delegation, Markdown with a table, and the composer.
- * With REALM_UX_SHOTS set, each state is also saved as `<REALM_UX_PREFIX>-<state>-<size>.png`.
+ * The turn is scripted into the page (`lane-script.ts`); the lane reports no models.
+ * With WEB_UX_SHOTS set, each state is also saved as `<WEB_UX_PREFIX>-<state>-<size>.png`.
  */
 const SIZES = {
   webkit: [{ width: 390, height: 844 }],
@@ -21,9 +23,9 @@ test.use({
 })
 
 async function shot(page: Page, state: string, browserName: string, { width, height }: Size) {
-  const dir = process.env.REALM_UX_SHOTS
+  const dir = process.env.WEB_UX_SHOTS
   if (!dir) return
-  const name = `${process.env.REALM_UX_PREFIX ?? 'shot'}-${state}-${width}x${height}-${browserName}.png`
+  const name = `${process.env.WEB_UX_PREFIX ?? 'shot'}-${state}-${width}x${height}-${browserName}.png`
   await page.screenshot({ path: resolve(dir, name) })
 }
 
@@ -39,34 +41,38 @@ async function overlapsTranscript(page: Page, selector: string): Promise<boolean
   }, selector)
 }
 
-async function openScriptedLane(page: Page) {
-  await page.goto('/lanes')
-  await page
-    .getByRole('button', { name: /^Seeded lane/ })
-    .first()
-    .click()
-  await expect(page.getByText('Scripted reply').first()).toBeVisible()
+async function openScriptedLane(page: Page, origin: string, lane: string) {
+  await page.addInitScript(() => {
+    window.laneWithoutModels = true
+  })
+  await page.goto(origin)
+  await page.getByRole('button', { name: 'Sign in with GitHub', exact: true }).click()
+  await expect(page.getByTestId('home-board')).toBeVisible()
+  await page.goto(`${origin}${lane}`)
   const take = page.getByRole('button', { name: 'Take control', exact: true })
+  const held = page.getByText('Controlled by you', { exact: true })
+  await expect(take.or(held)).toBeVisible()
   if (await take.isVisible()) await take.click()
   await expect(page.getByRole('textbox', { name: 'Chat message', exact: true })).toBeVisible()
-  await page.evaluate(() => window.fakeBroker.script('settled'))
+  await page.evaluate(() => window.scriptLane('settled'))
   await expect(page.getByText('I fixed the first one')).toBeVisible()
 }
 
 for (const size of [...SIZES.webkit, ...SIZES.chromium]) {
   test(`the lane chat at ${size.width}x${size.height}: tools, Markdown, agents and the composer`, async ({
+    stack,
     page,
     browserName,
   }) => {
     const sizes: readonly Size[] = SIZES[browserName as keyof typeof SIZES]
     test.skip(!sizes.includes(size), 'Another engine covers this size')
     await page.setViewportSize(size)
+    await openScriptedLane(page, stack.origin, `/lanes/${stack.hostId}/${stack.laneId}/chat`)
     await chatAtPhoneSize(page, (state) => shot(page, state, browserName, size))
   })
 }
 
 async function chatAtPhoneSize(page: Page, shot: (state: string) => Promise<void>) {
-  await openScriptedLane(page)
   await page.waitForTimeout(400)
   // One no-model notice, beside the composer, and never over the transcript.
   await expect(page.getByText('No models configured', { exact: true })).toHaveCount(1)
@@ -81,8 +87,8 @@ async function chatAtPhoneSize(page: Page, shot: (state: string) => Promise<void
   await page.waitForTimeout(400)
   await shot('tools')
 
-  // The run's summary stays one line, its failure count included.
-  const group = page.getByTestId('activity-summary').first()
+  // The scripted run's summary (the lane's latest) stays one line, its failure count included.
+  const group = page.getByTestId('activity-summary').last()
   const summaryLines = await group.evaluate((el) => {
     const label = el.querySelector('span')!
     return Math.round(
@@ -115,7 +121,7 @@ async function chatAtPhoneSize(page: Page, shot: (state: string) => Promise<void
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog', { name: 'Composer options' })).toBeHidden()
 
-  await page.evaluate(() => window.fakeBroker.script('running-agents'))
+  await page.evaluate(() => window.scriptLane('running-agents'))
   await expect(page.getByText('Delegating both.')).toBeVisible()
   await page.getByText('Delegating both.').scrollIntoViewIfNeeded()
   await page.waitForTimeout(400)

@@ -64,7 +64,11 @@ CSP and downloads a file; on a phone, Back, Edit and Download each take a whole
 (Monaco when wide, wrapping lines on a phone), downloads the selected version's
 raw HTML, then writes the latest version into that lane's Files. It checks the
 phone's primary controls take 44px taps and secondary actions use one sheet;
-PDF stays absent and the HTML iframe's sandbox stays empty. Offline navigation cuts the disposable fixture's
+PDF stays absent and the HTML iframe's sandbox stays empty. `compact-chat-layout.spec.ts`
+lays out a lane's chat at three phone sizes (tool rows, a failure, Claude Code markers,
+delegations, a Markdown table, the options sheet). The fake pi cannot produce that turn, so
+the fixture entry scripts it into the page through `lane-script.ts`, which also makes the
+lane report no models. Set `WEB_UX_SHOTS` to save each state. Offline navigation cuts the disposable fixture's
 HTTP connections instead of relying on WebKit's offline emulation. Recovery is
 anonymous with Retry, never a claim that offline authentication succeeded or that
 a missing network response proves sign-out. Offline assets are warmed under the
