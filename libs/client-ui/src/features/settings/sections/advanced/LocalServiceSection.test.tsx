@@ -18,9 +18,18 @@ const ready: LocalMachineStatus = {
 }
 let current: LocalMachineStatus
 const read = vi.fn(() => current)
-const action = vi.fn(async () => ({ ok: true, message: 'Started: service.update' }))
+const action = vi.fn(async (): Promise<{ ok: boolean; message?: string; restart?: true }> => ({
+  ok: true,
+  message: 'Started: service.update',
+}))
+const relaunch = vi.fn(async () => ({ ok: true }))
 const makeFake = () =>
-  createFakePhosphor({ 'app:localMachine': read, 'app:localMachineAction': action })
+  createFakePhosphor({
+    'app:localMachine': read,
+    'app:localMachineAction': action,
+    'app:relaunch': relaunch,
+    'app:about': () => ({ appVersion: '0.1.760', platform: 'linux', arch: 'x64' }),
+  })
 let fake: ReturnType<typeof makeFake>,
   restore: () => void,
   root: ReturnType<typeof createRoot>,
@@ -73,7 +82,7 @@ it('names another service Desktop cannot reach, with what to do and diagnostics,
   }
   await show()
   expect(el.textContent).toContain(
-    'Another Phosphor service (pid 4242, phosphor run) runs this Mac’s lanes, and Phosphor can’t reach it. Add it as a machine or stop it, then restart Phosphor.',
+    'Another Phosphor service (pid 4242, phosphor run) runs this computer’s lanes, and Phosphor can’t reach it. Add it as a machine or stop it, then restart Phosphor.',
   )
   expect(el.textContent).not.toContain('Continue setup')
   await click('Export diagnostics')
@@ -89,7 +98,7 @@ it('names an unknown lock holder as another service, with diagnostics', async ()
   }
   await show()
   expect(el.textContent).toContain(
-    'Another Phosphor service runs this Mac’s lanes, and Phosphor can’t reach it. Add it as a machine or stop it, then restart Phosphor.',
+    'Another Phosphor service runs this computer’s lanes, and Phosphor can’t reach it. Add it as a machine or stop it, then restart Phosphor.',
   )
   expect(el.textContent).not.toContain('Continue setup')
   expect(el.textContent).toContain('Export diagnostics')
@@ -97,13 +106,11 @@ it('names an unknown lock holder as another service, with diagnostics', async ()
 it('shows the consent notice and explicit action and limits restart to a committed in-app migration', async () => {
   current = { mode: 'in-app', migration: 'consent-needed' }
   await show()
-  expect(el.textContent).toContain(
-    'Another Phosphor service already runs lanes on this Mac. Stop or uninstall it, then restart Phosphor.',
-  )
+  expect(el.textContent).toContain('Another Phosphor service already runs lanes on this computer.')
   await click('Continue setup')
   expect(action).toHaveBeenCalledWith('consent-migration')
   push({ mode: 'in-app', migration: 'committed' })
-  expect(el.textContent).toContain('Restart to finish setting up this Mac')
+  expect(el.textContent).toContain('Restart Phosphor to finish setting up this computer.')
   push(ready)
   expect(el.textContent).not.toContain('Restart to finish')
 })
@@ -115,14 +122,14 @@ it('says in-app why the Phosphor service is not set up yet, and what happens nex
     install: { state: 'failed', detail: 'pi: pi --version failed: env: node: No such file' },
   }
   await show()
-  expect(el.textContent).toContain('This Mac runs its lanes in Desktop.')
+  expect(el.textContent).toContain('This computer keeps running its lanes in Desktop.')
   expect(el.textContent).toContain('Couldn’t set up the Phosphor service')
   expect(el.textContent).toContain('pi: pi --version failed: env: node: No such file')
   push({ ...inApp, install: { state: 'installing', step: 'download', version: '0.2.93' } })
   expect(el.textContent).toContain('Downloading the Phosphor service 0.2.93')
   push({ ...inApp, install: { state: 'installed', version: '0.2.93' } })
   expect(el.textContent).toContain(
-    'Phosphor service 0.2.93 is installed. This Mac moves its lanes to it the next time Phosphor starts.',
+    'Phosphor service 0.2.93 is installed. This computer moves its lanes to it the next time Phosphor starts.',
   )
 })
 
@@ -148,13 +155,13 @@ it('says when the move committed but this Mac’s old settings still need repair
     failure: { step: 'quarantine', code: 'post-commit-pending' },
   }
   await show()
-  expect(el.textContent).toContain('This Mac’s lanes are on the Phosphor service')
-  expect(el.textContent).toContain('tries again the next time Phosphor starts')
+  expect(el.textContent).toContain('This computer’s lanes are on the Phosphor service')
+  expect(el.textContent).toContain('Phosphor tries again when it restarts')
   expect(el.textContent).toContain('quarantine: post-commit-pending')
   await click('Export diagnostics')
   expect(action).toHaveBeenCalledWith('export-diagnostics')
   push(ready)
-  expect(el.textContent).not.toContain('tries again the next time')
+  expect(el.textContent).not.toContain('tries again when it restarts')
 })
 
 it('locks This Mac until its lanes move: says how many wait, why, and offers Retry', async () => {
@@ -166,14 +173,14 @@ it('locks This Mac until its lanes move: says how many wait, why, and offers Ret
     install: { state: 'failed', detail: 'systemctl --user: no user session' },
   }
   await show()
-  expect(el.textContent).toContain('This Mac’s lanes are moving to the Phosphor service')
+  expect(el.textContent).toContain('This computer’s lanes are moving to the Phosphor service')
   expect(el.textContent).toContain('12 lanes are waiting to move. Nothing was deleted.')
   expect(el.textContent).toContain('systemctl --user: no user session')
   expect(el.textContent).not.toContain('Start service')
   await click('Retry')
   expect(action).toHaveBeenCalledWith('retry-migration')
   push({ ...current, blocked: { reason: 'unsupported' } })
-  expect(el.textContent).toContain('isn’t available for this computer')
+  expect(el.textContent).toContain('no Phosphor service release for this computer')
 })
 
 it('a refusal the user must fix: in-app, naming the folder, repo or routine and what to do', async () => {
@@ -224,4 +231,43 @@ it('offers Start service for a genuine outage, not a shutdown during an update',
   expect(el.textContent).toContain('Start service')
   push(ready)
   expect(el.textContent).not.toContain('Start service')
+})
+
+it('installed while in-app: says when the lanes move, the versions, and restarts on Restart Phosphor', async () => {
+  current = {
+    mode: 'in-app',
+    migration: 'not-needed',
+    install: { state: 'installed', version: '0.2.116' },
+  }
+  await show()
+  expect(el.textContent).toContain('Ready to move lanes to the Phosphor service')
+  expect(el.textContent).toContain('Restart Phosphor to move them now.')
+  expect(el.textContent).toContain('Desktop0.1.760')
+  expect(el.textContent).toContain('Phosphor service0.2.116')
+  await click('Restart Phosphor')
+  expect(relaunch).toHaveBeenCalledTimes(1)
+  expect(action).not.toHaveBeenCalled()
+})
+
+it('offers Restart Phosphor beside an answer whose fix is a restart', async () => {
+  current = { mode: 'in-app', migration: 'reverted' }
+  action.mockResolvedValueOnce({
+    ok: true,
+    message: 'Restart Phosphor to try moving this computer’s lanes again.',
+    restart: true,
+  })
+  await show()
+  expect([...el.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Retry'])
+  await click('Retry')
+  expect(action).toHaveBeenCalledWith('retry-migration')
+  expect(el.textContent).toContain('Restart Phosphor to try moving this computer’s lanes again.')
+  await click('Restart Phosphor')
+  expect(relaunch).toHaveBeenCalledTimes(1)
+})
+
+it('says the service runs the lanes once it is ready', async () => {
+  await show()
+  expect(el.textContent).toContain('Lanes run on the Phosphor service')
+  expect(el.textContent).toContain('Phosphor service1.2.3')
+  expect(el.querySelectorAll('button')).toHaveLength(0)
 })

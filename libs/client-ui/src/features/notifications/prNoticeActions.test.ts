@@ -70,7 +70,7 @@ it('says so when the lane is gone, and asks for nothing', async () => {
   expect(await openPrLane(notice)).toBeNull()
   expect(useExtensionUiStore.getState().toasts[0]).toMatchObject({
     kind: 'error',
-    message: 'Refactor auth module is no longer on This Mac.',
+    message: 'Refactor auth module is no longer on this computer.',
   })
 })
 

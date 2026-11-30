@@ -46,7 +46,7 @@ it('shows a locked Mac’s reason and waiting lanes on the home screen', async (
     blocked: { reason: 'setup', waitingLanes: 12 },
   }
   await show()
-  expect(el.textContent).toContain('This Mac’s lanes are moving to the Phosphor service')
+  expect(el.textContent).toContain('This computer’s lanes are moving to the Phosphor service')
   expect(el.textContent).toContain('12 lanes are waiting to move. Nothing was deleted.')
   expect(el.textContent).toContain('Settings → Advanced')
 })
@@ -77,7 +77,7 @@ it('shows a refusal the user must fix with what to change', async () => {
 it('in-app consent: names the other service and where to continue setup', async () => {
   current = { mode: 'in-app', migration: 'consent-needed', notice: 'other-daemon' }
   await show()
-  expect(el.textContent).toContain('Another Phosphor service already runs lanes on this Mac')
+  expect(el.textContent).toContain('Another Phosphor service already runs lanes on this computer')
   expect(el.textContent).toContain('Continue setup')
 })
 
