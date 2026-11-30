@@ -121,10 +121,10 @@ export function RemoteLanePresentation({
     'data-activity': activity,
     className: active ? 'bg-sidebar-active' : 'hover:bg-sidebar-hover',
   }
+  const indicator = <SelectableIndicator state={view.indicator} select={select} />
   const badges = laneBadges(work.agents, showPr ? prs : undefined)
   const body = laneRowBody({
-    indicator: <SelectableIndicator state={view.indicator} select={select} />,
-    marker: marker,
+    ...laneLeading(compact, marker, indicator),
     title: titleEditor ?? <span className={SESSION_TITLE_CLASS}>{title}</span>,
     subtitleClassName:
       'text-text-secondary @container/lane-line flex items-center gap-1 text-base leading-4',
@@ -168,6 +168,18 @@ export function RemoteLanePresentation({
       </span>
     </>
   )
+}
+
+function laneLeading(compact: boolean, marker: React.ReactNode, indicator: React.ReactNode) {
+  if (!compact || !marker) return { marker, indicator }
+  return {
+    indicator: (
+      <span className="compact-lane-marker">
+        {marker}
+        <span className="compact-lane-marker-status">{indicator}</span>
+      </span>
+    ),
+  }
 }
 
 function LaneTrailing({

@@ -30,6 +30,31 @@ html[data-form-factor='compact'] {
   font-size: var(--text-lg);
   line-height: 1;
 }
+[data-form-factor='compact'] .compact-lane-marker {
+  position: relative;
+  flex: none;
+}
+[data-form-factor='compact'] .compact-lane-marker-status {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.compact-lane-marker-status [data-testid='session-indicator'] {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 14px;
+  height: 14px;
+  background: var(--px-bg-secondary);
+  border-radius: 50%;
+}
+.compact-lane-marker-status [role='checkbox'] {
+  position: absolute;
+  inset: 0;
+  width: 44px;
+  height: 44px;
+  pointer-events: auto;
+}
 [data-form-factor='compact'] .lane-row > .min-w-0.flex-1 > :first-child:not(input) {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -61,9 +86,9 @@ html[data-form-factor='compact'] {
   content: '';
   position: absolute;
   inset: 0 0 8px auto;
-  width: 24px;
+  width: 42px;
   pointer-events: none;
-  background: linear-gradient(90deg, transparent, var(--px-bg));
+  background: linear-gradient(90deg, transparent, var(--px-bg) 90%);
 }
 .machine-scope .machine-chips {
   padding-inline-end: 28px;
@@ -71,13 +96,21 @@ html[data-form-factor='compact'] {
   scrollbar-color: var(--px-scrollbar) transparent;
 }
 .machine-scope .machine-chip {
-  max-width: min(52vw, 14rem);
+  max-width: min(34vw, 10.5rem);
   min-height: 44px;
   padding-inline: 12px;
 }
-.machine-scope .machine-chip > svg,
-.machine-scope .machine-chip > :not(:last-child) {
-  flex-shrink: 0;
+.machine-chip .truncate {
+  min-width: 0;
+}
+.offline-machines-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-inline: 8px;
+  color: var(--px-text-secondary);
+  font-size: var(--text-xs);
+  white-space: nowrap;
 }
 .browser-screen-frame {
   position: relative;

@@ -11,6 +11,9 @@ import { RemoteHostLanes } from '@/features/sessions/RemoteHostLanes'
 import { LaneCreateRows } from '@/features/sessions/LaneCreateRows'
 import { WorkspaceGroupSkeletons } from '@/features/sessions/SidebarPrimitives'
 import { PageShell } from '@/components/PageShell'
+import { useNavigation } from '@/navigation/Navigation'
+import { ChevronIcon } from '@/components/icons'
+import { TooltipButton } from '@/components/Tooltip'
 import { PageBody } from '@/components/PageBody'
 import '@/features/home/remoteStart.css'
 import { Button } from '@/components/form'
@@ -93,19 +96,27 @@ export function LaneListNotices({
 
 /** Over every machine's lanes: a machine down since the last snapshot is named, not dropped. */
 function OfflineMachines(): React.JSX.Element | null {
+  const compact = usePlatform().formFactor === 'compact'
+  const { navigate } = useNavigation()
   const machines = useMachinesStore((s) => s.machines)
-  const down = useRemoteLanesStore((s) =>
-    s.snapshotStatus === 'ready'
-      ? machines
-          .filter((m) => {
-            const state = s.hosts[m.id]?.state
-            return !!state && state !== 'ready' && !hostReconnecting(state)
-          })
-          .map((m) => m.label)
-          .join(', ')
-      : '',
-  )
-  if (!down) return null
+  const hosts = useRemoteLanesStore((s) => (s.snapshotStatus === 'ready' ? s.hosts : null))
+  const offline = machines.filter(({ id }) => {
+    const state = hosts?.[id]?.state
+    return !!state && state !== 'ready' && !hostReconnecting(state)
+  })
+  if (offline.length === 0) return null
+  if (compact)
+    return (
+      <TooltipButton
+        className="offline-machines-summary"
+        tooltip={false}
+        onClick={() => navigate({ to: 'page', page: 'machines' })}
+      >
+        {offline.length} {offline.length === 1 ? 'machine' : 'machines'} offline
+        <ChevronIcon size={12} aria-hidden />
+      </TooltipButton>
+    )
+  const down = offline.map((m) => m.label).join(', ')
   return (
     <p role="status">
       {down} {down.includes(', ') ? 'are' : 'is'} not connected.{' '}
