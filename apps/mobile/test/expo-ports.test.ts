@@ -50,3 +50,20 @@ it('does not write anything when the share sheet is unavailable', async () => {
   ).rejects.toThrow(/available in the phone app/)
   expect(mockWrite).not.toHaveBeenCalled()
 })
+
+it('does not present a share sheet when the request was fenced during capability detection', async () => {
+  mockWrite.mockClear()
+  jest.mocked(shareAsync).mockClear()
+  let available!: (value: boolean) => void
+  jest.mocked(isAvailableAsync).mockReturnValue(new Promise((resolve) => (available = resolve)))
+  let live = true
+  const share = expoDevicePorts.share!(
+    { name: 'note.txt', mime: 'text/plain', bytes: Uint8Array.of(1) },
+    () => live,
+  )
+  live = false
+  available(true)
+  await expect(share).rejects.toThrow('Not sent')
+  expect(mockWrite).not.toHaveBeenCalled()
+  expect(shareAsync).not.toHaveBeenCalled()
+})

@@ -97,7 +97,8 @@ function laneWatch(core: LinkCore, enqueue: (topic: string, args: unknown[]) => 
   }
 }
 
-type CallKind = 'invoke' | 'review' | 'effect'
+export type ShareSheetFence = 'keep' | 'drop' | 'settle'
+type CallKind = 'invoke' | 'review' | 'effect' | 'share-sheet'
 type Work = (pin: CallPin) => Promise<InvokeOutcome>
 
 /** What a fence answers: a review is cancelled; other calls are unknown once dispatched. */
@@ -142,10 +143,13 @@ function callWindow(reply: Reply) {
       started.then(settle, (error: unknown) => settle(failed(error)))
     },
     /** Every fence (`E++`): answered at the epoch the realm still holds. */
-    fence() {
-      const settled = [...calls]
-      calls.clear()
-      for (const [seq, call] of settled) reply(seq, fenced(call.kind, call.dispatched))
+    fence(shareSheet: ShareSheetFence) {
+      for (const [seq, call] of calls) {
+        const share = call.kind === 'share-sheet'
+        if (share && shareSheet === 'keep') continue
+        calls.delete(seq)
+        if (!share || shareSheet !== 'drop') reply(seq, fenced(call.kind, call.dispatched))
+      }
     },
     /** The document is gone: void every call without an answer. */
     drop: () => calls.clear(),
@@ -187,7 +191,7 @@ function dispatchMessage(r: Route, message: RealmToNative, streamed: boolean): b
   } else if (message.type === 'device.effect') {
     const { effect } = message
     if (current)
-      r.calls.run(message.seq, 'effect', async (pin) => {
+      r.calls.run(message.seq, effect.kind === 'save' ? 'share-sheet' : 'effect', async (pin) => {
         await r.core.effect(effect, pin)
         return { status: 'ok', value: null }
       })
@@ -355,8 +359,8 @@ export function createRealmLink(endpoint: RealmEndpoint, core: LinkCore) {
   const offStart = endpoint.onDocumentStart(leave)
   return {
     /** `E++` follows: calls are answered at the epoch the realm still holds. */
-    fence() {
-      calls.fence()
+    fence(shareSheet: ShareSheetFence = 'settle') {
+      calls.fence(shareSheet)
       parts.reset()
       s.forwarder?.reset()
     },

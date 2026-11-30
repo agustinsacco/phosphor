@@ -11,7 +11,13 @@ import type { ApprovalRef, DeviceEffect, NativeToRealm } from '@phosphor/shared/
 import type { NativeRuntime } from '../native/runtime'
 import { createBearerControl, type BearerControl } from './bearer-control'
 import { createDeviceEffects, type DevicePorts } from './device-effects'
-import { createRealmLink, type CallPin, type LinkCore } from './realm-link'
+import {
+  createRealmLink,
+  NOT_SENT,
+  type CallPin,
+  type LinkCore,
+  type ShareSheetFence,
+} from './realm-link'
 import type { OpsGuard } from './ops-guard'
 import { createInvokeRouter } from './router'
 import { phaseOf, transition, type Authority, type BrokerEffect } from './state'
@@ -105,6 +111,17 @@ function authorityOf(runtime: NativeRuntime | null): Authority {
 }
 const signedIn = (a: Authority) => a.phase === 'registering' || a.phase === 'ready'
 
+/** Only a same-authority lifecycle edge preserves a local share sheet already in progress. */
+function shareSheetFence(prev: Authority, next: Authority): ShareSheetFence {
+  if (prev.owner !== next.owner) return 'drop'
+  return prev.active !== next.active &&
+    prev.session === next.session &&
+    prev.client === next.client &&
+    prev.phase === next.phase
+    ? 'keep'
+    : 'settle'
+}
+
 /** STATE.md transitions: account and lifecycle changes become fences, documents and refreshes. */
 function createAuthorityLoop(deps: BrokerDeps, slot: Slot, composed: Composed | null) {
   const runtime = deps.runtime
@@ -129,7 +146,7 @@ function createAuthorityLoop(deps: BrokerDeps, slot: Slot, composed: Composed | 
       release()
       partition.settle()
     } else if (effect === 'fence') {
-      partition.fence()
+      partition.fence(shareSheetFence(prev, next))
       deps.approvals.cancelAll?.()
     } else if (effect === 'revoke-document') {
       taps.drop()
@@ -167,7 +184,7 @@ function createAuthorityLoop(deps: BrokerDeps, slot: Slot, composed: Composed | 
 }
 
 /** Device effects the realm asks for by message; haptics are rate-limited. */
-function deviceEffect(composed: Composed | null, runtime: NativeRuntime | null) {
+function deviceEffect(composed: Composed | null, runtime: NativeRuntime | null, slot: Slot) {
   let lastHaptic = 0
   return async (value: DeviceEffect, pin: CallPin) => {
     if (!composed || !runtime || !pin.live()) throw new Error('unavailable')
@@ -175,9 +192,12 @@ function deviceEffect(composed: Composed | null, runtime: NativeRuntime | null) 
       const now = Date.now()
       if (now - lastHaptic >= HAPTIC_MS) runtime.haptic('selection')
       lastHaptic = now
-    } else if (value.kind === 'save')
-      await composed.device.share(value.name, value.mime, base64ToBytes(value.bytes))
-    else await composed.device.effects.openExternal(value.url)
+    } else if (value.kind === 'save') {
+      const epoch = slot.epoch
+      const canPresent = () => pin.live() && epoch === slot.epoch && runtime.lifecycle.active()
+      if (!canPresent()) throw new Error(NOT_SENT)
+      await composed.device.share(value.name, value.mime, base64ToBytes(value.bytes), canPresent)
+    } else await composed.device.effects.openExternal(value.url)
   }
 }
 
@@ -230,7 +250,7 @@ function linkCore(
       const outcome = await review(ref)
       return pin.live() ? outcome : 'cancelled'
     },
-    effect: deviceEffect(composed, runtime),
+    effect: deviceEffect(composed, runtime, slot),
     adopted: () => {
       loop.partition.fence()
       deps.approvals.cancelAll?.()

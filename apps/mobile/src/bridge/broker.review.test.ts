@@ -166,7 +166,10 @@ describe('approval reviews and device effects share the request lifetime', () =>
       effect: { kind: 'save', name: 'a.txt', mime: 'text/plain', bytes: 'aGk=' },
     })
     await vi.waitFor(() =>
-      expect(share).toHaveBeenCalledWith(expect.objectContaining({ mime: 'text/plain' })),
+      expect(share).toHaveBeenCalledWith(
+        expect.objectContaining({ mime: 'text/plain' }),
+        expect.any(Function),
+      ),
     )
   })
 })

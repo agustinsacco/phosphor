@@ -3,12 +3,17 @@ import { isAvailableAsync, shareAsync } from 'expo-sharing'
 import { Directory, File, Paths } from 'expo-file-system'
 import { Alert, Linking } from 'react-native'
 import { createBrokerStorage } from '../bridge/broker-storage'
+import { NOT_SENT } from '../bridge/realm-link'
 import { createOwnerMarker } from '../bridge/owner-marker'
 import { SAVE_UNAVAILABLE, type DevicePorts } from '../bridge/device-effects'
 
 /** Stage a single file outside document storage, then hand it to the system share sheet. */
-async function share({ name, mime, bytes }: Parameters<NonNullable<DevicePorts['share']>>[0]) {
+async function share(
+  { name, mime, bytes }: Parameters<NonNullable<DevicePorts['share']>>[0],
+  canPresent?: () => boolean,
+) {
   if (!(await isAvailableAsync())) throw new Error(SAVE_UNAVAILABLE)
+  if (canPresent && !canPresent()) throw new Error(NOT_SENT)
   // Neither a Host name nor a realm argument gets to address the filesystem.
   const safeName = name
     .replace(/[^\p{L}\p{N} ._()-]/gu, '_')

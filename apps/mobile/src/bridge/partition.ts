@@ -1,6 +1,6 @@
 import { sha256Hex } from '@phosphor/host-client/crypto'
 import type { OwnerMarker } from './owner-marker'
-import type { RealmLink } from './realm-link'
+import type { RealmLink, ShareSheetFence } from './realm-link'
 import type { Authority } from './state'
 import type { RealmEndpoint } from './wire'
 
@@ -112,8 +112,8 @@ export function createPartition(
   return {
     admitting: () => state.open,
     /** `E++` after the link answered its calls at the epoch the realm still holds. */
-    fence() {
-      slot.link?.fence()
+    fence(shareSheet?: ShareSheetFence) {
+      slot.link?.fence(shareSheet)
       slot.epoch++
     },
     /** T4/T5: sign-out or another owner. Revoked now; the next tag is settled after. */
