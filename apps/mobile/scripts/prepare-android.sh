@@ -36,3 +36,6 @@ JS
 fi
 # The explicit path makes a missing realm an error, not an unavailable page in the APK.
 PHOSPHOR_REALM_DIST=webview/dist node_modules/.bin/expo prebuild --platform android --clean --no-install
+# R8 runs on this release variant; the Expo template's 2 GiB heap can spend
+# minutes in GC on the production bundle. Set this only in the staged build.
+printf '\norg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g\norg.gradle.workers.max=2\n' >> android/gradle.properties

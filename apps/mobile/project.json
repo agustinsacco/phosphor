@@ -11,7 +11,9 @@
     "androidRelease": [
       "{workspaceRoot}/.github/actions/android-build/**/*",
       "{workspaceRoot}/.github/workflows/release-mobile.yml",
-      "{workspaceRoot}/tools/scripts/mobile-version.mjs"
+      "{workspaceRoot}/tools/scripts/mobile-version.mjs",
+      "{workspaceRoot}/tools/scripts/release-scope.mjs",
+      "{workspaceRoot}/tools/scripts/should-skip-release.sh"
     ]
   },
   "targets": {
