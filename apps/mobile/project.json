@@ -5,5 +5,22 @@
   "sourceRoot": "apps/mobile/src",
   "projectType": "application",
   "tags": ["scope:client"],
-  "implicitDependencies": ["client-ui", "host-client", "remote-api", "shared"]
+  "implicitDependencies": ["client-ui", "host-client", "remote-api", "shared"],
+  "namedInputs": {
+    "realm": ["{workspaceRoot}/tools/vite/**/*"],
+    "androidRelease": [
+      "{workspaceRoot}/.github/actions/android-build/**/*",
+      "{workspaceRoot}/.github/workflows/release-mobile.yml",
+      "{workspaceRoot}/tools/scripts/mobile-version.mjs"
+    ]
+  },
+  "targets": {
+    "build:webview": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "inputs": ["default", "^default", "rootInstall", "realm", "androidRelease"],
+      "options": { "command": "npm run build:webview --prefix apps/mobile", "cwd": "." },
+      "outputs": ["{projectRoot}/webview/dist"]
+    }
+  }
 }

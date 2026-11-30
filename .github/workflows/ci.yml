@@ -13,8 +13,7 @@ env:
   # electron-builder's postinstall isn't needed for checks and slows CI down.
   ELECTRON_BUILDER_SKIP_REBUILD: '1'
 
-# Linux jobs use the project's self-hosted x64 runners, which share one
-# 32-core machine. The macOS e2e leg always uses GitHub-hosted macos-15.
+# Linux suites share one self-hosted machine; Android uses hosted Linux.
 jobs:
   # What a pull request needs. typecheck, lint, format and unit tests always
   # run; the e2e, web, Supabase and site jobs run only when Nx says the PR
@@ -50,11 +49,6 @@ jobs:
             printf '%s=true\n' e2e web realm control site >> "$GITHUB_OUTPUT"
           fi
 
-  # Linux runs the whole Desktop suite on every event. macOS runs only the tests
-  # tagged @macos (native quit, undo, context menus, Meta shortcuts, the system
-  # clipboard and the login shell), on PRs and on main alike. The whole suite
-  # on macOS runs nightly in the "macOS nightly" workflow, off the release
-  # path, so the full suite does not delay publication.
   e2e:
     name: E2E smoke (${{ matrix.os }} ${{ matrix.shard }})
     needs: changes
@@ -182,9 +176,6 @@ jobs:
       - name: Size ratchet
         run: node tools/scripts/size-budget.mjs check
 
-  # No separate build job: every app is built by the job that tests it. Desktop
-  # in e2e, Web and Host in web-e2e's global setup, Web and Control in the site
-  # image (foundation-wiring.test.ts pins each).
   unit:
     name: Unit tests
     runs-on: [self-hosted, Linux, X64]
@@ -372,12 +363,29 @@ jobs:
           node tools/host-release/build-bundle.mjs --target darwin-arm64 \
             --out "$RUNNER_TEMP/host-brain-smoke" --cache "$RUNNER_TEMP/node-cache" --brain-smoke
 
+  android:
+    name: Android release APK (debug key)
+    needs: changes
+    if: needs.changes.outputs.realm == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/android-build
+        id: android
+      - run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --no-configuration-cache --console=plain
+        working-directory: ${{ steps.android.outputs.android }}
+
   # The one required status check. Branch rules name this job instead of every
   # matrix leg, so shard counts and platforms can change without editing them.
   result:
     name: CI result
     if: always()
-    needs: [changes, e2e, checks, unit, web-e2e, control-schema, site, host-brain-package]
+    needs: [changes, e2e, checks, unit, web-e2e, control-schema, site, host-brain-package, android]
     runs-on: [self-hosted, Linux, X64]
     steps:
       # A job is skipped only when `changes` succeeded and said it is not

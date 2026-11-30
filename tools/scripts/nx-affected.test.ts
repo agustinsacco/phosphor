@@ -92,6 +92,9 @@ describe('actual Nx affected measurements (per-app inputs)', () => {
     ['apps/host/src/main.ts', host],
     ['apps/control/src/main.ts', ['control', 'web', 'site', 'tooling']],
     ['apps/host/project.json', host],
+    ['tools/host-release/build-bundle.mjs', host],
+    ['.github/workflows/release-host.yml', host],
+    ['tools/scripts/mobile-version.mjs', ['mobile', 'tooling']],
     ['libs/pi-extensions/pi-ext/headroom.ts', extensions],
     // Site reads extension source inputs, but never the Node-only agent client.
     [

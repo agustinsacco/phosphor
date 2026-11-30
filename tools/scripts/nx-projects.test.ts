@@ -41,6 +41,7 @@ const commands = {
     build: 'npm run web:build',
     'test:e2e': 'npm run test:e2e:web',
   },
+  mobile: { 'build:webview': 'npm run build:webview --prefix apps/mobile' },
   desktop: { build: 'npm run build', 'test:e2e': 'npm run test:e2e' },
   host: {
     typecheck: 'tsc --noEmit -p apps/host/tsconfig.json',
@@ -155,6 +156,7 @@ const inputs: Record<string, Record<string, string[]>> = {
     build: ['default', '^default', 'rootInstall', 'realm'],
     'test:e2e': ['default', '^default', 'rootInstall', 'realm'],
   },
+  mobile: { '*': ['default', '^default', 'rootInstall', 'realm', 'androidRelease'] },
   desktop: {
     build: ['default', '^default', 'rootInstall', 'release'],
     'test:e2e': ['default', '^default', 'rootInstall', 'release', 'e2eHarness'],
@@ -162,7 +164,7 @@ const inputs: Record<string, Record<string, string[]>> = {
   host: {
     typecheck: ['default', '^default', 'rootInstall'],
     test: ['default', '^default', 'rootUnitRunner'],
-    build: ['default', '^default', 'rootInstall'],
+    build: ['default', '^default', 'rootInstall', 'release'],
   },
   control: {
     typecheck: ['default', '^default', 'rootInstall'],
