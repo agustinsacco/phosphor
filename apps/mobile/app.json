@@ -17,6 +17,7 @@
     "plugins": [
       "expo-router",
       "./plugins/with-webview-assets.cjs",
+      "./plugins/with-realm-chrome.cjs",
       "expo-status-bar",
       "expo-web-browser",
       [
@@ -28,9 +29,16 @@
       ],
       [
         "expo-local-authentication",
-        { "faceIDPermission": "Phosphor uses Face ID to confirm approvals you give an agent." }
+        {
+          "faceIDPermission": "Phosphor uses Face ID to confirm approvals you give an agent."
+        }
       ],
-      ["expo-notifications", { "enableBackgroundRemoteNotifications": false }],
+      [
+        "expo-notifications",
+        {
+          "enableBackgroundRemoteNotifications": false
+        }
+      ],
       [
         "expo-widgets",
         {
@@ -38,7 +46,8 @@
           "enablePushNotifications": false,
           "frequentUpdates": false
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "extra": {
       "phosphor": {

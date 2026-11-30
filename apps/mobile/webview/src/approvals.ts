@@ -10,6 +10,10 @@ const UNDECIDED: Record<Exclude<ReviewOutcome, 'approved' | 'denied'>, [OpsDenyC
   unknown: ['confirm-mismatch', 'Not confirmed. Check the request before retrying.'],
   cancelled: ['forbidden', NOT_ANSWERED],
   busy: ['busy', 'Another approval is open.'],
+  'enrollment-required': [
+    'unavailable',
+    'Enroll a strong biometric in your phone’s Settings, then try again. Nothing was sent.',
+  ],
   unavailable: ['unavailable', "Approvals aren't available on this phone right now."],
 }
 const undecided = (outcome: unknown) =>

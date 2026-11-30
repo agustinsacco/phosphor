@@ -96,10 +96,11 @@ in the packaged realm (`src/shell/`). Any other value makes the configuration in
 `WebShell` composes the native runtime, the trusted reviewer and ops guard, and the broker
 (`src/shell/compose.ts`), then mounts `RealmShell` with the native `ReviewModal` above it.
 Broker preferences persist in the app's document directory (`src/bridge/broker-storage.ts`).
-External links open after a native "Open in browser?" confirmation. The build has no
-share-sheet module, so the page offers no save actions (`saveFiles` is off on the Expo
-platform); a Host file download is refused before any byte is read, and a preview stops
-reading at the phone's 12 MB cap.
+External links open after a native "Open in browser?" confirmation. Saves write to a
+private, OS-evictable cache directory and open the native share sheet. The existing
+Host transfer and bridge envelope caps still apply; previews stop at the phone's
+12 MB cap. The packaged realm starts on the dark window surface and reports only
+its effective light/dark paint to native chrome, not through the broker.
 
 `webview/` is the realm itself: `main.tsx` installs a forwarding `window.phosphor`
 (`webview/src/stub.ts`) before any UI loads, then renders `CompactApp` with the Expo

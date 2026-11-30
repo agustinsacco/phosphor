@@ -28,6 +28,8 @@ jest.mock('../src/native', () => ({
   createNativeRuntime: () => ({ configured: false }),
   listenForAttentionTaps: () => () => {},
 }))
+jest.mock('expo-system-ui', () => ({ setBackgroundColorAsync: async () => {} }))
+jest.mock('expo-sharing', () => ({ isAvailableAsync: jest.fn(), shareAsync: jest.fn() }))
 jest.mock('expo-file-system', () => ({
   Paths: { document: 'file:///documents/' },
   Directory: class {

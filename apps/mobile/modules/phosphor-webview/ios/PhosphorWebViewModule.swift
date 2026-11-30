@@ -14,7 +14,7 @@ public class PhosphorWebViewModule: Module {
       }
     }.runOnQueue(.main)
     View(PhosphorWebView.self) {
-      Events("onRealmMessage", "onRealmState")
+      Events("onRealmMessage", "onRealmState", "onRealmTheme")
       AsyncFunction("send") { (view: PhosphorWebView, text: String, promise: Promise) in
         view.send(text, promise: promise)
       }
@@ -25,6 +25,7 @@ public class PhosphorWebViewModule: Module {
 final class PhosphorWebView: ExpoView, WKNavigationDelegate, WKScriptMessageHandler {
   private let onRealmMessage = EventDispatcher()
   private let onRealmState = EventDispatcher()
+  private let onRealmTheme = EventDispatcher()
   private let assets = RealmAssets()
   private var web: WKWebView?
   private var started = false
@@ -34,6 +35,7 @@ final class PhosphorWebView: ExpoView, WKNavigationDelegate, WKScriptMessageHand
     super.didMoveToWindow()
     guard window != nil, !started else { return }
     started = true
+    paintTheme(light: false)
     guard assets.available, let store = WKContentRuleListStore.default() else {
       onRealmState(["state": "unavailable"])
       return
@@ -58,6 +60,9 @@ final class PhosphorWebView: ExpoView, WKNavigationDelegate, WKScriptMessageHand
     config.userContentController.add(WeakRealmHandler(self), name: "PhosphorRealm")
     let view = WKWebView(frame: bounds, configuration: config)
     view.isInspectable = false
+    view.isOpaque = false
+    view.backgroundColor = .clear
+    view.scrollView.backgroundColor = .clear
     view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     view.navigationDelegate = self
     web = view
@@ -71,12 +76,26 @@ final class PhosphorWebView: ExpoView, WKNavigationDelegate, WKScriptMessageHand
     guard message.webView === web, frame.isMainFrame,
           origin.`protocol` == RealmAssets.scheme, origin.host == RealmAssets.host, origin.port == 0,
           let text = message.body as? String else { return }
+    if text == "realm-theme:dark" || text == "realm-theme:light" {
+      let light = text == "realm-theme:light"
+      paintTheme(light: light)
+      onRealmTheme(["theme": light ? "light" : "dark"])
+      return
+    }
     guard text.utf8.count <= 64 * 1024 else {
       onRealmMessage(["tooLarge": true])
       return
     }
     connected = true
     onRealmMessage(["text": text])
+  }
+
+  private func paintTheme(light: Bool) {
+    // Match --px-bg where WKWebView exposes its backing surface before paint.
+    let rgb: (CGFloat, CGFloat, CGFloat) = light ? (247, 247, 248) : (30, 28, 24)
+    let color = UIColor(red: rgb.0 / 255, green: rgb.1 / 255, blue: rgb.2 / 255, alpha: 1)
+    backgroundColor = color
+    if #available(iOS 15.0, *) { web?.underPageBackgroundColor = color }
   }
 
   func send(_ text: String, promise: Promise) {

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Linking, Platform, View } from 'react-native'
+import { Linking, Platform } from 'react-native'
 import type { Broker } from '../bridge/broker'
 import { createNativeRuntime, listenForAttentionTaps, type NativeRuntime } from '../native'
 import { ReviewModal } from '../native/approvals/ReviewModal'
 import { createReviewSheets, type ReviewSheets } from '../native/approvals/review-sheets'
 import { composeWebShell, linkTarget } from './compose'
 import { expoDevicePorts, openBrokerStorage, openOwnerMarker } from './expo-ports'
+import { RealmStarting } from './realm-chrome'
 import { RealmShell } from './RealmShell'
 
 /** Unconfigured: there is no account, so nothing ever dials. */
@@ -80,7 +81,7 @@ export function WebShell() {
       if (handle.configured) handle.dispose()
     }
   }, [])
-  if (!shell) return <View style={{ flex: 1 }} />
+  if (!shell) return <RealmStarting />
   return (
     <>
       <RealmShell broker={shell.broker} />

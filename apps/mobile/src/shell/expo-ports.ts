@@ -1,14 +1,35 @@
+import { randomUUID } from 'expo-crypto'
+import { isAvailableAsync, shareAsync } from 'expo-sharing'
 import { Directory, File, Paths } from 'expo-file-system'
 import { Alert, Linking } from 'react-native'
 import { createBrokerStorage } from '../bridge/broker-storage'
 import { createOwnerMarker } from '../bridge/owner-marker'
-import type { DevicePorts } from '../bridge/device-effects'
+import { SAVE_UNAVAILABLE, type DevicePorts } from '../bridge/device-effects'
 
-/**
- * Expo's half of the broker's device effects. `share` is absent: the build has no file-share
- * module yet, so a save answers "Saving files isn't available in the phone app yet."
- */
+/** Stage a single file outside document storage, then hand it to the system share sheet. */
+async function share({ name, mime, bytes }: Parameters<NonNullable<DevicePorts['share']>>[0]) {
+  if (!(await isAvailableAsync())) throw new Error(SAVE_UNAVAILABLE)
+  // Neither a Host name nor a realm argument gets to address the filesystem.
+  const safeName = name
+    .replace(/[^\p{L}\p{N} ._()-]/gu, '_')
+    .trim()
+    .slice(-80)
+  const folder = new Directory(Paths.cache, 'phosphor-share', randomUUID())
+  folder.create({ intermediates: true })
+  const file = new File(folder, safeName && !/^\.+$/.test(safeName) ? safeName : 'download')
+  try {
+    file.write(bytes)
+    await shareAsync(file.uri, { mimeType: mime })
+  } catch (error) {
+    if (folder.exists) folder.delete()
+    throw error
+  }
+  // Android resolves when the chooser returns, not when the recipient has read its URI.
+  // Keep successful handoffs in the OS-evictable cache rather than invalidating that URI.
+}
+
 export const expoDevicePorts: DevicePorts = {
+  share,
   confirmOpen: (url) =>
     new Promise<boolean>((resolve) =>
       Alert.alert(

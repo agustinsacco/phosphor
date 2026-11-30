@@ -13,7 +13,7 @@ import { createPreviews } from './previews'
 import { createTopics, realmSurface, type RealmTopics } from './surface'
 import type { NativeMessage, RealmWire } from './wire'
 
-export const BRIDGE_STOPPED = 'The phone app connection stopped. Reopen Phosphor.'
+export const BRIDGE_STOPPED = 'The phone app connection stopped. Reload this screen to reconnect.'
 /** The broker answers `ready` at once; past this the page stops instead of waiting forever. */
 export const READY_DEADLINE_MS = 15_000
 

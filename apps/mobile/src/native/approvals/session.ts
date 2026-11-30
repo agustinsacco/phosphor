@@ -169,7 +169,13 @@ export async function askAndConfirm(
   if (!choice) return changed(session.deps, 'choice-missing')
   const result = await session.race(session.deps.gate.confirm(sheet.title))
   if (result === 'approved') return { choice }
-  if (result === 'busy' || result === 'unavailable' || result === 'expired') return result
+  if (
+    result === 'busy' ||
+    result === 'enrollment-required' ||
+    result === 'unavailable' ||
+    result === 'expired'
+  )
+    return result
   return 'cancelled'
 }
 

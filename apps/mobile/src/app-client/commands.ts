@@ -78,8 +78,12 @@ class RenderedCommands {
   }
   confirm = async (title: string, check: () => void) => {
     check()
-    if ((await this.p.runtime.approval.confirm(title)) !== 'approved')
-      throw new MobileActionError('Device confirmation not completed.')
+    const result = await this.p.runtime.approval.confirm(title)
+    if (result === 'enrollment-required')
+      throw new MobileActionError(
+        'Enroll a strong biometric in your phone’s Settings, then try again. Nothing was sent.',
+      )
+    if (result !== 'approved') throw new MobileActionError('Device confirmation not completed.')
     check()
   }
   lane = async (key: string, cmd: LaneCommand) => {

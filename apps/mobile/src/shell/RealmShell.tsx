@@ -2,6 +2,7 @@ import { MOBILE_BRIDGE_UPDATE, type RealmToNative } from '@phosphor/shared/mobil
 import { useEffect, useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { clearRealmStorage, RealmHost, type RealmHostHandle } from '../bridge/RealmHost'
+import { RealmStarting, RealmStatusBar, REALM_CHROME, type RealmTheme } from './realm-chrome'
 import type { Broker, RealmEndpoint } from '../bridge/broker'
 
 /** What the shell needs of the broker (`createBroker`). */
@@ -80,6 +81,7 @@ function createEndpoint(shell: ShellControls) {
  */
 export function RealmShell({ broker }: { broker: RealmBroker }) {
   const [document, setDocument] = useState(0)
+  const [theme, setTheme] = useState<RealmTheme>('dark')
   const [failure, setFailure] = useState<Failure>()
   // No view while the store is cleared, until the broker asks for the next document.
   const [held, setHeld] = useState(false)
@@ -132,35 +134,58 @@ export function RealmShell({ broker }: { broker: RealmBroker }) {
     }
   }, [broker, document, failure, held])
 
-  if (failure) return <RealmFailure failure={failure} reload={() => controls.current!.reload()} />
-  if (held) return <View style={styles.realm} />
+  if (failure)
+    return (
+      <RealmFailure theme={theme} failure={failure} reload={() => controls.current!.reload()} />
+    )
+  if (held) return <RealmStarting theme={theme} />
   return (
-    <RealmHost
-      key={document}
-      ref={view}
-      style={styles.realm}
-      // The view matches an admitted Back reply to the request it sent (seq, document, epoch).
-      onMessage={(message) => wire.current?.receive(message) ?? false}
-      onWireError={(reason) => {
-        if (reason === 'version') setFailure('update')
-      }}
-      onState={(state) => {
-        if (state === 'loading') wire.current?.started()
-        else if (state === 'unavailable') setFailure('unavailable')
-        else setFailure('stopped')
-      }}
-      onBackRequest={() => broker.backRequest()}
-    />
+    <>
+      <RealmStatusBar theme={theme} />
+      <RealmHost
+        key={document}
+        ref={view}
+        style={styles.realm}
+        // The view matches an admitted Back reply to the request it sent (seq, document, epoch).
+        onMessage={(message) => wire.current?.receive(message) ?? false}
+        onWireError={(reason) => {
+          if (reason === 'version') setFailure('update')
+        }}
+        onState={(state) => {
+          if (state === 'loading') wire.current?.started()
+          else if (state === 'unavailable') setFailure('unavailable')
+          else setFailure('stopped')
+        }}
+        onBackRequest={() => broker.backRequest()}
+        onTheme={setTheme}
+      />
+    </>
   )
 }
 
-function RealmFailure({ failure, reload }: { failure: Failure; reload(): void }) {
+function RealmFailure({
+  failure,
+  reload,
+  theme,
+}: {
+  failure: Failure
+  reload(): void
+  theme: RealmTheme
+}) {
+  const palette = REALM_CHROME[theme]
   return (
-    <View style={styles.screen}>
-      <Text accessibilityRole="alert">{FAILURE_TEXT[failure]}</Text>
+    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+      <RealmStatusBar theme={theme} />
+      <Text style={{ color: palette.text }} accessibilityRole="alert">
+        {FAILURE_TEXT[failure]}
+      </Text>
       {failure === 'stopped' && (
-        <Pressable accessibilityRole="button" style={styles.button} onPress={reload}>
-          <Text>Reload</Text>
+        <Pressable
+          accessibilityRole="button"
+          style={[styles.button, { backgroundColor: palette.action }]}
+          onPress={reload}
+        >
+          <Text style={{ color: palette.text }}>Reload</Text>
         </Pressable>
       )}
     </View>
@@ -170,5 +195,11 @@ function RealmFailure({ failure, reload }: { failure: Failure; reload(): void })
 const styles = StyleSheet.create({
   realm: { flex: 1 },
   screen: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
-  button: { paddingHorizontal: 16, paddingVertical: 10 },
+  button: {
+    minHeight: 48,
+    minWidth: 48,
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+    borderRadius: 8,
+  },
 })

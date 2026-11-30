@@ -3,6 +3,7 @@ import { isAvailableAsync, shareAsync } from 'expo-sharing'
 
 const mockWrite = jest.fn()
 const mockRemove = jest.fn()
+jest.mock('expo-crypto', () => ({ randomUUID: () => 'test-share' }))
 jest.mock('expo-sharing', () => ({ isAvailableAsync: jest.fn(), shareAsync: jest.fn() }))
 jest.mock('expo-file-system', () => ({
   Paths: { cache: 'file:///cache' },

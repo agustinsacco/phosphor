@@ -26,6 +26,7 @@ type NativeViewHandle = { send(text: string): Promise<boolean> }
 type NativeProps = ViewProps & {
   ref?: Ref<NativeViewHandle>
   onRealmMessage(event: { nativeEvent: { text: string } | { tooLarge: true } }): void
+  onRealmTheme(event: { nativeEvent: { theme: 'light' | 'dark' } }): void
   onRealmState(event: { nativeEvent: { state: Exclude<RealmState, 'stalled'> } }): void
 }
 
@@ -45,6 +46,7 @@ type RealmHostProps = ViewProps & {
   onMessage(message: RealmToNative): boolean
   onWireError(reason: Extract<BridgeDecode<never>, { ok: false }>['reason']): void
   onState(state: RealmState): void
+  onTheme?(theme: 'light' | 'dark'): void
   /** Supply the next broker-stamped message; undefined leaves Back to Android. */
   onBackRequest(): Extract<NativeToRealm, { type: 'back' }> | undefined
 }
@@ -119,6 +121,7 @@ export function RealmHost({
   onMessage,
   onWireError,
   onState,
+  onTheme,
   onBackRequest,
   ...props
 }: RealmHostProps) {
@@ -153,6 +156,7 @@ export function RealmHost({
         if ('tooLarge' in nativeEvent) onWireError('too-large')
         else receive(nativeEvent.text)
       }}
+      onRealmTheme={({ nativeEvent }) => onTheme?.(nativeEvent.theme)}
       onRealmState={(event) => {
         clearBack()
         onState(event.nativeEvent.state)

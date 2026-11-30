@@ -32,7 +32,7 @@ class PhosphorWebViewModule : Module() {
       }
     }.runOnQueue(Queues.MAIN)
     View(PhosphorWebView::class) {
-      Events("onRealmMessage", "onRealmState")
+      Events("onRealmMessage", "onRealmState", "onRealmTheme")
       OnViewDidUpdateProps { view: PhosphorWebView -> view.chooser = chooser }
       OnViewDestroys { view: PhosphorWebView -> view.dispose() }
       AsyncFunction("send") { view: PhosphorWebView, text: String -> view.send(text) }

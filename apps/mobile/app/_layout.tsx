@@ -1,3 +1,5 @@
+import { nativeConfig } from '../src/native/expo-account-ports'
+import { REALM_CHROME } from '../src/shell/realm-chrome'
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 
@@ -5,10 +7,16 @@ import { StatusBar } from 'expo-status-bar'
 // so this layout must not add a second. Screens read insets with
 // useSafeAreaInsets() / SafeAreaView from react-native-safe-area-context.
 export default function RootLayout() {
+  const web = nativeConfig()?.shell === 'web'
   return (
     <>
-      <StatusBar style="auto" />
-      <Stack screenOptions={{ headerShown: false }} />
+      {!web && <StatusBar style="auto" />}
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          ...(web && { contentStyle: { backgroundColor: REALM_CHROME.dark.background } }),
+        }}
+      />
     </>
   )
 }
