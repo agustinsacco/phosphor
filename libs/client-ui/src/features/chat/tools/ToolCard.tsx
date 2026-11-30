@@ -60,7 +60,7 @@ export const ToolCard = memo(function ToolCard({
 
   return (
     // `.tool-card`: e2e/smoke.spec.ts "rows are dense and sit flush" measures rows by it
-    // (load-bearing). Only the phone styles it (styles/compact-chat.css), where
+    // (load-bearing). Only the phone styles it (styles/compact.css), where
     // `data-tool` picks the row's icon.
     <div className="tool-card" data-tool={toolKind(tool.toolName)}>
       <TooltipButton

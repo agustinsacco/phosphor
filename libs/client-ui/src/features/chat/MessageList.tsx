@@ -461,7 +461,7 @@ export const MessageList = memo(function MessageList({
           </svg>
           {/* Imperative: this labels the action the click performs, never the
               current state (the pill only shows while NOT following). */}
-          {/* A phone shows the arrow alone (styles/compact-chat.css). */}
+          {/* A phone shows the arrow alone (styles/compact.css). */}
           <span className="jump-to-bottom-label">
             {isStreaming ? 'Follow stream' : 'Jump to bottom'}
           </span>

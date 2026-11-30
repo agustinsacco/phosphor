@@ -1,4 +1,5 @@
-import { usePlatform } from '@/platform/Platform'
+import clsx from 'clsx'
+import { useCompactPresentation, usePlatform } from '@/platform/Platform'
 import { TooltipButton } from '@/components/Tooltip'
 import { useMemo } from 'react'
 import type { SessionMeta } from '@shared/models'
@@ -93,6 +94,7 @@ export function CrashBanner({
 /** No models, or a failed read of them: the start picker's actions, and pi's terminal on This Mac. */
 export function NoModelsBanner({ sessionId }: { sessionId: string }): React.JSX.Element | null {
   const platform = usePlatform()
+  const compact = useCompactPresentation()
   const meta = useChatStore((s) => s.sessions[sessionId]?.meta)
   const models = useChatStore((s) => s.sessions[sessionId]?.models)
   const failed = useChatStore((s) => s.sessions[sessionId]?.modelsFailed ?? false)
@@ -102,14 +104,30 @@ export function NoModelsBanner({ sessionId }: { sessionId: string }): React.JSX.
   if (models.length > 0) return null
   const workspacePath = machine === 'local' ? lanePath : undefined
 
+  // A phone keeps one line and its one remedy; the options sheet's model picker has Retry.
   return (
-    <div className="no-models-notice mx-auto w-full max-w-3xl px-6 pt-2">
-      <div className="no-models-banner bg-warning/10 border-warning/30 rounded-lg border px-4 py-3 text-lg">
+    <div
+      className={clsx(
+        'no-models-notice mx-auto w-full max-w-3xl',
+        compact ? 'px-3 pt-1' : 'px-6 pt-2',
+      )}
+    >
+      <div
+        className={clsx(
+          'no-models-banner bg-warning/10 border-warning/30 rounded-lg border text-lg',
+          compact ? 'py-0.5 pl-3 pr-1' : 'px-4 py-3',
+        )}
+      >
         <div className="flex items-center gap-3">
-          <div className="text-text flex-1 font-medium">
+          <div
+            className={clsx(
+              'text-text flex-1 font-medium',
+              compact && 'min-w-0 truncate text-[length:var(--text-base)]',
+            )}
+          >
             {failed ? MODELS_READ_FAILED : 'No models configured'}
           </div>
-          <ModelActionButtons actions={actions} />
+          <ModelActionButtons actions={compact ? actions.filter((a) => !a.retry) : actions} />
           {workspacePath && platform.terminal && (
             <TooltipButton
               onClick={() => {
@@ -123,8 +141,7 @@ export function NoModelsBanner({ sessionId }: { sessionId: string }): React.JSX.
             </TooltipButton>
           )}
         </div>
-        {/* A phone keeps the one line; the sheet's model picker has Retry. */}
-        {!failed && (
+        {!failed && !compact && (
           <div className="no-models-help text-text-secondary mt-1 leading-relaxed">
             Sign in to a provider, set an API key env var (e.g.{' '}
             <code className="bg-code-bg rounded px-1 font-mono text-base">ANTHROPIC_API_KEY</code>),

@@ -25,12 +25,15 @@ export function SettingsSurface({
   title,
   fallbackMachine,
   asideClassName,
+  compact = false,
 }: {
   /** Shown above the search field when the frame has no title of its own. */
   title?: string
   /** The machine to configure when nothing else picks one (the page's machine). */
   fallbackMachine?: string
   asideClassName?: string
+  /** A phone's page: the sections wrap above the panel at every width, on the page background. */
+  compact?: boolean
 }): React.JSX.Element {
   const platform = usePlatform()
   const tab = useSettingsUiStore((s) => s.tab)
@@ -55,11 +58,17 @@ export function SettingsSurface({
       ref={rootRef}
       data-testid="settings-surface"
       onKeyDown={onKeyDown}
-      className="settings-surface flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden md:flex-row"
+      className={clsx(
+        'settings-surface flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden',
+        !compact && 'md:flex-row',
+      )}
     >
       <aside
         className={clsx(
-          'settings-aside border-border bg-bg-secondary/50 flex shrink-0 flex-col gap-2 border-b px-3 py-3 md:w-52 md:border-b-0 md:border-r md:py-4 md:pr-3',
+          'settings-aside border-border flex shrink-0 flex-col gap-2 border-b',
+          compact
+            ? 'bg-bg max-h-[52%] w-full overflow-y-auto px-3 pb-2 pt-1'
+            : 'bg-bg-secondary/50 px-3 py-3 md:w-52 md:border-b-0 md:border-r md:py-4 md:pr-3',
           asideClassName,
         )}
       >
@@ -76,6 +85,7 @@ export function SettingsSurface({
           counts={counts}
           choices={choices}
           machine={machine}
+          compact={compact}
           onTab={(next: SettingsTab) => go(() => useSettingsUiStore.getState().setTab(next))}
           onMachine={(next: SettingsMachine) =>
             go(() => useSettingsUiStore.getState().setMachine(next))

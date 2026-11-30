@@ -19,6 +19,7 @@ export function SettingsNav({
   machine,
   onTab,
   onMachine,
+  compact,
 }: {
   sections: readonly SettingsSection[]
   /** Installed extension tabs, listed under Extensions. */
@@ -30,6 +31,8 @@ export function SettingsNav({
   machine: SettingsMachineChoice | null
   onTab: (tab: SettingsTab) => void
   onMachine: (machine: SettingsMachine) => void
+  /** A phone: the sections wrap, unless Configure's sections make one strip to scroll. */
+  compact: boolean
 }): React.JSX.Element {
   const button = (section: SettingsSection, isNested = false): React.JSX.Element => (
     <NavButton
@@ -41,6 +44,7 @@ export function SettingsNav({
         (section.id === 'extensions' && nested.some((tab) => tab.id === selected))
       }
       count={counts ? (counts.get(section.id) ?? 0) : null}
+      compact={compact}
       onClick={() => onTab(section.id)}
     />
   )
@@ -48,7 +52,16 @@ export function SettingsNav({
   return (
     <nav
       aria-label="Settings sections"
-      className="-mx-1 min-h-0 flex gap-0.5 overflow-x-auto px-1 md:mx-0 md:block md:flex-1 md:overflow-y-auto md:px-0"
+      className={clsx(
+        '-mx-1 min-h-0 flex px-1 md:mx-0 md:px-0',
+        !compact && 'gap-0.5 overflow-x-auto md:block md:flex-1 md:overflow-y-auto',
+        compact && 'flex-none gap-1',
+        // Host Configure can add many sections: scroll the long strip, not the panel out of view.
+        compact &&
+          (machine
+            ? 'flex-nowrap overflow-x-auto [scrollbar-color:var(--px-scrollbar)_transparent] [scrollbar-width:thin]'
+            : 'flex-wrap overflow-visible'),
+      )}
     >
       {sections.filter((section) => section.scope === 'device').map((section) => button(section))}
       {machine && (
@@ -89,12 +102,15 @@ function NavButton({
   nested,
   selected,
   count,
+  compact,
   onClick,
 }: {
   label: string
   nested: boolean
   selected: boolean
   count: number | null
+  /** Wraps a long label instead of widening the strip, at the smaller size. */
+  compact: boolean
   onClick: () => void
 }): React.JSX.Element {
   return (
@@ -103,10 +119,14 @@ function NavButton({
       aria-current={selected ? 'page' : undefined}
       data-nested={nested || undefined}
       className={clsx(
-        'flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left transition-colors md:mb-0.5',
-        nested
-          ? 'md:border-border text-base md:ml-4 md:w-[calc(100%-1rem)] md:rounded-none md:border-l md:py-1 md:pl-3'
-          : 'text-lg md:w-full',
+        'flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors md:mb-0.5',
+        nested && 'md:border-border md:ml-4 md:rounded-none md:border-l md:py-1 md:pl-3',
+        compact
+          ? 'max-w-full whitespace-normal text-[length:var(--text-sm)] [overflow-wrap:anywhere]'
+          : clsx(
+              'whitespace-nowrap',
+              nested ? 'text-base md:w-[calc(100%-1rem)]' : 'text-lg md:w-full',
+            ),
         selected
           ? clsx('bg-bg-secondary text-text font-medium', nested && 'md:bg-transparent')
           : 'text-text-secondary hover:text-text',

@@ -24,12 +24,6 @@
 .startup-mark {
   border-radius: 12px;
 }
-html[data-form-factor='compact'] {
-  overscroll-behavior: none;
-  --text-2xl: 22px;
-  --text-3xl: 28px;
-  --text-4xl: 34px;
-}
 /*
  * Hit areas grow, not every glyph. Borderless controls simply take 44px. A control
  * whose box is visible (a `Button`, a composer pill) keeps its drawn size and gets a
