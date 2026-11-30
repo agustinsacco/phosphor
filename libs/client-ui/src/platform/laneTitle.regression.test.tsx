@@ -11,6 +11,7 @@ import { BrowserShell } from '@/shell/compact/BrowserShell'
 import { CompactLaneHeader } from '@/shell/compact/CompactLaneHeader'
 import { useChatStore } from '@/stores/chat'
 import { useMachinesStore } from '@/stores/machines'
+import { usePromptStore } from '@/stores/prompt'
 import { useRemoteLanesStore } from '@/stores/remoteLanes'
 import { useSessionsStore } from '@/stores/sessions'
 import type { HostLaneView } from '@shared/ipc'
@@ -130,4 +131,28 @@ it("ignores a stopped Host lane's stale live name on every surface", () => {
   named('Stale live name')
   lane({ activity: 'stopped' })
   expect(hostTitles()).toEqual(Array(4).fill('Remote demo lane'))
+})
+
+it('a Host lane really titled "Untitled lane" keeps that title on every surface', () => {
+  lane({ title: 'Untitled lane' })
+  expect(hostTitles()).toEqual(Array(4).fill('Untitled lane'))
+})
+
+it('a Host lane nothing names reads as each surface’s own placeholder', () => {
+  lane({ title: null })
+  expect(hostTitles()).toEqual(['Untitled lane', 'Untitled lane', 'Untitled lane', 'New session'])
+})
+
+it('renaming a Host lane really titled "Untitled lane" starts from that title', () => {
+  lane({
+    title: 'Untitled lane',
+    control: { fence: 1, controller: { label: 'You', connected: true, self: true } },
+  })
+  render(COMPACT_PLATFORM, <CompactLaneHeader location={location} />)
+  act(() => el.querySelector<HTMLButtonElement>('[aria-label="Lane menu, Untitled lane"]')!.click())
+  const rename = [...document.querySelectorAll<HTMLElement>('[role="menuitem"], button')].find(
+    (node) => node.textContent?.startsWith('Rename'),
+  )
+  act(() => rename!.click())
+  expect(usePromptStore.getState().requests.at(-1)?.initialValue).toBe('Untitled lane')
 })
