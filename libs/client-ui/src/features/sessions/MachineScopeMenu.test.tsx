@@ -2,12 +2,13 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PlatformProvider, type Platform } from '@/platform/Platform'
+import { DESKTOP_PLATFORM, PlatformProvider, type Platform } from '@/platform/Platform'
 import { MOCK_HOST_ID, mockRemoteHosts } from '@/dev/mockRemoteLanes'
 import { useMachinesStore } from '@/stores/machines'
 import { useRemoteLanesStore } from '@/stores/remoteLanes'
 import { useSessionsStore } from '@/stores/sessions'
 import type { MachineView } from '@shared/control-api'
+import type { HostConnectionView } from '@shared/ipc'
 import { MachineScopeMenu } from './MachineScopeMenu'
 
 /**
@@ -33,8 +34,17 @@ vi.mock('@floating-ui/dom', () => ({
 }))
 
 const DOWN = 'bedrock'
+const DOWN_HOST: HostConnectionView = {
+  connectionToken: 'gone',
+  state: 'down',
+  capabilities: [],
+  repositories: [],
+  lanes: [],
+}
 const EMPTY = { running: 0, new: 0, needsYou: 0 }
-const platform = { localLanes: false, formFactor: 'wide' } as Platform
+// Desktop, minus the local lanes: the list is then exactly the machines, so a
+// row's words are the machine's own and not This Mac's.
+const platform: Platform = { ...DESKTOP_PLATFORM, localLanes: false }
 const machine = (id: string, reachable: boolean): MachineView =>
   ({ id, name: id, reachable, lastSeenAt: new Date(0).toISOString() }) as unknown as MachineView
 let root: Root
@@ -54,10 +64,7 @@ beforeEach(() => {
   useRemoteLanesStore.setState({
     // The dev fixture's ready Host (one lane with an unread reply, so it says
     // "1 new") plus a Host that is down, which is what a state word is for.
-    hosts: {
-      ...mockRemoteHosts,
-      [DOWN]: { ...mockRemoteHosts[MOCK_HOST_ID], state: 'down', lanes: [] },
-    },
+    hosts: { ...mockRemoteHosts, [DOWN]: DOWN_HOST },
     filter: 'all',
     snapshotStatus: 'ready',
     error: null,
