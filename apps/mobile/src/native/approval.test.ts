@@ -25,7 +25,7 @@ describe('createApprovalGate', () => {
 
   it('grants nothing to a phone with no passcode, or to a background or lock-screen caller', async () => {
     const none = gate({ level: 'none' })
-    expect(await none.gate.confirm('x')).toBe('unavailable')
+    expect(await none.gate.confirm('x')).toBe('enrollment-required')
     expect(none.authenticate).not.toHaveBeenCalled()
     expect(await gate({ foreground: [false] }).gate.confirm('x')).toBe('background')
     expect(await gate({ foreground: [true, false] }).gate.confirm('x')).toBe('background')
@@ -61,7 +61,7 @@ describe('createHaptics', () => {
 it('refuses passcode-only and weak-only enrollment without prompting', async () => {
   for (const level of ['secret', 'biometric-weak'] as const) {
     const { gate: g, authenticate } = gate({ level })
-    expect(await g.confirm('x')).toBe('unavailable')
+    expect(await g.confirm('x')).toBe('enrollment-required')
     expect(authenticate).not.toHaveBeenCalled()
   }
 })
