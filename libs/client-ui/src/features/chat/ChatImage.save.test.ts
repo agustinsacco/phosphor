@@ -32,3 +32,16 @@ it.each([
   expect(blob.type).toBe('application/octet-stream')
   expect(await blob.text()).toBe('original bytes')
 })
+
+it("a client's device port keeps the image's original bytes and MIME", async () => {
+  const save = vi.fn(async () => {})
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  vi.stubGlobal('phosphor', { device: { save, haptic: vi.fn() } })
+  saveChatImage({ type: 'image', mimeType: 'image/png', data: btoa('original bytes') })
+  expect(click).not.toHaveBeenCalled()
+  expect(save).toHaveBeenCalledOnce()
+  const [file] = save.mock.calls[0] as unknown as [{ name: string; mime: string; data: Uint8Array }]
+  expect(file.name).toBe('image.png')
+  expect(file.mime).toBe('image/png')
+  expect(new TextDecoder().decode(file.data)).toBe('original bytes')
+})

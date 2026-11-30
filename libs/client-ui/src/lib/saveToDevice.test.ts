@@ -58,3 +58,17 @@ it.each([
 ] as const)('saveActionLabel: nativeFiles %s, to %s gives %s', (nativeFiles, to, label) => {
   expect(saveActionLabel('SVG', nativeFiles, to)).toBe(label)
 })
+
+it("without nativeFiles, a client's device port keeps the file (the phone's share sheet)", async () => {
+  const save = vi.fn(async () => {})
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  vi.stubGlobal('phosphor', { invoke, device: { save, haptic: vi.fn() } })
+  await saveToDevice(file, false)
+  expect(save).toHaveBeenCalledWith({
+    name: 'a.svg',
+    mime: 'application/octet-stream',
+    data: '<svg/>',
+  })
+  expect(click).not.toHaveBeenCalled()
+  expect(invoke).not.toHaveBeenCalled()
+})
