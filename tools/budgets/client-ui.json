@@ -114,7 +114,6 @@
     "src/features/routines/RoutinesPage.tsx::RoutinesPage[1]": 645,
     "src/features/sessions/BulkDeleteModal.tsx::BulkDeleteModal[1]": 144,
     "src/features/sessions/BulkDeleteModal.tsx::BulkDeleteProgressPopover[1]": 170,
-    "src/features/sessions/MachineSwitcher.tsx::EnabledMachineSwitcher[1]": 116,
     "src/features/sessions/LocalLaneRow.tsx::SessionRow[1]": 277,
     "src/features/sessions/LocalPendingLaneRow.tsx::PendingSessionRow[1]": 153,
     "src/features/sessions/MarkerPickerModal.tsx::MarkerPickerModal[1]": 145,

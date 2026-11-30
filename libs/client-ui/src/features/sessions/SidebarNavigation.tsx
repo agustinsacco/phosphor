@@ -6,7 +6,8 @@ import { NavigationItem } from '@/navigation/NavigationItem'
 import { PageLinks } from '@/navigation/PageLinks'
 import type { GlobalPage } from '@/stores/layout'
 import { useRemoteLanesStore } from '@/stores/remoteLanes'
-import { MachineSwitcher, OtherMachinesActivity, type MachineScopeChange } from './MachineSwitcher'
+import { MachineSwitcher, OtherMachinesActivity } from './MachineSwitcher'
+import type { MachineScopeChange } from './MachineScopeMenu'
 
 /**
  * The top of the left navigation on every client: New, the page links and the

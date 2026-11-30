@@ -2,7 +2,7 @@ import { orderedHostIds, localServiceId, serviceScope } from '@/stores/localServ
 import { usePlatform } from '@/platform/Platform'
 import { localMachineLabel } from '@/lib/localMachine'
 import { ChoiceMenu } from '@/components/ChoiceMenu'
-import { MachineGlyph } from '@/features/sessions/MachineSwitcher'
+import { MachineGlyph } from '@/features/sessions/machineIdentity'
 import type { HostCapability } from '@shared/remote-host'
 import type { HostConnectionView } from '@shared/ipc'
 import { hostReconnecting, machineLabel, useRemoteLanesStore } from '@/stores/remoteLanes'
