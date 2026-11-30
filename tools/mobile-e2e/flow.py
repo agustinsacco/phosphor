@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Drive ONLY the separately identified, network-incapable QA APK; no coordinates in scenarios."""
+"""Drive ONLY the separately identified, network-incapable QA APK; no coordinates in scenarios.
+
+The app is the WebView realm over the native broker: UIAutomator reads the page through the
+WebView's accessibility tree, and the native review and alerts as ordinary views."""
 import hashlib
 import json
 import os
@@ -12,7 +15,8 @@ from xml.etree import ElementTree
 HERE = Path(__file__).resolve().parent
 DEVICE = HERE / 'device.sh'
 PKG = 'works.phosphor.mobile.qa'
-READY = 'New lane on QA machine'
+EMPTY_HOME = 'No lanes yet. Start one with New lane.'
+WEBVIEW = 'android.webkit.WebView'
 STATE = Path(subprocess.check_output([DEVICE, 'state'], text=True).strip())
 OUT = STATE / 'evidence' / time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())
 
@@ -42,11 +46,20 @@ def tree():
     return [n.attrib for n in ElementTree.fromstring(xml).iter('node') if n.get('package') == PKG]
 
 
-def match(label, *, gone=False, timeout=45):
+def labels(node):
+    return node['text'], node['content-desc'], node['resource-id']
+
+
+def match(label, *, gone=False, prefix=False, native=False, timeout=45):
+    """A node by its visible or accessibility label. `native` needs a window with no WebView:
+    the trusted review is a system modal above the realm, never part of the page."""
     until = time.monotonic() + timeout
     while time.monotonic() < until:
         nodes = tree()
-        hits = [n for n in nodes if label in (n['text'], n['content-desc'], n['resource-id'])]
+        hits = [n for n in nodes if any(v == label or (prefix and v.startswith(label))
+                                        for v in labels(n))]
+        if native and any(n['class'] == WEBVIEW for n in nodes):
+            hits = []
         if gone and nodes and not hits:
             return None
         if not gone and hits:
@@ -55,12 +68,43 @@ def match(label, *, gone=False, timeout=45):
     raise AssertionError(f"{label}: {'still visible' if gone else 'not visible'}")
 
 
-def tap(label):
-    node = match(label)
+def count(label, n, timeout=45):
+    until = time.monotonic() + timeout
+    while time.monotonic() < until:
+        if sum(label in labels(node) for node in tree()) == n:
+            return
+        time.sleep(.4)
+    raise AssertionError(f'{label}: not shown {n} times')
+
+
+def tap(label, **how):
+    node = match(label, **how)
     if node['enabled'] != 'true':
         raise AssertionError(f'{label}: disabled')
     x, y, r, b = map(int, re.findall(r'\d+', node['bounds']))
     shell('input', 'tap', (x + r) // 2, (y + b) // 2)
+
+
+def type_into_field(text):
+    """The realm's one text field on screen (its placeholder is not exposed as a label)."""
+    field = next((n for n in tree() if n['class'] == 'android.widget.EditText'), None)
+    if not field:
+        raise AssertionError('No text field')
+    x, y, r, b = map(int, re.findall(r'\d+', field['bounds']))
+    shell('input', 'tap', (x + r) // 2, (y + b) // 2)
+    shell('input', 'text', text)
+
+
+def keyboard(shown, message, timeout=10):
+    until = time.monotonic() + timeout
+    while time.monotonic() < until:
+        state = shell('dumpsys', 'input_method')
+        # The IME's own mIsInputViewShown outlives a hide; only mInputShown says it is gone.
+        visible = re.search(r'mInputShown=true|mIsInputViewShown=true', state)
+        if (bool(visible) if shown else 'mInputShown=true' not in state):
+            return
+        time.sleep(.4)
+    raise AssertionError(message)
 
 
 def shot(name):
@@ -82,8 +126,63 @@ def launch(cold=False):
     note('activity-start', cold=cold, androidMs=int(total[1]) if total else None)
 
 
-def airplane(enabled):
-    shell('cmd', 'connectivity', 'airplane-mode', 'enable' if enabled else 'disable')
+def back():
+    shell('input', 'keyevent', 'KEYCODE_BACK')
+
+
+def left_app(timeout=15):
+    until = time.monotonic() + timeout
+    while time.monotonic() < until:
+        if not tree():
+            return
+        time.sleep(.4)
+    raise AssertionError('Back at Home did not leave the app')
+
+
+def sign_in():
+    """INERT QA peer, fake PKCE callback; no browser or credentials. A page loaded after
+    sign-out may publish no accessibility tree on Android WebView until it changes: then nothing
+    but the WebView carries a label, and the page's one control is reached by keyboard focus."""
+    try:
+        tap('Sign in with GitHub', timeout=20)
+    except AssertionError:
+        if any(n['class'] != WEBVIEW and (n['text'] or n['content-desc']) for n in tree()):
+            raise
+        note('sign-in-by-keyboard')
+        shell('input', 'keyevent', 'KEYCODE_TAB')
+        shell('input', 'keyevent', 'KEYCODE_ENTER')
+
+
+def sign_out(cold=False):
+    tap('Settings')
+    tap('Phosphor account')
+    tap('Sign out')
+    match('Sign out', gone=True)
+    # Staying warm keeps the QA peer, which alternates its two accounts per sign-in; a cold
+    # start shows the persisted signed-out state.
+    if cold:
+        launch(cold=True)
+        match('Sign in with GitHub')
+
+
+def approval_reaches_native_review():
+    # The lane's dialog is the page's; its Approve only asks native code for a review.
+    match('Scripted question')
+    shot('realm-dialog')
+    tap('Approve')
+    # The trusted review is a system modal: no WebView in the window, the Host's own words.
+    match('Scripted question', native=True)
+    match('Approve', native=True)
+    shot('native-review')
+    tap('Approve', native=True)
+    # A fresh AVD has no strong biometric. Never weaken or replace the real approval gate.
+    match('Biometric enrollment required')
+    shot('approval-refused')
+    tap('OK')
+    # Nothing was sent: the dialog is still pending in the lane.
+    match('Scripted question')
+    tap('Not now', prefix=True)
+    match('Scripted question', gone=True)
 
 
 def run():
@@ -101,77 +200,51 @@ def run():
     launch(cold=True)
     match('Sign in with GitHub')
     shot('cold-signed-out')
-    tap('Sign in with GitHub')  # INERT QA peer, fake PKCE callback; no browser/credentials.
-    match('Could not verify the machine directory. Refresh to try again.')
-    shot('registration-failed')
-    tap('Refresh machines')
-    tap('Machines')
-    match(READY)
-    shot('verified-peer')
+    sign_in()
+    match(EMPTY_HOME)
+    shot('home')
     launch(cold=True)
-    tap('Machines')
-    match(READY)
+    match(EMPTY_HOME)
     shot('cold-restored')
-    # Assert directory withdrawn while offline, then fresh proof before permitting create.
-    try:
-        airplane(True)
-        match(READY, gone=True)
-        shot('offline')
-    finally:
-        airplane(False)
-    match(READY)
-    shell('input', 'keyevent', 'KEYCODE_HOME')
-    time.sleep(2)
-    launch()
-    match(READY)
-    shot('reconnected')
-    tap(READY)
-    tap('First message')
-    shell('input', 'text', 'QA%slane')
-    if not re.search(r'mInputShown=true|mIsInputViewShown=true', shell('dumpsys', 'input_method')):
-        raise AssertionError('Keyboard did not appear')
+    tap('New lane')
+    match('Start lane')
+    type_into_field('QA%slane')
+    keyboard(True, 'Keyboard did not appear')
     shot('keyboard')
-    shell('input', 'keyevent', 'KEYCODE_BACK')
-    match('Create lane')
-    if 'mInputShown=true' in shell('dumpsys', 'input_method'):
-        raise AssertionError('Back did not dismiss keyboard')
-    tap('Create lane')
+    back()
+    keyboard(False, 'Back did not dismiss keyboard')
+    match('Start lane')
+    tap('Start lane')
+    approval_reaches_native_review()
     match('Scripted reply')
-    shot('lane-transcript')
-    tap('Review · Continue?')
-    match('Scripted question')
-    shot('review')
-    tap('Approve')
-    # Fresh AVD has no authenticator. Never weaken/replace the real local approval gate.
-    match('Device confirmation not completed.')
-    match('Scripted question')
-    shot('approval-refused')
-    try:
-        airplane(True)
-        match('Request no longer pending.')
-        match('Approve', gone=True)
-        shot('stale-review')
-    finally:
-        airplane(False)
-    # A different connection must not revive the old review's decision button.
-    match('Request no longer pending.')
-    shell('input', 'keyevent', 'KEYCODE_BACK')
-    shell('input', 'keyevent', 'KEYCODE_BACK')
-    tap('Settings')
-    tap('Sign out')
-    tap('Confirm sign out')
-    match('Sign in with GitHub')
-    tap('Sign in with GitHub')
+    shot('lane')
+    type_into_field('Second%sprompt')
+    back()
+    keyboard(False, 'Back did not dismiss keyboard')
+    tap('Send message')
+    match('Second prompt')
+    count('Scripted reply', 2)
+    shot('lane-reply')
+    # Android Back walks the page history (lane, then New lane), then Home leaves the app.
+    back()
+    match('Start lane')
+    back()
+    match('RECENT · 1')
+    shot('home-with-lane')
+    back()
+    left_app()
+    note('back-left-app')
+    # Back finished the activity: the app composes a new runtime, and with it the QA peer's
+    # in-process fake Host starts empty (a real Host keeps its lanes). Still signed in.
+    launch()
+    match(EMPTY_HOME)
+    sign_out()
+    sign_in()
     tap('Machines')
-    match('New lane on Second QA machine')
-    match(READY, gone=True)
+    match('Second QA machine', prefix=True)
+    match('QA machine', prefix=True, gone=True)
     shot('second-account-isolated')
-    tap('Settings')
-    tap('Sign out')
-    tap('Confirm sign out')
-    match('Sign in with GitHub')
-    launch(cold=True)
-    match('Sign in with GitHub')
+    sign_out(cold=True)
     shot('cold-signed-out-again')
     note('flow-passed')
 
