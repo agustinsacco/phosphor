@@ -3,8 +3,10 @@
 The browser client lives in `apps/web`. It imports the browser entry of
 `libs/client-ui` (exported as `compact`); Desktop imports its native entry.
 Full feature pages, remote creation, chat, approvals, resources and their stores
-are shared production components, not parallel mobile implementations. Desktop's bootstrap, preload and local
-lanes remain separate and work without account sign-in.
+are shared production components, not parallel mobile implementations. The iOS and
+Android app has no screens of its own: it runs this same compact shell in a packaged
+WebView realm over a native broker ([apps/mobile](../apps/mobile/README.md#packaged-realm-transport)).
+Desktop's bootstrap, preload and local lanes remain separate and work without account sign-in.
 
 ## Account and Host boundary
 
@@ -134,6 +136,14 @@ In the compact shell, Files and Changes keep their lists mounted while reading a
 file. Android-style Back dismisses an overlay first, then returns from the file to
 its list before traversing route history. Compact Changes shows a wrapping unified
 comparison. The expanded browser and Desktop preserve their existing presentations.
+
+The compact presentation's styles are one stylesheet, `styles/compact.css`: its
+tokens (the type scale, `--compact-target` 44px, `--compact-header-height`,
+`--compact-row-height`) come first, and every rule is scoped to
+`html[data-form-factor='compact']` or to a class only the compact shell renders, so
+Desktop and wide browsers never match it. A component whose compact variant would
+need a pile of such overrides takes it from the compact shell instead (Settings'
+`compact` prop, the no-models notice's `useCompactPresentation`).
 
 A phone has four tabs (`shell/compact/BottomTabs.tsx`): **Home**, **Machines**,
 **Library** and **Settings**. `/` and `/lanes` open Home, the shared Home board

@@ -332,7 +332,9 @@ Each job installs what it needs and runs each mandatory command exactly once:
   because `gio trash` refuses tmpfs.
 - `web-e2e`: the browser acceptance suite, one leg per engine (Chromium,
   WebKit), each installing only its own browser. When the phone app is affected the
-  same legs also run the Expo realm's suite (`apps/mobile/webview/playwright.config.ts`). Like Desktop it retries a
+  same legs also run the Expo realm's suite (`apps/mobile/webview/playwright.config.ts`), which
+  covers only the bridge seams: the wire, Back, recovery and the no-network policy; the
+  compact UI itself is tested here. Like Desktop it retries a
   failed test once on CI and reports it as flaky. It sets Node's heap to 4 GB:
   Node otherwise sizes it from the runner's cgroup memory limit, and the Web
   build in its global setup outgrew the result.

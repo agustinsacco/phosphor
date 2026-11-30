@@ -7,20 +7,22 @@ has been observed end to end on a physical phone (see
 
 The default entry is the real client, not sample data. A build signs in with GitHub
 through Supabase, registers itself with Control, takes a grant and talks to the
-owner's enrolled Hosts directly over Tailscale, through the compact shell under
-`src/ui/`. A build without valid `expo.extra.phosphor` configuration shows "not
-configured" and contacts nothing. Fixture data (`src/ui/fixture.ts`, `test/*-fixture.ts`)
+owner's enrolled Hosts directly over Tailscale. Its one shell is the shared compact
+shell (`libs/client-ui`, the same as the [web client](../../docs/web-client.md)) in a
+packaged WebView realm over a native broker
+([Packaged realm transport](#packaged-realm-transport)). A build without valid
+`expo.extra.phosphor` configuration contacts nothing. Fixture data (`__fixtures__/`)
 appears only in tests and in the separate Android QA build
 ([tools/mobile-e2e](../../tools/mobile-e2e/README.md)).
 
-| Piece           | Version                                                              | Source                           |
-| --------------- | -------------------------------------------------------------------- | -------------------------------- |
-| Expo SDK        | 58 (`expo ~58.1.0`)                                                  | npm `latest` tag on 2026-11-28   |
-| React Native    | 0.88.1 (New Architecture only)                                       | `expo/bundledNativeModules.json` |
-| React           | 19.3.0                                                               | same                             |
-| Router          | `expo-router ~58.0.33`                                               | same                             |
-| Safe area / SVG | `react-native-safe-area-context ~5.11.1`, `react-native-svg 15.16.0` | same                             |
-| Node            | `^22.13 \|\| ^24.3 \|\| >=26`                                        | `expo` `engines`                 |
+| Piece        | Version                                  | Source                           |
+| ------------ | ---------------------------------------- | -------------------------------- |
+| Expo SDK     | 58 (`expo ~58.1.0`)                      | npm `latest` tag on 2026-11-28   |
+| React Native | 0.88.1 (New Architecture only)           | `expo/bundledNativeModules.json` |
+| React        | 19.3.0                                   | same                             |
+| Router       | `expo-router ~58.0.33`                   | same                             |
+| Safe area    | `react-native-safe-area-context ~5.11.1` | same                             |
+| Node         | `^22.13 \|\| ^24.3 \|\| >=26`            | `expo` `engines`                 |
 
 `npm run check:deps` (`expo install --check`) is the version gate: it must say
 `Dependencies are up to date`.
@@ -28,15 +30,16 @@ appears only in tests and in the separate Android QA build
 ## Layout
 
 ```
-app/_layout.tsx          root layout: status bar + a headerless Stack
-app/index.tsx            `/`: renders the default export of src/ui/MobileApp
+app/_layout.tsx          root layout: a headerless Stack on the realm's dark surface
+app/index.tsx            `/`: renders WebShell
 app/+native-intent.tsx   lands auth callbacks and phosphor:// links on `/`
-src/ui/                  the compact shell: Home, lanes, chat, inbox, review, library, settings
-src/app-client/          binds the shell to one signed-in session: links, reads, commands, review
-src/data/                the Host client: verified transport, lane projections, resources (src/data/README.md)
-src/native/              account, Control client, push, approvals, Live Activity, native ports
+src/shell/               WebShell: composes the native runtime, broker and review sheets
 src/bridge/              the realm transport and the Hermes broker (src/bridge/STATE.md)
+src/native/              account, Control client, push, approvals, Live Activity, native ports
+src/data/                the verified Host transport and its grants
+webview/                 the realm: the shared compact shell behind a forwarding window.phosphor
 modules/phosphor-socket/ local Expo module: an Origin-less WebSocket (iOS and Android)
+modules/phosphor-webview/ local Expo module: the realm's WebView and asset loader
 test/                    Jest suites (tests cannot live in app/: every file there is a route)
 metro.boundary.js        what Metro may bundle from the repository (below)
 ```
@@ -90,9 +93,7 @@ There is no app icon yet; builds use Expo's default.
 
 ## Packaged realm transport
 
-`expo.extra.phosphor.shell` picks the phone shell: `native` (the default, and every
-production build today) keeps the RN screens, while `web` hosts the shared compact shell
-in the packaged realm (`src/shell/`). Any other value makes the configuration invalid.
+The app hosts the shared compact shell in the packaged realm (`src/shell/`).
 `WebShell` composes the native runtime, the trusted reviewer and ops guard, and the broker
 (`src/shell/compose.ts`), then mounts `RealmShell` with the native `ReviewModal` above it.
 Broker preferences persist in the app's document directory (`src/bridge/broker-storage.ts`).
@@ -113,8 +114,8 @@ was shown) as `approval.review` references for native review
 (`webview/src/approvals.ts`). Its
 Vite build refuses broker, remote-adapter, Host-transport and test-fake modules, and
 its CSP is the native loader's (`test/realm-policy.test.ts`). Build it with
-`npm run build:webview` before a web-shell build; it needs the repository's root
-install, never `apps/web`. Native-shell builds (EAS included) never run it. On sign-out
+`npm run build:webview` before any native build; it needs the repository's root
+install, never `apps/web`. On sign-out
 or an owner change the shell unmounts the realm, deletes the WebView's data store
 (`clearRealmStorage`) and only then loads the next document; if the clear fails, no
 document opens until the app restarts. `webview/playwright.config.ts` runs the real entry in
@@ -122,8 +123,11 @@ Chromium and WebKit over an in-page fake broker and the shared fake Host.
 
 Before prebuild, put the realm build in
 `webview/dist` or set `PHOSPHOR_REALM_DIST` (absolute or relative to this app).
-Without the default directory the view reports `unavailable`; an explicit path
-must contain `index.html`. The config plugin copies only regular package files,
+Without either, the prebuild fails ("The WebView realm is not built"), so no build
+ships without its shell; the realm path must contain `index.html`. EAS cloud builds
+are not supported yet: `eas.json` runs no realm build and `webview/dist` is ignored, so
+they fail at prebuild ([known issues](../../docs/known-issues.md)). Build locally or
+through the release workflow, which builds the realm first. The config plugin copies only regular package files,
 generates one manifest with exact paths, document routes and CSP for both native
 loaders, and replaces stale native copies on prebuild. It rejects overlapping
 source and destination directories before copying.
@@ -145,18 +149,16 @@ transport and Android's file input opens the system document picker. See the
 - Terminal, file writes, machine configure, Brain and live HTML previews are refused.
 - Machine management (enroll approve, rename, reach, remove) goes to Control.
 
-Credentials and grants never cross the bridge. `shell: 'web'` mounts the broker through
-`WebShell`; its fencing, page-storage and background rules are in
+Credentials and grants never cross the bridge. `WebShell` mounts the broker; its fencing, page-storage and background rules are in
 [STATE.md](src/bridge/STATE.md#broker).
 
 ## What the app does
 
 **Configuration.** `app.json` `expo.extra.phosphor` holds public values only: the
-Control origin, Supabase's URL and publishable key, `nativePush` (`false`) and the
-optional `shell` (`native` or `web`).
+Control origin, Supabase's URL and publishable key, and `nativePush` (`false`).
 `src/native/config.ts` refuses a secret key, a non-https origin or a malformed flag.
 
-**Sign-in.** GitHub through Supabase PKCE in the system browser
+**Sign-in.** The realm's sign-in screen asks the broker; native code runs GitHub through Supabase PKCE in the system browser
 (`expo-web-browser`: ASWebAuthenticationSession on iOS, a Custom Tab on Android),
 returning to `phosphor://auth/callback` (`src/native/sign-in.ts`, `gotrue.ts`). The
 refresh token is the one remembered secret, in `expo-secure-store` (Keychain,
@@ -182,17 +184,17 @@ MagicDNS). Each Host session lives only while the app is in the foreground and
 online (`lifecycle.ts`, `src/data/host-transport.ts`): leaving either state closes
 it, and returning dials again with a fresh grant.
 
-**Shell.** Lanes across machines, chat with send, steer, follow-up and stop, the
-controller take-over, model and thinking changes, diffs, files with revision-checked
-writes, terminals, uploads, artifacts as inert text, the library, the inbox and
-reviews (`src/data/README.md` has the client's contract).
+**Shell.** The shared compact shell, as the [web client](../../docs/web-client.md)
+runs it: lanes across machines, chat, the controller take-over, model changes, diffs,
+files, artifacts, the library and settings. `src/bridge/channels.ts` decides which
+of its channels the phone serves (terminals, file writes and Brain are refused).
 
 **Approvals.** Approving needs the app in the foreground and a fresh system
 strong biometric prompt (`approval.ts`). Passcode fallback is disabled, and
 approval is unavailable without enrolled strong biometrics. A notification, a Live Activity or a
 link only opens the app; none of them approves anything.
 
-In the shared shell the WebView never decides. It asks for a review by reference
+The WebView never decides. It asks for a review by reference
 (`approval.review{ref}`: a machine ask's `confirmId`, or a lane dialog's id) and gets back
 only the outcome. The page's own Cancel (or Escape, or Back) on a confirm or select only
 hides it: nothing goes to the Host and no review opens, so the dialog stays pending and
@@ -224,9 +226,11 @@ adapter; the review's `ApprovalPort` refuses all of them again inside it, togeth
 other confirm and select replies. The guard also admits only reads and a short list of lane,
 routine, folder and archive writes.
 
-**Live Activity (iOS).** One activity with running and waiting counts only, started
-and updated locally while the app is in the foreground (`live-activity.ts`). There is
-no ActivityKit push (`expo-widgets` `enablePushNotifications: false`).
+**Live Activity (iOS).** Not shown today. `src/native/live-activity.ts` draws one
+activity with running and waiting counts only (`runtime.laneActivity.show`), with no
+ActivityKit push (`expo-widgets` `enablePushNotifications: false`). Its only caller was the
+retired React Native shell; the WebView shell calls only `laneActivity.end()` on dispose
+([future features](../../docs/future-features.md)).
 
 ## Native push
 
@@ -236,17 +240,18 @@ attention" with `{v, kind, ref}`, and Control sends a generic alert through APNs
 FCM ([Control: Native push](../../docs/control-plane.md#native-push),
 [Host: Native push relay](../../docs/host.md#native-push-relay)).
 
-- `nativePush: false` in `app.json`, so the runtime has no `register`: Settings
-  says "Device push relay unavailable in this build" and nothing asks for
-  notification permission or reaches Control.
-- With `nativePush: true` the permission prompt appears only from the explicit
-  Settings opt-in. The phone then sends its platform token (APNs or FCM, never an
-  Expo push token) to `PUT /api/v1/clients/:id/push`. A build with no APNs
-  entitlement or Firebase configuration reports `unavailable` instead.
+- `nativePush: false` in `app.json`, so the runtime has no `register` and nothing
+  asks for notification permission or reaches Control.
+- The opt-in has no screen yet. `src/native/push.ts` (`runtime.push.enable` /
+  `disable`) asks for the permission and sends the platform token (APNs or FCM, never
+  an Expo push token) to `PUT /api/v1/clients/:id/push`, or reports `unavailable`
+  without an APNs entitlement or Firebase configuration. Its only caller was the
+  retired React Native shell's Settings
+  ([future features](../../docs/future-features.md)).
 - A notification is generic ("A lane needs your input.") with data `{v, kind, ref}`.
-  It names no lane, machine, title or content. Tapping it opens the current
-  account's Inbox, which fetches the requests this account may act on from its
-  Hosts. The tap approves nothing.
+  It names no lane, machine, title or content. With `nativePush: true`, tapping it
+  opens the current account's Home (`WebShell`'s `bindRealmLinks`), whose Needs you
+  lists the requests this account may act on. The tap approves nothing.
 
 ## Tests: fixture or real
 
@@ -254,7 +259,7 @@ Nothing below runs on a phone or against a deployed Control, Supabase, APNs or F
 
 | Suite                                                                | Runs against                                                                                                                                                                                 |
 | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/mobile/test/*` (Jest, jest-expo)                               | Mocked native modules. `MobileShell.test.tsx` renders fixture data; `live-entry` and `native-runtime` compose the real runtime from `app.json` with fake ports and no network                |
+| `apps/mobile/test/*` (Jest, jest-expo)                               | Mocked native modules. `web-shell` and `realm-shell` mount the shell over a mocked WebView; `native-runtime` composes the real runtime from `app.json` with fake ports and no network        |
 | `apps/mobile/src/**/*.test.ts` (Vitest)                              | Pure logic with fake ports: account, sign-in, Control client, socket bounds, push opt-in, approval gate, transport against `@phosphor/shared` fake Hosts                                     |
 | `npm run bundle`                                                     | Real Metro and Hermes bundles for both platforms; no native build, nothing executed                                                                                                          |
 | `apps/control/src/push/*.test.ts`                                    | The real APNs and FCM senders against a local cleartext HTTP/2 gateway and a fake Google token endpoint, with generated keys; signatures verified                                            |
@@ -323,6 +328,6 @@ passes only when it has been observed on both phones.
 5. Backgrounding the app or turning on airplane mode closes the Host session;
    returning reconnects it.
 6. An approval succeeds only after the biometric prompt; a passcode-only device cannot approve.
-7. With a push-enabled build and a configured Control: opting in registers the
-   device, a lane needing input shows the generic alert, and the tap opens the
-   Inbox without approving anything.
+7. With a push-enabled build that has an opt-in screen (none yet) and a configured
+   Control: opting in registers the device, a lane needing input shows the generic
+   alert, and the tap opens Home without approving anything.

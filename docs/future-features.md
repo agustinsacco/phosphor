@@ -19,6 +19,20 @@ refuse with the fixed unavailable hint; they never run against This Mac instead.
 | Routine history | Full execution diagnostics                                                                                                                                                                            |
 | Portability     | Larger lane transfers, submodule/LFS support, primitive copy/sync                                                                                                                                     |
 
+## Phone app: push opt-in and Live Activity
+
+The iOS and Android app's WebView shell has no screen for two native features whose
+runtime is built and tested. The retired React Native shell was their only caller.
+
+- **Native push opt-in.** `apps/mobile/src/native/push.ts`, reached as
+  `runtime.push.enable()` / `disable()` (`src/native/runtime.ts`). It needs a Settings
+  control in the realm and a broker channel to reach it. `nativePush` is `false` in every
+  build today ([apps/mobile](../apps/mobile/README.md#native-push)).
+- **iOS Live Activity.** `apps/mobile/src/native/live-activity.ts`, reached as
+  `runtime.laneActivity.show({ running, waiting }, active)`. It needs the running and
+  waiting counts from the broker's Host projection and a device setting; only
+  `laneActivity.end()` is called today, on dispose.
+
 ## Service follow-ups
 
 [This Mac’s service](local-service.md) owns the implemented runtime and its release gate. These extensions are not part of migration:
