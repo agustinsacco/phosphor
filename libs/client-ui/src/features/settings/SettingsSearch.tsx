@@ -108,7 +108,7 @@ export function SettingsSearchField({
       <TextInput
         ref={inputRef}
         size="sm"
-        autoFocus={!compact}
+        autoFocus
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         onKeyDown={onKeyDown}

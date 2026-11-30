@@ -164,6 +164,13 @@ html[data-form-factor='compact'] {
   overflow: visible;
   gap: 4px;
 }
+/* Host Configure can add many sections: scroll the long strip, not the panel out of view. */
+[data-form-factor='compact'] .settings-aside nav:has(select[aria-label='Configure']) {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--px-scrollbar) transparent;
+}
 [data-form-factor='compact'] .settings-aside nav button {
   width: auto;
   max-width: 100%;
