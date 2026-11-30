@@ -1,21 +1,85 @@
-import { StyleSheet, Text, View } from 'react-native'
+import { useEffect, useState } from 'react'
+import { Linking, Platform, View } from 'react-native'
+import type { Broker } from '../bridge/broker'
+import { createNativeRuntime, listenForAttentionTaps, type NativeRuntime } from '../native'
+import { ReviewModal } from '../native/approvals/ReviewModal'
+import { createReviewSheets, type ReviewSheets } from '../native/approvals/review-sheets'
+import { openPlatformSocket } from '../native/expo-account-ports'
+import { composeWebShell, linkTarget } from './compose'
+import { expoDevicePorts, openBrokerStorage } from './expo-ports'
+import { RealmShell } from './RealmShell'
 
-/**
- * `shell: 'web'` before the broker is composed here (createNativeRuntime → createBroker →
- * RealmShell). Until then it says so instead of mounting a realm nothing serves.
- */
-export function WebShell() {
-  return (
-    <View style={styles.screen}>
-      <Text accessibilityRole="header" style={styles.title}>
-        Phosphor
-      </Text>
-      <Text>This build’s phone shell isn’t available yet.</Text>
-    </View>
-  )
+/** Resolves once the vault restore settled; a launch link never waits for a later sign-in. */
+function restored(runtime: NativeRuntime): Promise<void> {
+  return new Promise((resolve) => {
+    if (runtime.account.state().status !== 'restoring') return resolve()
+    const off = runtime.account.subscribe(() => {
+      if (runtime.account.state().status === 'restoring') return
+      off()
+      resolve()
+    })
+  })
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 24 },
-  title: { fontSize: 20, fontWeight: '600' },
-})
+/** Link and push taps go to the broker, bound to the owner signed in when they arrive. */
+function bindRealmLinks(broker: Broker, runtime: NativeRuntime): () => void {
+  let alive = true
+  const open = (url: string | null | undefined) => {
+    const target = url ? linkTarget(url) : null
+    const owner = runtime.account.session()?.ownerId
+    if (alive && target && owner) broker.openLink(target, owner)
+  }
+  const links = Linking.addEventListener('url', ({ url }) => open(url))
+  Linking.getInitialURL()
+    .then(async (url) => {
+      await restored(runtime)
+      open(url)
+    })
+    .catch(() => undefined)
+  const taps = runtime.config.nativePush
+    ? listenForAttentionTaps(() => {
+        const owner = runtime.account.session()?.ownerId
+        if (alive && owner) broker.openLink({ to: 'home' }, owner)
+      })
+    : undefined
+  return () => {
+    alive = false
+    links.remove()
+    taps?.()
+  }
+}
+
+/**
+ * `shell: 'web'`: the shared compact shell in the packaged WebView realm. Native code keeps
+ * the account, Control, Host sessions and approvals (createNativeRuntime → APPROVALS' reviewer
+ * and the ops guard → createBroker); the realm gets only the broker's admitted channels.
+ */
+export function WebShell() {
+  const [shell, setShell] = useState<{ broker: Broker; sheets: ReviewSheets }>()
+  useEffect(() => {
+    const handle = createNativeRuntime()
+    const runtime = handle.configured ? handle.runtime : null
+    const sheets = createReviewSheets()
+    const broker = composeWebShell(runtime, {
+      platform: Platform.OS === 'ios' ? 'darwin' : 'linux',
+      socket: openPlatformSocket,
+      storage: openBrokerStorage(),
+      device: expoDevicePorts,
+      ui: sheets.ui,
+    })
+    const unbind = runtime ? bindRealmLinks(broker, runtime) : () => {}
+    setShell({ broker, sheets })
+    return () => {
+      unbind()
+      broker.dispose()
+      if (handle.configured) handle.dispose()
+    }
+  }, [])
+  if (!shell) return <View style={{ flex: 1 }} />
+  return (
+    <>
+      <RealmShell broker={shell.broker} />
+      <ReviewModal sheets={shell.sheets} />
+    </>
+  )
+}

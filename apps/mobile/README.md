@@ -92,9 +92,12 @@ There is no app icon yet; builds use Expo's default.
 
 `expo.extra.phosphor.shell` picks the phone shell: `native` (the default, and every
 production build today) keeps the RN screens, while `web` hosts the shared compact shell
-in the packaged realm (`src/shell/`). Until the web shell's broker is wired in, `web`
-shows a "This build’s phone shell isn’t available yet" screen. Any other value makes
-the configuration invalid.
+in the packaged realm (`src/shell/`). Any other value makes the configuration invalid.
+`WebShell` composes the native runtime, the trusted reviewer and ops guard, and the broker
+(`src/shell/compose.ts`), then mounts `RealmShell` with the native `ReviewModal` above it.
+Broker preferences persist in the app's document directory (`src/bridge/broker-storage.ts`).
+External links open after a native "Open in browser?" confirmation; saving files answers
+that it isn't available yet (no share-sheet module in the build).
 
 `webview/` is the realm itself: `main.tsx` installs a forwarding `window.phosphor`
 (`webview/src/stub.ts`) before any UI loads, then renders `CompactApp` with the Expo
@@ -137,8 +140,8 @@ transport and Android's file input opens the system document picker. See the
 - Terminal, file writes, machine configure, Brain and live HTML previews are refused.
 - Machine management (enroll approve, rename, reach, remove) goes to Control.
 
-Credentials and grants never cross the bridge. The app's entry does not mount the
-broker yet; its fencing, page-storage and background rules are in
+Credentials and grants never cross the bridge. `shell: 'web'` mounts the broker through
+`WebShell`; its fencing, page-storage and background rules are in
 [STATE.md](src/bridge/STATE.md#broker).
 
 ## What the app does
