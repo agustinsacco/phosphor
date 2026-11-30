@@ -4,9 +4,11 @@ import type { ExtensionUIRequest } from '@phosphor/shared/rpc'
 import { confirmChoices, machineApprovals, reconcileDecision } from './machine'
 import {
   askAndConfirm,
+  changed,
   decidable,
   lostPin,
   oneLine,
+  type ChangedReason,
   type ExpoApprovalDeps,
   type ReviewChoice,
   type ReviewOutcome,
@@ -130,14 +132,14 @@ export async function reviewLaneDialog(
   const lanes = deps.lanes()
   const dialog = lanes.pendingDialog(1, ref.hostId, ref.laneId, ref.dialogId)
   const reviewed = dialog && reviewedDialog(dialog.request)
-  if (!dialog || !reviewed) return 'changed'
+  if (!dialog || !reviewed) return changed(deps, 'dialog-gone')
   const c = dialog.connection
   const generation = c.incarnation().generation
   if (!decidable(deps, ref.hostId, c, generation) || dialog.controller !== session.pin.client)
     return 'unavailable'
   const pin = await session.race(pinDialog(session, ref, dialog))
   if (pin === 'cancelled' || pin === 'expired') return pin
-  if (!pin) return 'changed'
+  if (!pin) return changed(deps, 'record-mismatch')
   if (pin.deadline !== null && pin.deadline <= deps.now()) return 'expired'
   session.expireAt(pin.deadline)
   const request = reviewed.request
@@ -151,19 +153,21 @@ export async function reviewLaneDialog(
       reopenIfPending(session, ref, dialog)
     return verdict
   }
-  const still = () => {
+  /** The first pinned fact that moved, or null while the review may still send. */
+  const moved = (): ChangedReason | null => {
     const now = lanes.pendingDialog(1, ref.hostId, ref.laneId, ref.dialogId)
-    return (
-      session.current() &&
-      decidable(deps, ref.hostId, c, generation) &&
-      now?.request === dialog.request &&
-      now.connection === c &&
-      now.fence === dialog.fence &&
-      now.controller === session.pin.client &&
-      (pin.deadline === null || deps.now() < pin.deadline)
-    )
+    if (!session.current()) return 'pin-lost:authority'
+    if (!decidable(deps, ref.hostId, c, generation)) return 'pin-lost:connection'
+    if (!now || now.request !== dialog.request) return 'pin-lost:dialog'
+    if (now.connection !== c) return 'pin-lost:connection'
+    if (now.fence !== dialog.fence) return 'pin-lost:fence'
+    if (now.controller !== session.pin.client) return 'pin-lost:controller'
+    // Past the deadline `lostPin` reports `expired`, never this reason.
+    if (pin.deadline !== null && deps.now() >= pin.deadline) return 'pin-lost:authority'
+    return null
   }
-  if (!still()) return lostPin(session, pin.deadline)
+  const lost = moved()
+  if (lost) return lostPin(session, pin.deadline, lost)
   if (pin.record) {
     const again = await machineApprovals(deps.connection, deps.now)
       .inspect(ref.hostId, { dialogId: ref.dialogId })
@@ -172,10 +176,11 @@ export async function reviewLaneDialog(
       again?.confirmId !== pin.record.confirmId ||
       again.digest !== pin.record.digest ||
       again.expiresAt !== pin.record.expiresAt ||
-      !boundRecordMatches(reviewed.request as Confirm, again, deps.now()) ||
-      !still()
+      !boundRecordMatches(reviewed.request as Confirm, again, deps.now())
     )
-      return lostPin(session, pin.deadline)
+      return lostPin(session, pin.deadline, 'record-changed')
+    const late = moved()
+    if (late) return lostPin(session, pin.deadline, late)
   }
   const approve = verdict.choice.tone !== 'deny'
   const response =
@@ -186,10 +191,12 @@ export async function reviewLaneDialog(
   try {
     await lanes.respond(1, dialog.handle, response, { replay: false, fence: dialog.fence })
   } catch (error) {
-    if (unsent(error)) return 'changed'
+    const refused = unsent(error)
+    if (refused) return changed(deps, refused)
     // The Host may have the answer. A bound record can say so; a plain dialog cannot.
     outcome = pin.record
       ? await reconcileDecision(
+          deps,
           machineApprovals(deps.connection, deps.now),
           ref.hostId,
           { dialogId: ref.dialogId },
@@ -202,7 +209,8 @@ export async function reviewLaneDialog(
 }
 
 /** A receipt that says the Host never took the answer: not sent, or refused before running. */
-function unsent(error: unknown): boolean {
+function unsent(error: unknown): ChangedReason | null {
   const result = (error as { result?: { status?: unknown } } | null)?.result
-  return result?.status === 'not-sent' || result?.status === 'rejected'
+  if (result?.status === 'not-sent') return 'receipt-not-sent'
+  return result?.status === 'rejected' ? 'receipt-rejected' : null
 }

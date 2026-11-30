@@ -204,7 +204,9 @@ owner, client, document, epoch, Host connection and its incarnation, lane fence 
 controller, and the deadline are unchanged. Only then does it send the exact answer once,
 with replay off. If the answer may have reached the Host but its receipt was lost, one
 `confirm.info` read settles a machine ask or a Host-bound dialog; anything it cannot settle is
-**unknown** ("Not confirmed. Check the request before retrying."), never a resend. Background,
+**unknown** ("Not confirmed. Check the request before retrying."), never a resend. A review that ends
+**changed** logs a reason code (for example `pin-lost:fence` or `receipt-rejected`, never the
+request's text or ids) to the device log, so the paths can be told apart. Background,
 sign-out, an owner or document change, or the deadline cancels an open review and closes its
 sheet; a cancel reopens a dialog only while it is still pending in the same document. A relay
 batch can be denied here but not approved. A timed dialog whose age is unknown, because it came

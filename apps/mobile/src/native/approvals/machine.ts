@@ -4,9 +4,12 @@ import { parseConfirmInfo } from '@phosphor/shared/host-protocol-ops'
 import type { ConfirmInfo } from '@phosphor/shared/ops'
 import {
   askAndConfirm,
+  changed,
   decidable,
   lostPin,
   oneLine,
+  type ChangedReason,
+  type ExpoApprovalDeps,
   type ReviewChoice,
   type ReviewOutcome,
   type ReviewSession,
@@ -127,6 +130,7 @@ function approvalRun(connection: (hostId: string) => Connection | undefined) {
  * surface-authorized path. A settled record says what happened; anything else is unknown.
  */
 export async function reconcileDecision(
+  deps: Pick<ExpoApprovalDeps, 'diagnose'>,
   approvals: ReturnType<typeof machineApprovals>,
   hostId: string,
   key: { confirmId: string } | { dialogId: string },
@@ -134,7 +138,7 @@ export async function reconcileDecision(
 ): Promise<ReviewOutcome> {
   const record = await approvals.inspect(hostId, key).catch(() => null)
   if (record?.state === (approve ? 'approved' : 'denied')) return approve ? 'approved' : 'denied'
-  if (record && record.state !== 'pending') return 'changed'
+  if (record && record.state !== 'pending') return changed(deps, 'settled-otherwise')
   return 'unknown'
 }
 
@@ -156,8 +160,10 @@ export async function reviewMachineConfirm(
     approvals.inspect(ref.hostId, { confirmId: ref.confirmId }).catch(() => null),
   )
   if (info === 'cancelled' || info === 'expired') return info
-  if (!info || info.confirmId !== ref.confirmId || info.origin.kind === 'agent') return 'changed'
-  if (info.state !== 'pending') return info.state === 'expired' ? 'expired' : 'changed'
+  if (!info || info.confirmId !== ref.confirmId || info.origin.kind === 'agent')
+    return changed(deps, 'record-mismatch')
+  if (info.state === 'expired') return 'expired'
+  if (info.state !== 'pending') return changed(deps, 'record-mismatch')
   if (info.expiresAt <= deps.now()) return 'expired'
   session.expireAt(info.expiresAt)
   // Relay targets are reviewed on their own machines. Never fan out an approval.
@@ -171,9 +177,12 @@ export async function reviewMachineConfirm(
   })
   if (typeof verdict === 'string') return verdict
   const approve = verdict.choice.tone !== 'deny'
+  let lost: ChangedReason = 'receipt-not-sent'
   const pinned = () => {
-    if (!session.current() || !decidable(deps, ref.hostId, c, generation))
-      throw new Error('Review changed.')
+    if (!session.current()) lost = 'pin-lost:authority'
+    else if (!decidable(deps, ref.hostId, c, generation)) lost = 'pin-lost:connection'
+    else return
+    throw new Error('Review changed.')
   }
   let sent = false
   let outcome: ReviewOutcome = approve ? 'approved' : 'denied'
@@ -181,8 +190,14 @@ export async function reviewMachineConfirm(
     pinned()
     await approvals.decide(ref.hostId, info, approve, pinned, () => (sent = true))
   } catch {
-    if (!sent) return lostPin(session, info.expiresAt)
-    outcome = await reconcileDecision(approvals, ref.hostId, { confirmId: info.confirmId }, approve)
+    if (!sent) return lostPin(session, info.expiresAt, lost)
+    outcome = await reconcileDecision(
+      deps,
+      approvals,
+      ref.hostId,
+      { confirmId: info.confirmId },
+      approve,
+    )
   }
   if ((outcome === 'approved' || outcome === 'denied') && session.current()) deps.decided?.()
   return outcome

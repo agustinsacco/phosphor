@@ -8,6 +8,25 @@ export type HostConnection = ReturnType<typeof createHostConnection>
 /** What the realm learns from a review (bridge contract). Only trusted code sends the verdict. */
 export type { ReviewOutcome }
 
+/**
+ * Why a review ended `changed`, for device diagnostics only: codes, never request text or ids.
+ * `pin-lost:*` names the first pinned fact that moved before the send.
+ */
+export type ChangedReason =
+  | 'dialog-gone'
+  | 'record-mismatch'
+  | 'choice-missing'
+  | 'pin-lost:authority'
+  | 'pin-lost:connection'
+  | 'pin-lost:dialog'
+  | 'pin-lost:fence'
+  | 'pin-lost:controller'
+  | 'record-changed'
+  | 'receipt-not-sent'
+  | 'receipt-rejected'
+  | 'settled-otherwise'
+  | 'error'
+
 /** The broker's authority when a review opens; any change before the send cancels it. */
 export interface ReviewAuthority {
   owner: string
@@ -53,6 +72,8 @@ export interface ExpoApprovalDeps {
   now(): number
   /** A decision the Host confirmed, while the review's authority still holds. */
   decided?(): void
+  /** Why a review ended `changed` (logged by the app, never sent to the realm). */
+  diagnose?(reason: ChangedReason): void
   /** The realm removed this still-pending dialog when it asked; show it to it again. */
   reopen?(handle: string, request: unknown): void
 }
@@ -145,17 +166,28 @@ export async function askAndConfirm(
   if (answer === 'cancel') return 'cancelled'
   if (answer === 'cancelled' || answer === 'expired') return answer
   const choice = sheet.choices[answer]
-  if (!choice) return 'changed'
+  if (!choice) return changed(session.deps, 'choice-missing')
   const result = await session.race(session.deps.gate.confirm(sheet.title))
   if (result === 'approved') return { choice }
   if (result === 'busy' || result === 'unavailable' || result === 'expired') return result
   return 'cancelled'
 }
 
+/** A `changed` outcome, its reason reported to the app's diagnostics. */
+export function changed(deps: Pick<ExpoApprovalDeps, 'diagnose'>, reason: ChangedReason) {
+  deps.diagnose?.(reason)
+  return 'changed' as const
+}
+
 /** After a stop or a lost pin: report expiry if the deadline passed, otherwise a change. */
-export function lostPin(session: ReviewSession, deadline: number | null): ReviewOutcome {
+export function lostPin(
+  session: ReviewSession,
+  deadline: number | null,
+  reason: ChangedReason,
+): ReviewOutcome {
   if (session.outcome) return session.outcome
-  return deadline !== null && session.deps.now() >= deadline ? 'expired' : 'changed'
+  if (deadline !== null && session.deps.now() >= deadline) return 'expired'
+  return changed(session.deps, reason)
 }
 
 export function oneLine(text: string, chars = 80): string {

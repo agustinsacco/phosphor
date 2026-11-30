@@ -2,7 +2,7 @@ import type { ApprovalPort } from '@phosphor/remote-api'
 import type { ApprovalRef } from '@phosphor/shared/mobile-bridge'
 import { reviewedDialog, reviewLaneDialog } from './dialogs'
 import { reviewMachineConfirm } from './machine'
-import { ReviewSession, type ExpoApprovalDeps, type ReviewOutcome } from './session'
+import { ReviewSession, changed, type ExpoApprovalDeps, type ReviewOutcome } from './session'
 
 export type { ExpoApprovalDeps, ReviewOutcome, ReviewAuthority, ReviewUi } from './session'
 
@@ -42,7 +42,7 @@ export function createExpoApprovals(deps: ExpoApprovalDeps) {
         ? await reviewMachineConfirm(session, ref)
         : await reviewLaneDialog(session, ref)
     } catch {
-      return 'changed'
+      return changed(deps, 'error')
     }
   }
   return {

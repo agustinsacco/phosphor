@@ -50,6 +50,8 @@ export function composeWebShell(runtime: NativeRuntime | null, ports: WebShellPo
     authority: () => broker.authority(),
     now: ports.now ?? Date.now,
     reopen: (handle, request) => broker.reopenDialog(handle, request),
+    // A code only (no request text or ids), so a device log tells the `changed` paths apart.
+    diagnose: (reason) => console.warn(`Phosphor approval review changed: ${reason}`),
   })
   const broker: Broker = createBroker({
     runtime,
