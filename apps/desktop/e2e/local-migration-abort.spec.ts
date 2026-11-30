@@ -34,7 +34,9 @@ test('a missing parked transcript fails G6 before commit; in-app keeps its data 
   expect(await m.world.manifest()).toEqual(before)
   await sidebarRows(page, m.world, false)
   const settings = await advanced(page)
-  await expect(settings.getByText('Couldn’t finish setting up the Phosphor service.')).toBeVisible()
+  await expect(
+    settings.getByText('Couldn’t move lanes to the Phosphor service', { exact: true }),
+  ).toBeVisible()
   await expect(settings.getByRole('button', { name: 'Retry', exact: true })).toBeEnabled()
 })
 
@@ -93,7 +95,7 @@ async function restoreAndRetry(m: MigrationApp) {
   ).toEqual([routineName])
   expect(await m.world.manifest()).toEqual(before)
   const settings = await advanced(next)
-  await expect(settings.getByText('Service setup was reverted.')).toBeVisible()
+  await expect(settings.getByText(/^The move to the Phosphor service was undone\./)).toBeVisible()
   await settings.getByRole('button', { name: 'Retry', exact: true }).click()
   await expect.poll(m.journal).toMatchObject({ state: 'reverted', retryRequested: true })
   const retry = await m.start()

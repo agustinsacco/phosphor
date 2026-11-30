@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { committed, status, test } from './fixtures/migration-app'
+import { LOCAL_MACHINE_NAME } from './fixtures/local-machine'
 
 // The packaged builds' locked policy, opted into by the gated e2e hook: This Mac never runs
 // in-app lanes. A service already in standby moves This Mac in the same launch's gate.
@@ -83,7 +84,9 @@ test.describe('locked, with a service that already runs lanes', () => {
     const settings = await advanced(page)
     await settings.getByRole('button', { name: 'Continue setup', exact: true }).click()
     await expect(
-      settings.getByText('Restart Phosphor to move this Mac’s lanes to the Phosphor service.'),
+      settings.getByText(
+        `Restart Phosphor to move ${LOCAL_MACHINE_NAME}’s lanes to the Phosphor service.`,
+      ),
     ).toBeVisible()
     expect(await m.journal()).toMatchObject({ state: 'consented', merge: true })
     expect(await page.evaluate(() => window.phosphor.invoke('pi:listLiveSessions'))).toEqual([])
