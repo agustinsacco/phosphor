@@ -150,8 +150,9 @@ subscriptions, so a lane opened again subscribes again.
   `not-sent`.
 - Invokes, reviews and effects share one window of 16 calls; more answer `not-sent`
   (a review `busy`). Each call holds a pin. The router rechecks it after the restore
-  hold and right before the adapter or a broker row runs, and a link confirmation is
-  rechecked before it opens.
+  hold and right before the adapter or a broker row runs. A link confirmation is pinned
+  to the admitted document (its link, document and epoch) and opens only if that same
+  document is still live: a fence, disconnect, new document or disposal voids it.
 - A fence answers every call at the epoch the realm still holds, before `E++`. A
   dispatched call answers `unknown` ("Not confirmed. Check the lane before
   retrying."), a queued one `not-sent`, and a review `cancelled`. A late settlement is

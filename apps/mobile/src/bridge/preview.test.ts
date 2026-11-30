@@ -8,7 +8,7 @@ import { createInvokeRouter } from './router'
 function previewRouter(mime: string, bytes: Uint8Array<ArrayBuffer>) {
   const device = createDeviceEffects(
     { confirmOpen: async () => false, openUrl: async () => {} },
-    () => 1,
+    () => null,
   )
   const api = {
     invoke: async () => device.effects.preview!.create(bytes, mime),

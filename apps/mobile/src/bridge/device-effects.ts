@@ -28,13 +28,23 @@ function httpsUrl(value: string): string {
 
 export const NOT_OPENED = 'The phone app changed before the link was opened.'
 
+/** The live document a link confirmation belongs to: its link, document and epoch. */
+export interface EffectPin {
+  link: object
+  document: string
+  epoch: number
+}
+const samePin = (a: EffectPin | null, b: EffectPin) =>
+  a !== null && a.link === b.link && a.document === b.document && a.epoch === b.epoch
+
 /**
  * The adapter's device effects in Hermes. Preview bytes wait in a stash keyed by an opaque
- * token until the broker sends them to the realm, which makes its own Blob URL. `epoch` is the
- * broker's fence: a link confirmed after a fence (background, owner or document change) is not
- * opened.
+ * token until the broker sends them to the realm, which makes its own Blob URL. `live` is the
+ * broker's admitted document, null when there is none: a link is asked about only for a live
+ * document, and opened only if that same document, link and epoch are still live once confirmed
+ * (no fence, disconnect, replacement or disposal in between).
  */
-export function createDeviceEffects(ports: DevicePorts, epoch: () => number) {
+export function createDeviceEffects(ports: DevicePorts, live: () => EffectPin | null) {
   const stash = new Map<string, { bytes: Uint8Array; mime: string }>()
   let next = 0
   async function share(name: string, mime: string, bytes: Uint8Array) {
@@ -45,9 +55,10 @@ export function createDeviceEffects(ports: DevicePorts, epoch: () => number) {
     save: (name, bytes) => share(name, 'application/octet-stream', bytes),
     async openExternal(value) {
       const url = httpsUrl(value)
-      const pinned = epoch()
+      const pinned = live()
+      if (!pinned) throw new Error(NOT_OPENED)
       if (!(await ports.confirmOpen(url))) return
-      if (epoch() !== pinned) throw new Error(NOT_OPENED)
+      if (!samePin(live(), pinned)) throw new Error(NOT_OPENED)
       await ports.openUrl(url)
     },
     preview: {

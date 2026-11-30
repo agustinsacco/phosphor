@@ -61,8 +61,15 @@ export function maskCapabilities(view: HostsSnapshot): HostsSnapshot {
   )
 }
 
+/** The admitted document a device effect is pinned to; null while none is. */
+function livePin(slot: Slot) {
+  const link = slot.link
+  const document = link?.document()
+  return link && document ? { link, document, epoch: slot.epoch } : null
+}
+
 function composeRemote(deps: BrokerDeps, runtime: NativeRuntime, slot: Slot) {
-  const device = createDeviceEffects(deps.device, () => slot.epoch)
+  const device = createDeviceEffects(deps.device, () => livePin(slot))
   const active = () => runtime.lifecycle.active()
   let control!: BearerControl
   const remote = createRemoteApi({

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createDeviceEffects } from './device-effects'
 
+const live = { link: {}, document: 'doc-1', epoch: 1 }
+
 // Characterization: the PWA's external-link rule (HTTPS, no userinfo), checked before the
 // native confirmation.
 describe('device effects: openExternal', () => {
@@ -9,7 +11,7 @@ describe('device effects: openExternal', () => {
     async (url) => {
       const confirmOpen = vi.fn(async () => true)
       const openUrl = vi.fn(async () => {})
-      const { effects } = createDeviceEffects({ confirmOpen, openUrl }, () => 1)
+      const { effects } = createDeviceEffects({ confirmOpen, openUrl }, () => live)
       await expect(effects.openExternal(url)).rejects.toThrow('Only HTTPS links can be opened.')
       expect(confirmOpen).not.toHaveBeenCalled()
       expect(openUrl).not.toHaveBeenCalled()
@@ -18,7 +20,7 @@ describe('device effects: openExternal', () => {
 
   it('opens the normalized HTTPS URL after the confirmation', async () => {
     const openUrl = vi.fn(async () => {})
-    const { effects } = createDeviceEffects({ confirmOpen: async () => true, openUrl }, () => 1)
+    const { effects } = createDeviceEffects({ confirmOpen: async () => true, openUrl }, () => live)
     await effects.openExternal('https://X.test/a b')
     expect(openUrl).toHaveBeenCalledWith('https://x.test/a%20b')
   })
