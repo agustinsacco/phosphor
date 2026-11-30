@@ -191,7 +191,9 @@ link only opens the app; none of them approves anything.
 
 In the shared shell the WebView never decides. It asks for a review by reference
 (`approval.review{ref}`: a machine ask's `confirmId`, or a lane dialog's id) and gets back
-only the outcome. Trusted code in `src/native/approvals/` re-reads the authoritative state
+only the outcome. The page's own Cancel (or Escape, or Back) on a confirm or select only
+hides it: nothing goes to the Host and no review opens, so the dialog stays pending and
+can be opened again from its lane or Home's Needs you. Trusted code in `src/native/approvals/` re-reads the authoritative state
 itself: `confirm.info` over the broker's own Host session for machine asks and Host-bound
 dialogs, and the broker's lane projection for other dialogs. It shows that text in its own
 modal (`ReviewModal.tsx`): **Deny** and **Approve** for a confirm, or one row per option of a

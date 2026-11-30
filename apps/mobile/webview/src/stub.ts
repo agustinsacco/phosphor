@@ -178,6 +178,7 @@ export function createRealmStub(wire: RealmWire, options: RealmStubOptions) {
     const local = REALM_CHANNELS[channel]
     if (local) return local(args)
     const review = approvals.intercept(channel, args)
+    if (review === 'dismissed') return Promise.resolve(undefined)
     return new Promise((resolve, reject) =>
       calls.add({ channel, args: wireArgs(args), ...(review && { review }), resolve, reject }),
     )

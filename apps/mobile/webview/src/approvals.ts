@@ -67,9 +67,9 @@ function shownDialog(topic: string, args: unknown[]): { handle: string; id: stri
 /**
  * Approvals leave the page only as a reference the broker reviews natively (biometric only);
  * the page never holds a verdict. Machine confirms (`confirm.approve`/`confirm.deny`) and every
- * reply to a confirm or select dialog this page was shown are intercepted; every other call
- * (input and editor replies, a dialog the page never saw) stays an ordinary invoke the broker
- * admits or refuses.
+ * reply to a confirm or select dialog this page was shown are intercepted; a Cancel of one
+ * settles locally with nothing sent. Every other call (input and editor replies, a dialog the
+ * page never saw) stays an ordinary invoke the broker admits or refuses.
  */
 export function createApprovals() {
   /** handle → lane, from the lanes this page opened or created. */
@@ -94,8 +94,11 @@ export function createApprovals() {
       seen.add(key)
       if (seen.size > SEEN_DIALOGS) seen.delete(seen.values().next().value!)
     },
-    /** The review this call becomes, or null for an ordinary invoke. */
-    intercept(channel: string, args: unknown[]): ApprovalReview | null {
+    /**
+     * The review this call becomes; `dismissed` for the page's Cancel of a reviewed dialog,
+     * which sends nothing; or null for an ordinary invoke.
+     */
+    intercept(channel: string, args: unknown[]): ApprovalReview | 'dismissed' | null {
       const [first, second] = args
       if (channel === 'ops:run') {
         if (!record(first) || first.kind !== 'remote' || !text(first.hostId)) return null
@@ -108,7 +111,11 @@ export function createApprovals() {
       if (!record(second) || !text(second.id)) return null
       const lane = lanes.get(first)
       const key = `${first}\0${second.id}`
-      if (!lane || !seen.delete(key)) return null
+      if (!lane || !seen.has(key)) return null
+      // Cancel, Escape or Back only hides it here: the Host keeps it pending, and its real
+      // answer still goes to native review (a native Cancel would reopen it, a loop).
+      if (second.cancelled === true) return 'dismissed'
+      seen.delete(key)
       return dialogReview(lane.hostId, lane.laneId, second.id)
     },
   }
