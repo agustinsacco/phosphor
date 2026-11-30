@@ -84,11 +84,18 @@
 }
 
 /* No models: one line and its one remedy; the sheet's model picker has Retry and detail. */
+[data-form-factor='compact'] .no-models-notice {
+  padding: 4px 12px 0;
+}
 [data-form-factor='compact'] .no-models-banner {
   padding: 2px 4px 2px 12px;
 }
 [data-form-factor='compact'] .no-models-banner > div:first-child > div:first-child {
+  min-width: 0;
+  overflow: hidden;
   font-size: var(--text-base);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 [data-form-factor='compact'] :is(.no-models-help, .no-models-banner [data-model-action='retry']) {
   display: none;

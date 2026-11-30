@@ -103,7 +103,7 @@ export function NoModelsBanner({ sessionId }: { sessionId: string }): React.JSX.
   const workspacePath = machine === 'local' ? lanePath : undefined
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-6 pt-2">
+    <div className="no-models-notice mx-auto w-full max-w-3xl px-6 pt-2">
       <div className="no-models-banner bg-warning/10 border-warning/30 rounded-lg border px-4 py-3 text-lg">
         <div className="flex items-center gap-3">
           <div className="text-text flex-1 font-medium">

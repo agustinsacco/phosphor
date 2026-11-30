@@ -61,22 +61,25 @@ export function ChatView({
   // A header that carries the controller state and actions would only be repeated by the row.
   const rewindAvailable = useRewindAvailable(sessionId)
   const header = laneControls === 'header'
+  const sheet = composerChrome === 'sheet'
   return (
     <SessionFileTarget.Provider value={sessionId}>
       <div ref={column} className="flex h-full min-w-0 flex-col">
         <CrashBanner sessionId={sessionId} workspacePath={workspacePath} />
         {!header && <RemoteLaneControls sessionId={sessionId} />}
-        <NoModelsBanner sessionId={sessionId} />
+        {!sheet && <NoModelsBanner sessionId={sessionId} />}
         <RewoundBanner sessionId={sessionId} />
         <HistoryNotice sessionId={sessionId} />
         <MessageList sessionId={sessionId} covered={covered} />
+        {/* The phone keeps it by the composer it blocks, never over the transcript's top. */}
+        {sheet && <NoModelsBanner sessionId={sessionId} />}
         {covered ? null : readOnly ? (
           <LaneLock sessionId={sessionId} takenBy={takenBy} onTaken={() => (took.current = true)} />
         ) : (
           <Composer sessionId={sessionId} workspacePath={workspacePath} chrome={composerChrome} />
         )}
         {/* The options sheet carries the status strip's chips. */}
-        {!covered && composerChrome === 'strips' && <StatusStrip sessionId={sessionId} />}
+        {!covered && !sheet && <StatusStrip sessionId={sessionId} />}
         {rewindAvailable && !covered && <ForkPickerModal sessionId={sessionId} />}
       </div>
     </SessionFileTarget.Provider>
