@@ -57,7 +57,10 @@ function MachineScopeRow({
       )}
     >
       {mark}
-      <span className="truncate font-medium">{label}</span>
+      {/* min-w-0 is what lets a long machine name truncate instead of pushing
+          the state out of the row; a flex item shrinks no further than its text
+          without it. The state yields first, and yields to an ellipsis. */}
+      <span className="min-w-0 truncate font-medium">{label}</span>
       <span
         data-testid={detailTestId}
         className="text-text-tertiary ml-auto min-w-0 shrink-[3] truncate text-xs"

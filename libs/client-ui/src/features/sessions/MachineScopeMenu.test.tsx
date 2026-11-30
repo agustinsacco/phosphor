@@ -152,6 +152,8 @@ describe('the machine chooser’s list', () => {
     expect(child(row, MOCK_HOST_ID)?.parentElement).toBe(row)
     expect(child(row, '1 new')?.parentElement).toBe(row)
     expect(child(row, '1 new')?.className).toContain('ml-auto')
+    // The state gives room before the name does, and neither spills the row.
+    expect(child(row, MOCK_HOST_ID)?.className).toContain('min-w-0')
   })
 
   it('gives a machine that is not reachable a word, not a count', async () => {
