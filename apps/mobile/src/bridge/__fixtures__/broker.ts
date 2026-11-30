@@ -54,7 +54,7 @@ function fixtureRuntime(
   lifecycle: Lifecycle,
 ) {
   return composeNativeRuntime({
-    config: { controlUrl: CONTROL, supabase: TARGET, nativePush: false },
+    config: { controlUrl: CONTROL, supabase: TARGET, nativePush: false, shell: 'web' },
     fetch: impl,
     random: nodeRandom,
     secureStore: vault,
