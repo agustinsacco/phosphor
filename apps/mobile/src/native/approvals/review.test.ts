@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { ReviewAnswer } from './session'
 import { createExpoApprovals, type ReviewOutcome } from './review'
 import {
@@ -348,4 +348,15 @@ it('shows the Host record, not realm text, and reopens a cancelled lane dialog',
   await createExpoApprovals(lane.deps).review(lane.ref)
   expect(lane.t.reopened).toEqual([['remote-0123456789abcdef', lane.t.dialog.request]])
   expect(lane.t.authority?.client).toBe(CLIENT)
+})
+
+it('explains missing enrollment in native UI without answering the Host', async () => {
+  const h = reviewHarness('plain')
+  const enrollmentRequired = vi.fn()
+  h.t.biometric = async () => 'enrollment-required'
+  Object.assign(h.deps.ui, { enrollmentRequired })
+  await expect(createExpoApprovals(h.deps).review(h.ref)).resolves.toBe('enrollment-required')
+  expect(enrollmentRequired).toHaveBeenCalledOnce()
+  expect(h.t.decisions).toHaveLength(0)
+  expect(h.t.reopened).toHaveLength(1)
 })
