@@ -1,4 +1,5 @@
 import clsx from 'clsx'
+import { tooltipProps } from '@/components/Tooltip'
 import { useRowLabel } from './fields'
 
 export interface SelectOption<T extends string = string> {
@@ -34,7 +35,7 @@ export function Select<T extends string>({
   return (
     <select
       aria-label={label ?? rowLabel}
-      title={title}
+      {...tooltipProps(title)}
       value={value}
       disabled={disabled}
       onChange={(event) => onChange(event.target.value as T)}

@@ -28,7 +28,14 @@ const makeFake = () =>
     'app:localMachine': read,
     'app:localMachineAction': action,
     'app:relaunch': relaunch,
-    'app:about': () => ({ appVersion: '0.1.760', platform: 'linux', arch: 'x64' }),
+    'app:about': () => ({
+      appVersion: '0.1.760',
+      electron: '39',
+      chrome: '142',
+      node: '22',
+      platform: 'linux',
+      arch: 'x64',
+    }),
   })
 let fake: ReturnType<typeof makeFake>,
   restore: () => void,
