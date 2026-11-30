@@ -7,12 +7,18 @@
     "platforms": ["ios", "android"],
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
     "ios": {
       "bundleIdentifier": "works.phosphor.mobile",
       "supportsTablet": true
     },
     "android": {
-      "package": "works.phosphor.mobile"
+      "package": "works.phosphor.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/adaptive-icon-monochrome.png",
+        "backgroundColor": "#1f1c18"
+      }
     },
     "plugins": [
       "expo-router",

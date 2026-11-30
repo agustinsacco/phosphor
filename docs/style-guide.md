@@ -425,8 +425,14 @@ browser tests compare the served social preview's mark pixels to the favicon.
   the design, not a rendering bug — see the contrast rule below.
 - Regenerate platform assets with `node tools/scripts/generate-icons.mjs`
   (Playwright-rendered; icns is darwin-only). It reads only `icon.svg`, and
-  also writes `apps/site/public/favicon.svg` and `apps/web/public/icons/*.png`.
-  Use `--web-only` to regenerate just the PWA icons on any platform.
+  also writes `apps/site/public/favicon.svg`, `apps/web/public/icons/*.png` and the
+  phone app's `apps/mobile/assets/*.png`. Use `--web-only` to regenerate just the PWA
+  and phone icons on any platform.
+- **Phone app:** iOS gets the full-bleed tile and applies its own mask. Android gets an
+  adaptive icon: the mark alone over the tile colour (`#1f1c18`), scaled to stay inside
+  the 66/108 safe circle with launcher-like margin, and a monochrome layer without the
+  bloom for Android 13's themed icons. `apps/mobile/test/app-config.test.ts` keeps
+  `app.json` pointed at them and the background equal to the tile colour.
 
 **The contrast hierarchy is the mark.** The shells sit at `.35` and `.2` and
 are _allowed_ to disappear when small, because the nucleus, the orbit and its

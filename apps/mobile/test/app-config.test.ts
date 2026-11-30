@@ -1,8 +1,17 @@
 /**
  * @jest-environment node
  */
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import app from '../app.json'
 import eas from '../eas.json'
+
+const asset = (path: string) => join(__dirname, '..', path)
+/** Width and height from a PNG's IHDR chunk. */
+const pngSize = (path: string) => {
+  const bytes = readFileSync(asset(path))
+  return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)]
+}
 
 describe('app.json', () => {
   it('targets iOS and Android under one identifier and the router scheme', () => {
@@ -30,6 +39,23 @@ describe('app.json', () => {
     const { phosphor } = app.expo.extra
     expect(phosphor.supabase.key).toMatch(/^sb_publishable_/)
     expect(phosphor.nativePush).toBe(false)
+  })
+
+  it('ships the Phosphor mark as the launcher icon, adaptive and themed on Android', () => {
+    const { icon, android } = app.expo as typeof app.expo & {
+      icon?: string
+      android: { adaptiveIcon?: Record<string, string> }
+    }
+    const adaptive = android.adaptiveIcon ?? {}
+    for (const path of [icon, adaptive.foregroundImage, adaptive.monochromeImage]) {
+      expect(path && existsSync(asset(path))).toBe(true)
+      expect(pngSize(path!)).toEqual([1024, 1024])
+    }
+    // The tile colour of apps/desktop/build/icon.svg, so the mask fills with the mark's own ground.
+    const tile = /<rect[^>]*fill="(#[0-9a-f]{6})"/.exec(
+      readFileSync(join(__dirname, '../../desktop/build/icon.svg'), 'utf8'),
+    )?.[1]
+    expect(adaptive.backgroundColor).toBe(tile)
   })
 
   it('production shell is native until the parity gate', () => {
