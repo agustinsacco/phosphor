@@ -18,6 +18,7 @@ export type ApprovalResult =
   | 'approved'
   | 'cancelled'
   /** No enrolled strong biometric. */
+  | 'enrollment-required'
   | 'unavailable'
   /** The app was not, or stopped being, in the foreground. */
   | 'background'
@@ -32,8 +33,9 @@ export function createApprovalGate(ports: LocalAuthPorts) {
       if (!ports.foreground()) return 'background'
       pending = true
       try {
-        const level = await ports.enrolledLevel().catch((): EnrolledLevel => 'none')
-        if (level !== 'biometric-strong') return 'unavailable'
+        const level = await ports.enrolledLevel().catch(() => null)
+        if (level === null) return 'unavailable'
+        if (level !== 'biometric-strong') return 'enrollment-required'
         const prompt = `Approve: ${action.replace(/\s+/g, ' ').trim().slice(0, 80)}`
         const result = await ports.authenticate(prompt).catch(() => ({ success: false }))
         if (!ports.foreground()) return 'background'

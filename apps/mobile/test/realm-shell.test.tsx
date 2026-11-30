@@ -14,6 +14,8 @@ const mockSent: string[] = []
 const mockMounted = { count: 0 }
 const mockDelivers = { value: true }
 const mockClear = jest.fn<Promise<void>, []>(async () => {})
+jest.mock('expo-status-bar', () => ({ StatusBar: () => null }))
+jest.mock('expo-system-ui', () => ({ setBackgroundColorAsync: async () => {} }))
 jest.mock('expo', () => {
   const { forwardRef, useEffect, useImperativeHandle } = jest.requireActual('react')
   return {

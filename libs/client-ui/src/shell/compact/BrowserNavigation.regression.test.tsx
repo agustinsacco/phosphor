@@ -193,11 +193,8 @@ it('phone: a machine chip scopes Home in the URL, and the Home tab returns there
 it('phone: New lane opens on the machine in view, Library keeps it, and Library remembers its page', async () => {
   window.history.replaceState(null, '', `/lanes/${MACHINE.id}`)
   await render(COMPACT_PLATFORM)
-  await act(async () =>
-    [...container.querySelectorAll('button')]
-      .find((b) => b.textContent?.trim() === 'New lane')!
-      .click(),
-  )
+  expect(container.querySelector('.new-lane-fab')).toBeNull()
+  await act(async () => byLabel(container, 'New lane').click())
   expect(window.location.pathname).toBe(`/new/${MACHINE.id}`)
   await act(async () => byLabel(container, 'Back to lanes').click())
   expect(window.location.pathname).toBe(`/lanes/${MACHINE.id}`)

@@ -82,7 +82,9 @@ afterEach(() => {
 it('is one bar: Back and the lane title with its Host and, for a reader, its connection', () => {
   render()
   const header = container.querySelector('header')!
-  expect([...header.querySelectorAll(':scope > button')]).toHaveLength(3)
+  expect([
+    ...header.querySelectorAll(':scope > button, .compact-lane-actions button'),
+  ]).toHaveLength(3)
   expect(button('Search lanes and pages')).not.toBeNull()
   expect(header.querySelector('select')).toBeNull()
   expect(header.textContent).toContain('Remote demo lane')

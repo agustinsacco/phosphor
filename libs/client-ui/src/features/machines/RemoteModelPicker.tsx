@@ -1,3 +1,4 @@
+import { useCompactPresentation, usePlatform } from '@/platform/Platform'
 import { supportedThinkingLevels } from '@shared/thinking'
 import { useSignInAction } from '@/features/chat/useSignInAction'
 import { StartModelPicker, type StartModelSource } from '@/features/home/StartModelPicker'
@@ -12,7 +13,13 @@ export function RemoteModelPicker({
   selection: HostModelSelection
 }): React.JSX.Element {
   const signIn = useSignInAction(selection.hostId)
-  return <StartModelPicker source={hostStartModel(selection, signIn)} />
+  const compact = useCompactPresentation()
+  const { machineSettings } = usePlatform()
+  const source = hostStartModel(selection, signIn)
+  if (compact && !machineSettings)
+    source.actions = source.actions.filter((action) => action !== signIn)
+  if (compact && !selection.model) source.chip = { ...source.chip, text: 'Model' }
+  return <StartModelPicker source={source} />
 }
 
 /** Sign in goes where the chat's sign-in remedy goes: Settings → Accounts for the Host. */

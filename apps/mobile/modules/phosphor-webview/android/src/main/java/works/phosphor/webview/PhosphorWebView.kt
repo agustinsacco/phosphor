@@ -1,6 +1,7 @@
 package works.phosphor.webview
 
 import android.content.Context
+import android.graphics.Color
 import android.os.Bundle
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.webkit.RenderProcessGoneDetail
@@ -11,6 +12,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowCompat
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
@@ -22,6 +24,7 @@ import expo.modules.kotlin.views.ExpoView
 class PhosphorWebView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
   private val onRealmMessage by EventDispatcher<Bundle>()
   private val onRealmState by EventDispatcher<Bundle>()
+  private val onRealmTheme by EventDispatcher<Bundle>()
   private val assets = RealmAssets(context)
   private var web: WebView? = null
   private var reply: JavaScriptReplyProxy? = null
@@ -32,6 +35,7 @@ class PhosphorWebView(context: Context, appContext: AppContext) : ExpoView(conte
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
     if (started) return
+    paintTheme(false)
     started = true
     if (!assets.available || !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
       state("unavailable")
@@ -39,6 +43,7 @@ class PhosphorWebView(context: Context, appContext: AppContext) : ExpoView(conte
     }
     val view = WebView(context)
     web = view
+    view.setBackgroundColor(Color.rgb(30, 28, 24))
     configure(view)
     addView(view, MATCH_PARENT, MATCH_PARENT)
     ViewCompat.requestApplyInsets(this)
@@ -72,6 +77,12 @@ class PhosphorWebView(context: Context, appContext: AppContext) : ExpoView(conte
     WebViewCompat.addWebMessageListener(view, "PhosphorRealm", setOf(REALM_ORIGIN)) { _, message, origin, mainFrame, sender ->
       if (!mainFrame || origin.toString() != REALM_ORIGIN || message.type != WebMessageCompat.TYPE_STRING) return@addWebMessageListener
       val text = message.data ?: return@addWebMessageListener
+      if (text == "realm-theme:dark" || text == "realm-theme:light") {
+        val light = text == "realm-theme:light"
+        paintTheme(light)
+        onRealmTheme(Bundle().apply { putString("theme", if (light) "light" else "dark") })
+        return@addWebMessageListener
+      }
       if (!withinLimit(text)) {
         onRealmMessage(Bundle().apply { putBoolean("tooLarge", true) })
         return@addWebMessageListener
@@ -101,6 +112,19 @@ class PhosphorWebView(context: Context, appContext: AppContext) : ExpoView(conte
         dispose()
         state("terminated")
         return true
+      }
+    }
+  }
+
+  /** Match --px-bg behind the document and in the insets; bar icons follow that surface. */
+  private fun paintTheme(light: Boolean) {
+    val color = if (light) Color.rgb(247, 247, 248) else Color.rgb(30, 28, 24)
+    setBackgroundColor(color)
+    web?.setBackgroundColor(color)
+    appContext.currentActivity?.window?.let { window ->
+      WindowCompat.getInsetsController(window, window.decorView).apply {
+        isAppearanceLightStatusBars = light
+        isAppearanceLightNavigationBars = light
       }
     }
   }

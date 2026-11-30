@@ -179,10 +179,10 @@ it.each([
   },
 )
 
-it('the phone app, which cannot keep files, offers no download but still previews', async () => {
+it('a client without saving offers no download but still previews', async () => {
   seed(true, ['workspaces.read'])
   await update(() => ({ fileBytes: true }))
-  const phone = await hostSource(EXPO_PLATFORM)
+  const phone = await hostSource({ ...EXPO_PLATFORM, saveFiles: false })
   expect(phone.read().features).toMatchObject({ download: false, hostPreview: 'blob' })
   phone.done()
 })

@@ -1,3 +1,4 @@
+import { dismissCompactDetail } from './compactBack'
 import { usePlatform } from '@/platform/Platform'
 import { createContext, useContext, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
@@ -56,7 +57,7 @@ function handleWindowEscape(event: KeyboardEvent): void {
 export function dismissTopLayer(): boolean {
   const innermost = innermostEntry()
   innermost?.onEscape()
-  return innermost !== undefined
+  return innermost !== undefined || dismissCompactDetail()
 }
 
 /**

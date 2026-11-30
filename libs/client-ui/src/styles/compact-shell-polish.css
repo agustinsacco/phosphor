@@ -1,0 +1,269 @@
+/* Only the compact presentation owns these metrics. */
+html[data-form-factor='compact'] {
+  --text-2xs: 0.75rem;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.3125rem;
+  --compact-chat-font-size: max(1rem, calc(var(--px-chat-font-size) + 1.5px));
+}
+[data-form-factor='compact'] body {
+  font-size: var(--text-base);
+}
+[data-form-factor='compact'] :is(input:not([type='checkbox'], [type='radio']), textarea, select) {
+  font-size: max(16px, var(--text-base));
+}
+[data-form-factor='compact'] .lane-row {
+  column-gap: 8px;
+  align-items: center;
+  min-height: 60px;
+  padding-block: 6px;
+}
+[data-form-factor='compact'] .lane-row [data-testid='lane-marker'] {
+  display: inline-grid;
+  width: 44px;
+  min-height: 44px;
+  place-items: center;
+  border-radius: var(--px-radius);
+  background: var(--px-bg-secondary);
+  font-size: var(--text-lg);
+  line-height: 1;
+}
+[data-form-factor='compact'] .compact-lane-marker {
+  position: relative;
+  flex: none;
+}
+[data-form-factor='compact'] .compact-lane-marker-status {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.compact-lane-marker-status [data-testid='session-indicator'] {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 14px;
+  height: 14px;
+  background: var(--px-bg-secondary);
+  border-radius: 50%;
+}
+.compact-lane-marker-status [role='checkbox'] {
+  position: absolute;
+  inset: 0;
+  width: 44px;
+  height: 44px;
+  pointer-events: auto;
+}
+[data-form-factor='compact'] .lane-row > .min-w-0.flex-1 > :first-child:not(input) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.22;
+}
+.compact-row-meta {
+  display: flex;
+  min-width: 0;
+  gap: 4px;
+  color: var(--px-text-secondary);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  line-height: 1.35;
+}
+.compact-row-meta > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.compact-row-meta > :last-child:not(:first-child) {
+  flex: none;
+}
+.machine-scope {
+  position: relative;
+}
+.machine-scope::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 8px auto;
+  width: 42px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--px-bg) 90%);
+}
+.machine-scope .machine-chips {
+  padding-inline-end: 28px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--px-scrollbar) transparent;
+}
+.machine-scope .machine-chip {
+  max-width: min(34vw, 10.5rem);
+  min-height: 44px;
+  padding-inline: 12px;
+}
+.machine-chip .truncate {
+  min-width: 0;
+}
+.offline-machines-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-inline: 8px;
+  color: var(--px-text-secondary);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.browser-screen-frame {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+[data-form-factor='compact'] :is(.compact-header, .page-shell-header) {
+  border-bottom: 0;
+  min-height: 56px;
+  gap: 6px;
+  padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
+}
+[data-form-factor='compact'] .page-shell-title {
+  font-size: var(--text-xl);
+  letter-spacing: -0.025em;
+}
+[data-form-factor='compact'] .compact-header > strong {
+  text-align: center;
+  font-size: var(--text-base);
+}
+[data-form-factor='compact']
+  :is(.compact-header, .page-shell-header)
+  button:not(.compact-lane-title) {
+  min-height: 44px;
+  min-width: 44px;
+}
+[data-form-factor='compact']
+  :is(.compact-header, .page-shell-header)
+  button:has(> svg:only-child):not(.compact-lane-title) {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background-color: var(--px-bg-secondary);
+  color: var(--px-text);
+}
+[data-form-factor='compact'] .compact-lane-header {
+  display: grid;
+  grid-template-columns: minmax(44px, 1fr) minmax(0, 4fr) minmax(44px, 1fr);
+  justify-items: start;
+}
+[data-form-factor='compact'] .compact-lane-header:has(.compact-lane-actions > :nth-child(2)) {
+  grid-template-columns: minmax(94px, 1fr) minmax(0, 4fr) minmax(94px, 1fr);
+}
+[data-form-factor='compact'] .compact-header > .compact-lane-title {
+  width: 100%;
+  align-items: center;
+}
+[data-form-factor='compact'] .compact-lane-title-text {
+  font-size: var(--text-base);
+}
+[data-form-factor='compact'] .compact-lane-status {
+  font-size: var(--text-xs);
+}
+.compact-lane-actions {
+  justify-self: end;
+  display: flex;
+  gap: 6px;
+}
+[data-form-factor='compact'] .compact-sign-in {
+  overflow-y: auto;
+  justify-content: safe center;
+}
+[data-form-factor='compact'] .compact-sign-in p {
+  font-size: var(--text-sm);
+}
+[data-form-factor='compact'] .settings-surface {
+  flex-direction: column;
+}
+[data-form-factor='compact'] .settings-aside {
+  width: 100%;
+  max-height: 52%;
+  overflow-y: auto;
+  border-right: 0;
+  border-bottom: 1px solid var(--px-border);
+  background: var(--px-bg);
+  padding: 4px 12px 8px;
+}
+[data-form-factor='compact'] .settings-aside nav {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  overflow: visible;
+  gap: 4px;
+}
+/* Host Configure can add many sections: scroll the long strip, not the panel out of view. */
+[data-form-factor='compact'] .settings-aside nav:has(select[aria-label='Configure']) {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--px-scrollbar) transparent;
+}
+[data-form-factor='compact'] .settings-aside nav button {
+  width: auto;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+}
+[data-form-factor='compact'] .settings-aside input {
+  min-height: 44px;
+  padding-inline-end: 48px;
+}
+[data-form-factor='compact'] .settings-aside input + button {
+  right: 0;
+}
+[data-form-factor='compact'] :is(.start-composer-note, .start-model-status) {
+  margin: 2px 0 8px;
+  padding-inline: 4px;
+  color: var(--px-text-secondary);
+  font-size: var(--text-sm);
+}
+[data-form-factor='compact'] .start-composer-note[role='alert'] {
+  color: var(--px-warning);
+}
+.start-model-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+[data-form-factor='compact'] .browser-tab {
+  /* Enlarge the tab text until the narrowest tab would split its single-word label. */
+  font-size: min(var(--text-2xs), 4.4vw);
+  line-height: 1.15;
+}
+.compact-extension-dialog {
+  margin: auto;
+  color: var(--px-text);
+  background: transparent;
+  max-width: calc(100vw - 16px);
+  max-height: calc(var(--compact-height, 100dvh) - 16px);
+  overflow-y: auto;
+}
+.compact-extension-dialog::backdrop {
+  background: rgb(0 0 0 / 0.42);
+  backdrop-filter: blur(4px);
+}
+[data-form-factor='compact'] .compact-extension-dialog :is(button, input) {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+[data-form-factor='compact'] .new-lane-fab {
+  min-height: 48px;
+}
+[data-form-factor='compact']
+  .start-composer
+  :is(.composer-toolbar button, .start-model-status button),
+[data-form-factor='compact']
+  :is(.compact-sign-in, .settings-panel, .lane-changes-pane)
+  button.hit-slop {
+  min-height: 44px;
+  min-width: 44px;
+}

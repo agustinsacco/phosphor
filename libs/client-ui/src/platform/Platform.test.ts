@@ -79,18 +79,17 @@ it("the Expo app differs from the browser only in what its native side owns or d
     'installableApp',
     'machineSettings',
     'notificationPermission',
-    'saveFiles',
     'terminal',
   ])
 })
 
-/* The phone app has no share module yet, so it offers no save; every other client keeps files. */
+/* Every client can keep files, using its own save surface. */
 it.each([
   ['DESKTOP_PLATFORM', DESKTOP_PLATFORM, true],
   ['COMPACT_PLATFORM', COMPACT_PLATFORM, true],
   ['WIDE_BROWSER_PLATFORM', WIDE_BROWSER_PLATFORM, true],
-  ['EXPO_PLATFORM', EXPO_PLATFORM, false],
-  ['EXPO_WIDE_PLATFORM', EXPO_WIDE_PLATFORM, false],
+  ['EXPO_PLATFORM', EXPO_PLATFORM, true],
+  ['EXPO_WIDE_PLATFORM', EXPO_WIDE_PLATFORM, true],
 ] as const)('%s declares saveFiles', (_, platform, value) => {
   expect(platform.saveFiles).toBe(value)
 })

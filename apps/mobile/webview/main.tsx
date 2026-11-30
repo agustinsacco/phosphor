@@ -1,12 +1,13 @@
 import { createRoot } from 'react-dom/client'
 import { MOBILE_BRIDGE_UPDATE } from '@phosphor/shared/mobile-bridge'
 import { realmBack } from './src/back'
+import { reportRealmTheme } from './src/realm-theme'
 import { nativeRelay } from './src/relay'
 import { createRealmStub } from './src/stub'
 import { connectRealmWire } from './src/wire'
 import '@phosphor/client-ui/styles/index.css'
 
-const START_FAILED = 'Phosphor could not start. Close the app and open it again.'
+const START_FAILED = 'Phosphor couldn’t start. Reload this screen to try again.'
 
 /** Until the shared shell loads, nothing is open for Back to close. */
 let dismissTopLayer = () => false
@@ -42,6 +43,7 @@ async function boot(): Promise<void> {
     await import('@phosphor/client-ui/bootstrap')
   const prefs = await stub.api.invoke('app:getPrefs')
   applyTheme(resolveTheme(prefs.theme))
+  reportRealmTheme(relay)
   const root = createRoot(document.getElementById('root')!)
   showStartup = (error) =>
     root.render(

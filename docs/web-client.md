@@ -109,8 +109,9 @@ capability fails the move closed.
 The [chat composer](chat.md) shows idle Host prompts immediately, including while a
 stopped lane starts. A failed send returns the draft and attachments on either shell.
 
-Browser presentation switches at 900px: a bottom tab bar below that width,
-a persistent sidebar above it. The sidebar holds the Phosphor brand, Desktop's sidebar top (`SidebarNavigation`: New, the global page links,
+The browser uses a persistent sidebar only when the layout viewport is at least
+900px wide and 500px tall; otherwise it keeps the compact touch shell, including on
+a short phone in landscape. The sidebar holds the Phosphor brand, Desktop's sidebar top (`SidebarNavigation`: New, the global page links,
 then the **Lanes on** machine scope), the Host lane tree for
 that scope (`RemoteLanes`, the same component and density as Desktop's sidebar),
 Desktop's sidebar footer (`SidebarFooter`: the machine update row, the account
@@ -128,6 +129,11 @@ in the URL, so a choice replaces the location's `machine` (from a lane, it opens
 that machine's lane list) and back, forward and deep links keep it. New opens
 the New page for the machine in scope, or asks for one under All machines. The
 wide header keeps Back and New lane, beside Search lanes and pages.
+
+In the compact shell, Files and Changes keep their lists mounted while reading a
+file. Android-style Back dismisses an overlay first, then returns from the file to
+its list before traversing route history. Compact Changes shows a wrapping unified
+comparison. The expanded browser and Desktop preserve their existing presentations.
 
 A phone has four tabs (`shell/compact/BottomTabs.tsx`): **Home**, **Machines**,
 **Library** and **Settings**. `/` and `/lanes` open Home, the shared Home board
@@ -153,8 +159,7 @@ read. The Home tab badges what Needs you counts: lanes that need you plus machin
 scope the list to one machine's `/lanes/:machine` page, the same Host lane tree
 as the sidebar; they appear once there are two machines or one is chosen.
 Library is Skills, Routines and Artifacts behind one segmented switcher, and
-reopens the last of them. A floating **New lane** button sits above the tabs
-on every tab: it opens the New page on the machine in view, else the last
+reopens the last of them. A floating **New lane** button sits above the tabs on Home only: it opens the New page on the machine in view, else the last
 machine you looked at, else the first that can start a lane, and the start
 page then offers that machine's last folder. The tabs and the button give way
 to a lane and to the New page, which have their own Back. Install Phosphor is in
@@ -248,10 +253,11 @@ the API exists (permission is still browser-controlled) and Save image, an
 original-byte download served as an octet stream, never navigated to as content.
 Where the client has the optional `window.phosphor.device` port (the phone app's
 realm; never Desktop or the PWA), saves without `nativeFiles` (`saveToDevice`) and the
-long-press tick go through it instead: the share sheet and native haptic. The phone
-app has no share module yet, so it declares no `saveFiles`: Save image, Save SVG,
-Save source, Export HTML (menus and `/export`), skill Export and Host file Download
-are not offered there, and its adapter refuses a download before reading bytes.
+long-press tick go through it instead: the Expo share sheet and native haptic.
+The app stages saves in a private OS-evictable cache, keeping the existing Host
+transfer and bridge byte limits. Returning from that native share sheet does not
+replay the save. If the sheet is unavailable, the phone reports that it cannot
+save the file.
 The lightbox reserves space below the image for those actions, so they never
 cover image content. Expanded-browser attachment Remove controls keep their
 visible hit area; phone Remove controls sit beside the annotation thumbnail.

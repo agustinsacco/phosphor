@@ -1,3 +1,4 @@
+import { useCompactBack } from './compactBack'
 import clsx from 'clsx'
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
 import { Button } from '@/components/form'
@@ -73,6 +74,7 @@ export function SplitListDetail({
   /** What Back returns to, e.g. "Files". */
   backLabel: string
 }): React.JSX.Element {
+  useCompactBack(open, onBack)
   if (usePlatform().formFactor === 'compact')
     return (
       <div className="flex min-h-0 flex-1 flex-col">

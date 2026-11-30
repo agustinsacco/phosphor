@@ -97,13 +97,13 @@ it('a browser offers Download source on a Host lane, downloads it, and keeps PDF
   }
 })
 
-it('the phone app, which cannot keep files, offers no source save', async () => {
+it('a client without saving offers no source save', async () => {
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
   await act(async () =>
     root.render(
-      <PlatformProvider value={EXPO_PLATFORM}>
+      <PlatformProvider value={{ ...EXPO_PLATFORM, saveFiles: false }}>
         <ArtifactsPane sessionId="lane" workspacePath="/repo" />
       </PlatformProvider>,
     ),

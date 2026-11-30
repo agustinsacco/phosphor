@@ -128,6 +128,12 @@ While inactive:
 | Sign-out or owner change             | Fence, send `authority-changed`, close admission, clear page storage, reload            |
 | Active ↔ inactive                    | Fence, then `lifecycle`, whose stamp installs the new epoch. Then the background grace. |
 
+The one completion that survives a same-authority lifecycle fence is an admitted
+local `device.effect` save: the OS share sheet can background Phosphor until it
+returns. It cannot start after a fence or replay, and only the original document
+can receive its result. Sign-out and owner changes drop it without a result.
+Host invokes and approval reviews are not exempt.
+
 Every fence, endpoint replacement and disconnect also cancels an open approval review
 (`cancelAll`). The adapter
 invalidates its own lanes, Hosts, drafts and file bytes on the owner change

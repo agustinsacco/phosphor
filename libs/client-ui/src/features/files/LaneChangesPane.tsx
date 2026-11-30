@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { useCompactBack } from '@/components/compactBack'
+import { ResponsiveDiff } from '@/components/ResponsiveDiff'
 import { RemoteFileTree } from './RemoteFileTree'
 import { useTreeFolders } from './useTreeFolders'
 import { useLaneChanges } from './useLaneChanges'
@@ -26,7 +28,8 @@ export function LaneChangesPane({ sessionId }: { sessionId: string }): React.JSX
   const hostId = entry?.target?.kind === 'remote' ? entry.target.hostId : null
   const host = useRemoteLanesStore((s) => (hostId ? s.hosts[hostId] : undefined))
   const [selected, setSelected] = useState('')
-  // Held here: the tree unmounts while a file is open, and "← Changes" keeps its folders.
+  // Keep the tree and its scroll position while a file is open.
+  useCompactBack(!!selected, () => setSelected(''))
   const folders = useTreeFolders(selected || null, true)
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
@@ -54,7 +57,7 @@ export function LaneChangesPane({ sessionId }: { sessionId: string }): React.JSX
       </p>
     )
   return (
-    <section aria-label="Changes" className="flex h-full min-h-0 flex-col">
+    <section aria-label="Changes" className="lane-changes-pane flex h-full min-h-0 flex-col">
       <header className="flex items-center gap-2 border-b border-border p-2">
         {selected && <Button onClick={() => setSelected('')}>← Changes</Button>}
         <span className="min-w-0 flex-1 truncate">{selected || 'Changes'} · Read only</span>
@@ -66,27 +69,30 @@ export function LaneChangesPane({ sessionId }: { sessionId: string }): React.JSX
           {error}
         </p>
       ) : null}
-      <div className="min-h-0 flex-1 overflow-auto">
-        {!selected ? (
-          <RemoteFileTree
-            folders={folders}
-            files={Object.keys(status)}
-            status={status}
-            selected={null}
-            onSelect={setSelected}
-            loading={loading}
-            changes
-          />
-        ) : file.reading ? (
-          <p role="status" className="p-4">
-            Reading file…
-          </p>
-        ) : file.notice ? (
-          <p className="p-4">{file.notice}</p>
-        ) : (
-          <ChangedFileView path={selected} content={file.content} before={file.before} />
-        )}
+      <div hidden={!!selected} className="min-h-0 flex-1 overflow-auto">
+        <RemoteFileTree
+          folders={folders}
+          files={Object.keys(status)}
+          status={status}
+          selected={null}
+          onSelect={setSelected}
+          loading={loading}
+          changes
+        />
       </div>
+      {selected && (
+        <div className="min-h-0 flex-1 overflow-auto">
+          {file.reading ? (
+            <p role="status" className="p-4">
+              Reading file…
+            </p>
+          ) : file.notice ? (
+            <p className="p-4">{file.notice}</p>
+          ) : (
+            <ChangedFileView path={selected} content={file.content} before={file.before} />
+          )}
+        </div>
+      )}
     </section>
   )
 }
@@ -168,15 +174,21 @@ function ChangedFileView({
 }): React.JSX.Element {
   const language = languageForPath(path)
   return (
-    <div className="h-full overflow-auto p-3">
-      {typeof before === 'string' && (
-        <>
-          <h3>HEAD</h3>
-          <CodeBlock code={before} language={language} chatActions={false} />
-        </>
-      )}
-      <h3>Working copy</h3>
-      <CodeBlock code={content} language={language} chatActions={false} />
-    </div>
+    <ResponsiveDiff
+      original={before ?? ''}
+      modified={content}
+      editor={
+        <div className="h-full overflow-auto p-3">
+          {typeof before === 'string' && (
+            <>
+              <h3>HEAD</h3>
+              <CodeBlock code={before} language={language} chatActions={false} />
+            </>
+          )}
+          <h3>Working copy</h3>
+          <CodeBlock code={content} language={language} chatActions={false} />
+        </div>
+      }
+    />
   )
 }

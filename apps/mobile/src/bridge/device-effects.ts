@@ -5,7 +5,10 @@ import { MOBILE_BRIDGE_LIMITS } from '@phosphor/shared/mobile-bridge'
 /** Native capabilities the effects need; `expo-device-effects.ts` binds the real ones. */
 export interface DevicePorts {
   /** The system share sheet with a file. Absent: saving is unavailable on this build. */
-  share?(file: { name: string; mime: string; bytes: Uint8Array }): Promise<void>
+  share?(
+    file: { name: string; mime: string; bytes: Uint8Array },
+    canPresent?: () => boolean,
+  ): Promise<void>
   /** A native "Open in browser?" confirmation naming the host. */
   confirmOpen(url: string): Promise<boolean>
   openUrl(url: string): Promise<void>
@@ -47,9 +50,10 @@ const samePin = (a: EffectPin | null, b: EffectPin) =>
 export function createDeviceEffects(ports: DevicePorts, live: () => EffectPin | null) {
   const stash = new Map<string, { bytes: Uint8Array; mime: string }>()
   let next = 0
-  async function share(name: string, mime: string, bytes: Uint8Array) {
+  async function share(name: string, mime: string, bytes: Uint8Array, canPresent?: () => boolean) {
     if (!ports.share) throw new Error(SAVE_UNAVAILABLE)
-    await ports.share({ name, mime, bytes })
+    const file = { name, mime, bytes }
+    await (canPresent ? ports.share(file, canPresent) : ports.share(file))
   }
   const effects: DeviceEffects = {
     // Absent without a share port: the adapter refuses a download before reading its bytes.

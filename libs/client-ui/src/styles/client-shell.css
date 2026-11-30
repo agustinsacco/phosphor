@@ -24,20 +24,8 @@
 .startup-mark {
   border-radius: 12px;
 }
-/*
- * The phone type scale. Desktop scales its px steps with page zoom; a phone has no
- * zoom, so the steps take iOS's default Dynamic Type sizes instead (Caption 2 11,
- * Caption 1 12, Footnote 13, Subheadline 15, Body 17, Title 3 20, Title 2 22,
- * Title 1 28, Large Title 34). Line heights stay inherited, as on Desktop.
- */
 html[data-form-factor='compact'] {
   overscroll-behavior: none;
-  --text-2xs: 11px;
-  --text-xs: 12px;
-  --text-sm: 13px;
-  --text-base: 15px;
-  --text-lg: 17px;
-  --text-xl: 20px;
   --text-2xl: 22px;
   --text-3xl: 28px;
   --text-4xl: 34px;
@@ -589,7 +577,7 @@ html:not([data-form-factor='compact']) .attachment-remove::before {
 .new-lane-fab {
   position: absolute;
   right: max(16px, env(safe-area-inset-right));
-  bottom: calc(72px + env(safe-area-inset-bottom));
+  bottom: 12px;
   z-index: 20;
   display: inline-flex;
   align-items: center;
@@ -599,7 +587,7 @@ html:not([data-form-factor='compact']) .attachment-remove::before {
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
 }
 /* A tab's scrollers end above the New lane button, so their last row is reachable. */
-.compact-main[data-tabs] :is(.page-body-scroll > .page-body-content, .settings-panel) {
+.browser-screen-frame[data-home] .page-body-scroll > .page-body-content {
   padding-bottom: 88px;
 }
 .machine-chips {

@@ -6,7 +6,7 @@ import type { OpsRunRequest } from '@phosphor/shared/host-protocol-ops'
 import { mockRemoteHosts, MOCK_HOST_ID } from '@/dev/mockRemoteLanes'
 import { MACHINE } from '@/features/machines/__fixtures__/control'
 import { NavigationProvider } from '@/navigation/Navigation'
-import { PlatformProvider, WIDE_BROWSER_PLATFORM } from '@/platform/Platform'
+import { COMPACT_PLATFORM, PlatformProvider, WIDE_BROWSER_PLATFORM } from '@/platform/Platform'
 import { useMachinesStore } from '@/stores/machines'
 import { useRemoteLanesStore } from '@/stores/remoteLanes'
 import { BottomTabs } from './BottomTabs'
@@ -122,4 +122,27 @@ it("counts a machine's ask in the Home tab's badge, as Needs you does", async ()
   )
   expect(el.querySelector('section[aria-label="Needs you"]')?.textContent).toContain('· 1')
   expect(el.querySelector('.browser-tab-badge')?.getAttribute('aria-label')).toBe('1 need you')
+})
+
+it('keeps offline Hosts behind one compact Home action that opens Machines', async () => {
+  useRemoteLanesStore.setState((s) => ({
+    hosts: { [MOCK_HOST_ID]: { ...s.hosts[MOCK_HOST_ID]!, state: 'down' } },
+  }))
+  const navigate = vi.fn()
+  await act(async () =>
+    root.render(
+      <PlatformProvider value={COMPACT_PLATFORM}>
+        <NavigationProvider value={{ location: { to: 'lanes' }, navigate }}>
+          <CompactHome />
+        </NavigationProvider>
+      </PlatformProvider>,
+    ),
+  )
+  expect(el.textContent).not.toContain('Its lanes and requests may need you.')
+  const offline = [...el.querySelectorAll('button')].find(
+    (node) => node.textContent === '1 machine offline',
+  )
+  expect(offline).toBeDefined()
+  act(() => offline!.click())
+  expect(navigate).toHaveBeenCalledWith({ to: 'page', page: 'machines' })
 })

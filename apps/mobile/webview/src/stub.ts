@@ -7,13 +7,13 @@ import type {
 } from '@phosphor/shared/ipc'
 import { MOBILE_BRIDGE_UPDATE } from '@phosphor/shared/mobile-bridge'
 import { createApprovals } from './approvals'
-import { createCalls, type Call } from './calls'
+import { NOT_SENT, UNKNOWN, createCalls, type Call } from './calls'
 import { createDevicePort } from './device'
 import { createPreviews } from './previews'
 import { createTopics, realmSurface, type RealmTopics } from './surface'
 import type { NativeMessage, RealmWire } from './wire'
 
-export const BRIDGE_STOPPED = 'The phone app connection stopped. Reopen Phosphor.'
+export const BRIDGE_STOPPED = 'The phone app connection stopped. Reload this screen to reconnect.'
 /** The broker answers `ready` at once; past this the page stops instead of waiting forever. */
 export const READY_DEADLINE_MS = 15_000
 
@@ -162,8 +162,8 @@ export function createRealmStub(wire: RealmWire, options: RealmStubOptions) {
       case 'route':
         return route(topics, message)
       case 'lifecycle':
-        // A new epoch fences every call: nothing is replayed, and a late answer is dropped.
-        return calls.fence(message.state === 'foreground')
+        // No replay. Only the outstanding local share sheet can reply in a new epoch.
+        return calls.fence(message.state === 'foreground', UNKNOWN, NOT_SENT, true)
       case 'authority-changed':
         stop(BRIDGE_STOPPED, true)
         topics.clear()

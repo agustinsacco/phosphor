@@ -171,7 +171,12 @@ export async function reviewLaneDialog(
     choices: dialogChoices(reviewed, pin.approvable),
   })
   if (typeof verdict === 'string') {
-    if (verdict === 'cancelled' || verdict === 'busy' || verdict === 'unavailable')
+    if (
+      verdict === 'cancelled' ||
+      verdict === 'busy' ||
+      verdict === 'unavailable' ||
+      verdict === 'enrollment-required'
+    )
       reopenIfPending(session, ref, dialog)
     return verdict
   }

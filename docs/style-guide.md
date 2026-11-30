@@ -44,6 +44,15 @@ Not obvious from reading the code. Each has been violated at least once.
 9. **The logo's bloom must stay a `radialGradient`.** Stacked translucent
    circles rasterize into hard-edged discs and read as a bullseye.
 
+## Compact touch shell
+
+The compact root uses 16px-equivalent body text with rem-based secondary steps.
+Phone text entry never drops below 16 CSS px. Aim for nonoverlapping 44px square
+hit regions even when a glyph is smaller; native recovery actions are at least
+48dp. Compact lane rows align their marker and activity dot to the two-line title
+block and put machine, repository and recency on one quiet subtitle. Use a single
+page header, with circular navigation actions and a centered title on pushed screens.
+
 ## Color
 
 Tokens are the `--px-*` custom properties in `libs/client-ui/src/styles/index.css`, mapped to

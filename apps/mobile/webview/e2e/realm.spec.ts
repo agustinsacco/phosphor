@@ -65,12 +65,12 @@ test('Changes shows a readable diff, and Back returns through the pane to the li
   const changes = page.getByRole('region', { name: 'Changes' })
   await expect(changes.getByText('notes.md')).toBeVisible()
   await changes.getByText('greet.ts').click()
-  await expect(changes.getByRole('heading', { name: 'HEAD' })).toBeVisible()
-  await expect(changes.getByRole('heading', { name: 'Working copy' })).toBeVisible()
+  await expect(changes.getByRole('region', { name: 'Unified diff' })).toBeVisible()
   // Both versions are readable, removed and added lines alike.
   await expect(changes.getByText('return `Hello ${name}`')).toBeVisible()
   await expect(changes.getByText('return `Hello, ${name}!`')).toBeVisible()
-  await changes.getByRole('button', { name: '← Changes' }).click()
+  expect(await back(page)).toBe(true)
+  await expect(page).toHaveURL(/\/changes$/)
   await expect(changes.getByText('notes.md')).toBeVisible()
   // Android Back: the pane goes back to Chat, then the lane back to the list.
   expect(await back(page)).toBe(true)

@@ -32,7 +32,7 @@ export function fail(call: Call, message: string): void {
 
 /**
  * The page's outstanding invokes. At most `MOBILE_BRIDGE_LIMITS.calls` cross at once; the rest
- * wait here, in order. A fence (new epoch, revoke) settles them all and never resends one.
+ * wait here, in order. A fence never resends anything; only an admitted share-sheet reply survives lifecycle.
  */
 export function createCalls(wire: RealmWire, adopt: (call: Call, value: unknown) => unknown) {
   const queued: Call[] = []
@@ -82,11 +82,14 @@ export function createCalls(wire: RealmWire, adopt: (call: Call, value: unknown)
       pump()
     },
     /** Dispatched calls become unknown, queued ones not sent; `reopen` decides what follows. */
-    fence(reopen: boolean, dispatched = UNKNOWN, waiting = NOT_SENT) {
+    fence(reopen: boolean, dispatched = UNKNOWN, waiting = NOT_SENT, keepShareSheet = false) {
       state = reopen ? 'open' : 'away'
       refusal = waiting
-      for (const call of inFlight.values()) fail(call, dispatched)
-      inFlight.clear()
+      for (const [seq, call] of inFlight) {
+        if (keepShareSheet && call.effect?.kind === 'save') continue
+        inFlight.delete(seq)
+        fail(call, dispatched)
+      }
       for (const call of queued.splice(0)) fail(call, waiting)
     },
   }

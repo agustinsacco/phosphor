@@ -11,6 +11,8 @@ type ViewProps = {
 }
 const mockViews: ViewProps[] = []
 const mockSent: string[] = []
+jest.mock('expo-status-bar', () => ({ StatusBar: () => null }))
+jest.mock('expo-crypto', () => ({ randomUUID: () => 'test-share' }))
 jest.mock('expo', () => {
   const { forwardRef, useImperativeHandle } = jest.requireActual('react')
   return {
@@ -28,6 +30,8 @@ jest.mock('../src/native', () => ({
   createNativeRuntime: () => ({ configured: false }),
   listenForAttentionTaps: () => () => {},
 }))
+jest.mock('expo-system-ui', () => ({ setBackgroundColorAsync: async () => {} }))
+jest.mock('expo-sharing', () => ({ isAvailableAsync: jest.fn(), shareAsync: jest.fn() }))
 jest.mock('expo-file-system', () => ({
   Paths: { document: 'file:///documents/' },
   Directory: class {

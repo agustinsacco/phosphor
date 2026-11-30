@@ -69,3 +69,10 @@ it('publishes the keyboard inset so the bottom safe area can give way to it', as
   expect(inset()).toBe('0px')
   layout.mockRestore()
 })
+
+it('keeps the phone shell on a short landscape viewport', async () => {
+  vi.stubGlobal('innerWidth', 915)
+  vi.stubGlobal('innerHeight', 412)
+  await act(async () => root.render(<Probe />))
+  expect(document.documentElement.dataset.formFactor).toBe('compact')
+})

@@ -1,3 +1,4 @@
+import { BIOMETRIC_ENROLLMENT_REQUIRED } from '@phosphor/shared/mobile-bridge'
 import { parseRemoteLaneKey, remoteLaneKey } from '@phosphor/shared/remote-host'
 import { ALL_THINKING_LEVELS } from '@phosphor/shared/thinking'
 import type { MobileSnapshot, MobileClient } from '../data/mobile-client'
@@ -78,8 +79,9 @@ class RenderedCommands {
   }
   confirm = async (title: string, check: () => void) => {
     check()
-    if ((await this.p.runtime.approval.confirm(title)) !== 'approved')
-      throw new MobileActionError('Device confirmation not completed.')
+    const result = await this.p.runtime.approval.confirm(title)
+    if (result === 'enrollment-required') throw new MobileActionError(BIOMETRIC_ENROLLMENT_REQUIRED)
+    if (result !== 'approved') throw new MobileActionError('Device confirmation not completed.')
     check()
   }
   lane = async (key: string, cmd: LaneCommand) => {
