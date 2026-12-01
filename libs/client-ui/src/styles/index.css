@@ -663,9 +663,8 @@ html {
     transform: scale(1.025);
   }
 }
-/* The bottom-left update rows (UpdatesFooter). Each slot opens and shuts its
- * own grid track, so the account row below never moves; the text cross-fades
- * in place when it changes. */
+/* Each update row animates its own grid track. Keep the button and its
+ * focus outline inside the clip that lets the track collapse to zero. */
 .px-update-slot {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -678,6 +677,13 @@ html {
 .px-update-slot-open {
   grid-template-rows: 1fr;
   opacity: 1;
+}
+.px-update-button:focus-visible {
+  outline-offset: -2px;
+  border-radius: var(--px-radius-sm);
+}
+[data-form-factor='compact'] .px-update-button {
+  min-height: 44px;
 }
 @keyframes px-update-text-in {
   from {
