@@ -1,0 +1,63 @@
+{
+  "name": "phosphor-mobile",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Phosphor for iOS and Android (Expo).",
+  "main": "expo-router/entry",
+  "nx": {
+    "includedScripts": []
+  },
+  "scripts": {
+    "start": "expo start --dev-client",
+    "ios": "expo run:ios",
+    "android": "expo run:android",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.tests.json",
+    "test": "jest",
+    "check:deps": "expo install --check",
+    "check:config": "expo config --type public --json",
+    "bundle": "expo export --platform ios --platform android --output-dir dist --clear",
+    "build:webview": "node ../../node_modules/vite/bin/vite.js build --config webview/vite.config.mts"
+  },
+  "dependencies": {
+    "@expo/ui": "~58.0.30",
+    "@noble/curves": "^2.4.0",
+    "@noble/hashes": "^2.4.0",
+    "cron-parser": "^5.10.1",
+    "expo": "~58.1.0",
+    "expo-application": "~58.1.2",
+    "expo-constants": "~58.0.16",
+    "expo-crypto": "~58.0.9",
+    "expo-dev-client": "~58.0.22",
+    "expo-file-system": "~58.0.15",
+    "expo-haptics": "~58.0.8",
+    "expo-linking": "~58.0.17",
+    "expo-local-authentication": "~58.0.3",
+    "expo-network": "~58.0.6",
+    "expo-notifications": "~58.1.10",
+    "expo-router": "~58.0.33",
+    "expo-secure-store": "~58.0.3",
+    "expo-sharing": "~58.0.24",
+    "expo-status-bar": "~58.0.5",
+    "expo-system-ui": "~58.0.7",
+    "expo-web-browser": "~58.1.0",
+    "expo-widgets": "~58.0.30",
+    "luxon": "^3.7.2",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.30.1",
+    "typebox": "^1.3.10"
+  },
+  "overrides": {
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/luxon": "^3.7.6",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "jest": "^30.5.2",
+    "jest-expo": "~58.0.16",
+    "typescript": "~6.0.3"
+  }
+}

@@ -1,0 +1,187 @@
+// Staged into the QA APK only. No network, subprocess, filesystem, or real account.
+import { ed25519 } from '@noble/curves/ed25519.js'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { formatKeyFingerprint } from '@phosphor/shared/control-api'
+import { encodeBase64url, encodeGrant, grantUtf8 } from '@phosphor/shared/host-grant'
+import { createFakeHost } from '@phosphor/shared/qa-model/fake-host'
+import { createLoopbackPair } from '@phosphor/shared/qa-model/loopback'
+import { platformRandom } from './expo-account-ports'
+import type { NativeConfig } from './config'
+import type { NativeFetch } from './http'
+
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const label = 'QA Android'
+// skills.read carries the machine catalogue: Home's Send needs one model to start a lane.
+const caps = ['sessions.read', 'sessions.control', 'skills.read'] as const
+const models = [{ id: 'qa-echo', name: 'QA echo', provider: 'qa', reasoning: false }]
+function account(config: NativeConfig, index: number) {
+  const offset = index * 10
+  const sub = id(1 + offset),
+    sid = id(2 + offset),
+    hostId = id(3 + offset),
+    clientId = id(4 + offset)
+  const endpoint = `https://fixture${index}.tail.ts.net:47615`
+  const refresh = `qa-only-refresh-${index}`,
+    login = `qa-person-${index}`
+  const access = `e30.${encodeBase64url(grantUtf8(JSON.stringify({ sub, session_id: sid })))}.cWE`
+  let refuseRegistration = false
+  const seed = platformRandom.getRandomValues(new Uint8Array(32))
+  const pub = ed25519.getPublicKey(seed)
+  const iss = config.controlUrl
+  const expectations = { hostId, iss, epoch: 1, owner: sub }
+  const host = createFakeHost({
+    expectations,
+    capabilities: caps,
+    models,
+    id: platformRandom.randomUUID,
+    epoch: () => '0123456789abcdef',
+    verify: (msg, sig) => ed25519.verify(sig, msg, pub),
+    sign: (bytes) => ed25519.sign(bytes, seed),
+  })
+  // Fixed per machine: a changed enrolledAt is a re-enrollment, which replaces the connection.
+  const enrolled = new Date().toISOString()
+  const asked = new Set<string>()
+  const socket = async (url: string) => {
+    if (url !== endpoint.replace('https:', 'wss:') + '/v1/stream')
+      throw new Error('Unexpected QA socket')
+    const pair = createLoopbackPair()
+    host.attach(pair.server)
+    pair.server.onMessage((text) => {
+      const f = JSON.parse(text)
+      // A real subscribed lane, not a canned review screen. Once per lane, including after resume.
+      if (f.type === 'subscribe' && f.topic === 'lane' && !asked.has(f.laneId)) {
+        asked.add(f.laneId)
+        host.openDialog(f.laneId, 'qa-review')
+      }
+    })
+    return pair.client
+  }
+  const grant = () => {
+    const iat = Math.floor(Date.now() / 1000),
+      exp = iat + 300
+    return {
+      host: { id: hostId, endpoint, publicKey: encodeBase64url(pub) },
+      expiresAt: new Date(exp * 1000).toISOString(),
+      grant: encodeGrant(
+        {
+          v: 1,
+          hostId,
+          iss,
+          epoch: 1,
+          sub,
+          sid,
+          client: { id: clientId, label },
+          kid: 'qa',
+          jti: '0123456789abcdef',
+          caps: [...caps],
+          iat,
+          exp,
+        },
+        (bytes) => ed25519.sign(bytes, seed),
+      ),
+    }
+  }
+  const fetch: NativeFetch = async (url, init) => {
+    const key = `${init.method ?? 'GET'} ${url}`
+    const params = JSON.parse(String(init.body ?? '{}'))
+    const control = `${iss}/api/v1`,
+      auth = `${config.supabase.url}/auth/v1`
+    const time = new Date().toISOString()
+    let value: unknown,
+      status = 200
+    if (
+      (key === `POST ${auth}/token?grant_type=pkce` &&
+        params.auth_code === 'qa' &&
+        params.code_verifier) ||
+      (key === `POST ${auth}/token?grant_type=refresh_token` && params.refresh_token === refresh)
+    ) {
+      if (index === 0 && key.endsWith('grant_type=pkce')) refuseRegistration = true
+      value = {
+        access_token: access,
+        refresh_token: refresh,
+        expires_in: 3600,
+        user: { id: sub, user_metadata: { user_name: login } },
+      }
+    } else if ((init.headers as Record<string, string>)?.authorization !== `Bearer ${access}`)
+      status = 401
+    else if (key === `GET ${control}/me`) value = { account: { login }, enabled: true, maxHosts: 1 }
+    else if (key === `GET ${control}/clients`)
+      value = { clients: [{ id: clientId, label, kind: 'desktop', revokedAt: null }] }
+    else if (key === `POST ${control}/clients` && refuseRegistration) {
+      refuseRegistration = false
+      status = 503
+    } else if (key === `POST ${control}/clients`) value = { client: { id: clientId, label } }
+    else if (key === `GET ${control}/machines`)
+      value = {
+        serverTime: time,
+        machines: [
+          {
+            id: hostId,
+            endpoint,
+            label: index === 0 ? 'QA machine' : 'Second QA machine',
+            hostname: 'fixture',
+            platform: 'linux',
+            arch: 'arm64',
+            hostVersion: '0.2.0',
+            keyFingerprint: formatKeyFingerprint(sha256(pub)),
+            enrolledAt: enrolled,
+            lastSeenAt: time,
+            state: 'running',
+            readiness: { pi: 'ok', claude: 'signed-out', tailscale: 'ok' },
+            lanes: { running: 0, waiting: 0 },
+          },
+        ],
+      }
+    else if (
+      key === `POST ${control}/grants` &&
+      params.hostId === hostId &&
+      params.clientId === clientId
+    )
+      value = grant()
+    else if (
+      key === `POST ${auth}/logout?scope=local` ||
+      key === `DELETE ${control}/clients/${clientId}`
+    )
+      status = 204
+    else status = 404
+    // React Native's global Response is the XHR polyfill, which has no readable body.
+    const json = status === 204 ? undefined : JSON.stringify(value)
+    const body =
+      json === undefined
+        ? null
+        : new ReadableStream<Uint8Array<ArrayBuffer>>({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode(json))
+              controller.close()
+            },
+          })
+    return { status, url, redirected: false, headers: new Headers(), body }
+  }
+  return { fetch, socket, refresh, stop: host.stop }
+}
+
+// Interactive exchanges alternate synthetic accounts; cold restore must present the right token.
+export function createQaPeer(config: NativeConfig) {
+  const first = account(config, 0),
+    second = account(config, 1)
+  let active = first,
+    next = first
+  const fetch: NativeFetch = (url, init) => {
+    if (url === `${config.supabase.url}/auth/v1/token?grant_type=pkce`) active = next
+    if (url === `${config.supabase.url}/auth/v1/token?grant_type=refresh_token`) {
+      const token = JSON.parse(String(init?.body ?? '{}')).refresh_token
+      if (token === first.refresh) active = first
+      if (token === second.refresh) active = second
+    }
+    next = active === first ? second : first
+    return active.fetch(url, init)
+  }
+  return {
+    fetch,
+    socket: (url: string) => active.socket(url),
+    stop() {
+      first.stop()
+      second.stop()
+    },
+  }
+}

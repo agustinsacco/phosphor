@@ -74,3 +74,25 @@ it('never resends after an unknown chunk and does not upload later files', async
   await expect(uploadAttachments([file(), file()], t.lane)).rejects.toThrow('not confirmed')
   expect(t.write).toHaveBeenCalledTimes(2)
 })
+it('commits with an injected digest when the platform has no WebCrypto', async () => {
+  const t = setup()
+  vi.stubGlobal('crypto', undefined)
+  try {
+    const digest = vi.fn(async () => 'f'.repeat(64))
+    expect(await uploadAttachments([file()], t.lane, digest)).toEqual([
+      '/host/attachments/report.pdf',
+    ])
+    expect(digest).toHaveBeenCalledWith(new Uint8Array(Buffer.from('abc')))
+    expect(t.write.mock.calls.at(-1)?.[0]).toMatchObject({ sha256: 'f'.repeat(64) })
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+it.each(['F'.repeat(64), 'f'.repeat(63), ''])(
+  'refuses to commit a malformed injected digest %j',
+  async (digest) => {
+    const t = setup()
+    await expect(uploadAttachments([file()], t.lane, async () => digest)).rejects.toThrow()
+    expect(t.write.mock.calls.map(([op]) => op.type)).not.toContain('attachments.commit')
+  },
+)

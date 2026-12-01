@@ -1,5 +1,6 @@
+import { createBrowserNotifications } from './notifications'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createBrowserAttention } from './attention'
+import { createBrowserAttention } from '@phosphor/remote-api/attention'
 
 const event = {
   id: 'one',
@@ -18,6 +19,7 @@ it('publishes the in-app Host notice and sends the shared machine-titled native 
   })
   const publish = vi.fn()
   const attention = createBrowserAttention({
+    notify: createBrowserNotifications().attention,
     connection: () => undefined,
     label: () => 'bee1',
     publish,
@@ -54,6 +56,7 @@ it('drops native delivery waiting for a worker across an owner change or disposa
     })
     let epoch: number | undefined = 1
     const attention = createBrowserAttention({
+      notify: createBrowserNotifications().attention,
       connection: () => undefined,
       label: () => 'bee1',
       publish: vi.fn(),

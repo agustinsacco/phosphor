@@ -1,5 +1,6 @@
 import { TooltipButton } from '@/components/Tooltip'
-import { memo, useMemo, useState } from 'react'
+import { memo, useMemo, useRef, useState } from 'react'
+import { usePlatform } from '@/platform/Platform'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
@@ -11,6 +12,7 @@ import { VegaLiteBlock } from './VegaLiteBlock'
 import { HtmlBlock } from './HtmlBlock'
 import { Lightbox } from '../Lightbox'
 import { MarkdownLink } from './MarkdownLink'
+import { TableCopyMenu, type TableCopyFormat } from './TableCopyMenu'
 import { artifactUrlTransform, fileUrlTransform, classifyLink } from '@/lib/markdownLink'
 import { remarkArtifactLinks } from '@/lib/remarkArtifactLinks'
 
@@ -71,35 +73,42 @@ function tableToText(table: HTMLTableElement, format: 'markdown' | 'csv'): strin
 }
 
 function MarkdownTable(props: React.TableHTMLAttributes<HTMLTableElement>): React.JSX.Element {
+  const touch = usePlatform().formFactor === 'compact'
+  const wrap = useRef<HTMLDivElement>(null)
   const [copied, setCopied] = useState<string | null>(null)
-  const copy = (event: React.MouseEvent, format: 'markdown' | 'csv'): void => {
-    const container = (event.currentTarget as HTMLElement).closest('.md-table-wrap')
-    const table = container?.querySelector('table')
-    if (!table) return
-    void navigator.clipboard.writeText(tableToText(table, format)).then(() => {
+  const writeTable = async (format: TableCopyFormat): Promise<void> => {
+    const table = wrap.current?.querySelector('table')
+    if (table) await navigator.clipboard.writeText(tableToText(table, format))
+  }
+  const copy = (format: TableCopyFormat): void => {
+    void writeTable(format).then(() => {
       setCopied(format)
       setTimeout(() => setCopied(null), 1400)
     })
   }
   return (
-    <div className="md-table-wrap group/table relative my-3">
-      <div
-        data-find-skip
-        className="absolute -top-3 right-1 z-10 hidden gap-1 group-hover/table:flex"
-      >
-        <TooltipButton
-          onClick={(e) => copy(e, 'markdown')}
-          className="border-border bg-surface text-text-tertiary hover:text-text rounded-md border px-2 py-0.5 text-xs shadow-sm"
+    <div ref={wrap} className="md-table-wrap group/table relative my-3">
+      {touch ? (
+        <TableCopyMenu onCopy={writeTable} />
+      ) : (
+        <div
+          data-find-skip
+          className="absolute -top-3 right-1 z-10 hidden gap-1 group-hover/table:flex"
         >
-          {copied === 'markdown' ? 'Copied' : 'Copy MD'}
-        </TooltipButton>
-        <TooltipButton
-          onClick={(e) => copy(e, 'csv')}
-          className="border-border bg-surface text-text-tertiary hover:text-text rounded-md border px-2 py-0.5 text-xs shadow-sm"
-        >
-          {copied === 'csv' ? 'Copied' : 'Copy CSV'}
-        </TooltipButton>
-      </div>
+          <TooltipButton
+            onClick={() => copy('markdown')}
+            className="border-border bg-surface text-text-tertiary hover:text-text rounded-md border px-2 py-0.5 text-xs shadow-sm"
+          >
+            {copied === 'markdown' ? 'Copied' : 'Copy MD'}
+          </TooltipButton>
+          <TooltipButton
+            onClick={() => copy('csv')}
+            className="border-border bg-surface text-text-tertiary hover:text-text rounded-md border px-2 py-0.5 text-xs shadow-sm"
+          >
+            {copied === 'csv' ? 'Copied' : 'Copy CSV'}
+          </TooltipButton>
+        </div>
+      )}
       <div className="border-border overflow-x-auto rounded-lg border">
         <table {...props} className="md-table w-full border-collapse text-lg" />
       </div>

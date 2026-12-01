@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["PhosphorWebViewModule"] },
+  "android": { "modules": ["works.phosphor.webview.PhosphorWebViewModule"] }
+}

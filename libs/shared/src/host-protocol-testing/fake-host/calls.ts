@@ -15,7 +15,9 @@ type CallErrorCode = Extract<HostFrame, { type: 'result'; ok: false }>['error'][
 export function call(state: FakeHostState, c: Connection, f: Call) {
   const error = (code: CallErrorCode) =>
     send(state, c, { type: 'result', id: f.id, ok: false, error: { code, message: code } })
-  if (!authorized(state, c, 'sessions.read')) error('forbidden')
+  if (f.method === 'machine.models' || f.method === 'machine.providers')
+    machineRead(state, c, f, error)
+  else if (!authorized(state, c, 'sessions.read')) error('forbidden')
   else if (f.method === 'lane.exportHtml' && !authorized(state, c, 'sessions.control'))
     error('forbidden')
   else if (!HOST_CALL_METHODS.some((m) => m === f.method)) error('unsupported')
@@ -30,6 +32,33 @@ export function call(state: FakeHostState, c: Connection, f: Call) {
     else if (!l) error('unknown-lane')
     else answerLater(state, c, f.id, laneRead(state, f.method, laneId, l))
   }
+}
+
+/** The configured synthetic catalogue, under `skills.read`; without one the Host has none. */
+function machineRead(
+  state: FakeHostState,
+  c: Connection,
+  f: Call,
+  error: (code: CallErrorCode) => void,
+) {
+  const models = state.options.models
+  if (!models || !state.caps.includes('skills.read')) return error('unsupported')
+  if (!authorized(state, c, 'skills.read')) return error('forbidden')
+  const first = models[0]
+  const data =
+    f.method === 'machine.models'
+      ? {
+          models,
+          ...(first ? { defaults: { model: { provider: first.provider, id: first.id } } } : {}),
+        }
+      : {
+          providers: [...new Set(models.map((m) => m.provider))].map((id) => ({
+            id,
+            name: id,
+            status: 'ready',
+          })),
+        }
+  send(state, c, { type: 'result', id: f.id, ok: true, data })
 }
 
 /** The read's data, built now; lane.messages shares the lane's transcript array. */

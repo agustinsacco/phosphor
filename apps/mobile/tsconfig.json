@@ -1,0 +1,26 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true,
+    "isolatedModules": true,
+    "types": [],
+    "paths": {
+      "@phosphor/shared/*": ["../../libs/shared/src/*"],
+      "@phosphor/host-client/*": ["../../libs/host-client/src/*"],
+      "@phosphor/remote-api": ["../../libs/remote-api/src/index.ts"],
+      "@phosphor/remote-api/*": ["../../libs/remote-api/src/*"],
+      "@noble/curves/*": ["./node_modules/@noble/curves/*"],
+      "@noble/hashes/*": ["./node_modules/@noble/hashes/*"],
+      "cron-parser": ["./node_modules/cron-parser"],
+      "luxon": ["./node_modules/@types/luxon"],
+      "typebox": ["./node_modules/typebox"],
+      "typebox/*": ["./node_modules/typebox/build/*/index.d.mts"]
+    }
+  },
+  "include": ["app/**/*.ts", "app/**/*.tsx", "src/**/*.ts", "src/**/*.tsx"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx", "src/**/__fixtures__/**"]
+}

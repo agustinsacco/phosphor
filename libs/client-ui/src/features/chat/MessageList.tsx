@@ -2,7 +2,7 @@ import { EmptyTranscript } from './EmptyTranscript'
 import { TooltipButton } from '@/components/Tooltip'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { measureElement as measureRowElement, useVirtualizer } from '@tanstack/react-virtual'
-import { useChatStore } from '@/stores/chat'
+import { useShownChat } from './shownChat'
 import { useSettingsStore } from '@/stores/settings'
 import { MessageItemView } from './MessageItem'
 import { TranscriptSkeleton } from './TranscriptSkeleton'
@@ -26,14 +26,17 @@ import { useTranscriptFind } from './useTranscriptFind'
 
 export const MessageList = memo(function MessageList({
   sessionId,
+  covered = false,
 }: {
   sessionId: string
+  /** Another pane shows over it: hold the transcript as it was (`useShownChat`). */
+  covered?: boolean
 }): React.JSX.Element {
-  const items = useChatStore((s) => s.sessions[sessionId]?.items) ?? []
-  const tools = useChatStore((s) => s.sessions[sessionId]?.tools) ?? {}
-  const isStreaming = useChatStore((s) => s.sessions[sessionId]?.isStreaming ?? false)
-  const error = useChatStore((s) => s.sessions[sessionId]?.error ?? null)
-  const resuming = useChatStore((s) => s.sessions[sessionId]?.resuming ?? false)
+  const items = useShownChat(covered, (s) => s.sessions[sessionId]?.items) ?? []
+  const tools = useShownChat(covered, (s) => s.sessions[sessionId]?.tools) ?? {}
+  const isStreaming = useShownChat(covered, (s) => s.sessions[sessionId]?.isStreaming ?? false)
+  const error = useShownChat(covered, (s) => s.sessions[sessionId]?.error ?? null)
+  const resuming = useShownChat(covered, (s) => s.sessions[sessionId]?.resuming ?? false)
   // Explains WHY we are loading when the user reopens a suspended session.
   const wasSuspended = useSessionsStore((s) => {
     const diskPath = s.live[sessionId]?.diskPath
@@ -443,7 +446,8 @@ export const MessageList = memo(function MessageList({
       {!pinned && (
         <TooltipButton
           onClick={jumpToBottom}
-          className="border-border bg-surface text-text-secondary hover:text-text absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border px-3 py-1.5 text-base font-medium shadow-md transition-colors"
+          aria-label={isStreaming ? 'Follow stream' : 'Jump to bottom'}
+          className="jump-to-bottom border-border bg-surface text-text-secondary hover:text-text absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border px-3 py-1.5 text-base font-medium shadow-md transition-colors"
         >
           <svg
             width="12"
@@ -457,7 +461,10 @@ export const MessageList = memo(function MessageList({
           </svg>
           {/* Imperative: this labels the action the click performs, never the
               current state (the pill only shows while NOT following). */}
-          {isStreaming ? 'Follow stream' : 'Jump to bottom'}
+          {/* A phone shows the arrow alone (styles/compact.css). */}
+          <span className="jump-to-bottom-label">
+            {isStreaming ? 'Follow stream' : 'Jump to bottom'}
+          </span>
         </TooltipButton>
       )}
     </div>

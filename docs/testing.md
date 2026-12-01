@@ -13,6 +13,7 @@ Use Node 22.19+ and local dependency installations in this checkout:
 ```bash
 npm ci
 npm ci --prefix apps/site
+npm ci --prefix apps/mobile
 npm run typecheck
 npm run lint
 npx prettier --check .
@@ -23,14 +24,20 @@ node tools/scripts/size-budget.mjs check
 Root `npm ci` also installs Desktop, Control and Web through postinstall. The site is
 an independent dependency domain, not a root workspace. Both the comprehensive
 typecheck and the whole-repository typecheck-coverage unit test require its local
-TypeScript and Astro tools. A missing install fails, rather than falling back to
+TypeScript and Astro tools. The mobile app (`apps/mobile`) is another one, with its
+own lockfile: the comprehensive typecheck compiles its two projects with its own
+`tsc`, and `npm test` runs `apps/mobile/src/**/*.test.ts`, which resolve Expo's
+`tsconfig` and `@noble/*` from `apps/mobile/node_modules`. Its Jest suites and
+platform bundles are separate commands ([apps/mobile/README.md](../apps/mobile/README.md#setup)).
+A missing install fails, rather than falling back to
 an ancestor's tools or skipping a domain. The unit suite also needs `jq` on PATH:
 `site-deploy-policy.test.ts` runs the deploy workflow's own shell, and fails
 with "jq is required" without it.
 
 `npm run typecheck` runs the all-file coverage audit, then Desktop main/preload,
 renderer, shared client-ui, browser-safe host-client and its Node test project,
-Web source, worker, unit tests and browser e2e types, shared, session-runtime, pi-extensions, Host,
+remote-api and its test project, Web source, worker, unit tests and browser e2e types, shared,
+session-runtime, pi-extensions, Host,
 Control, tooling and the site's Astro check. The project list lives in
 `tools/scripts/typecheck-coverage.mjs`. The standalone audit is useful when
 checking membership without compiling:
@@ -63,7 +70,7 @@ only lints changed files. Its rules are per-file and untyped; the typed rules ru
 Desktop/Host/Control/Web builds and Desktop/browser e2e, with a PASS/FAIL summary and log file.
 `SKIP_E2E=1` skips only e2e, never builds. `npm run check:pr` is the pre-PR
 check: typecheck, lint, formatting, the size ratchet and unit tests, then only the
-Desktop and Web e2e spec files the branch changes against `origin/main`
+Desktop, Web and Expo realm (`apps/mobile/webview/e2e`) e2e spec files the branch changes against `origin/main`
 (committed, uncommitted or new); `SKIP_E2E=1` skips those too. E2E exercises the Electron app against
 the pi stub; packaging builds are not part of unit validation.
 
@@ -82,6 +89,14 @@ explicitly opt in with `PHOSPHOR_E2E_CLIPBOARD=1 npm run test:e2e`; do not use t
 clipboard during that run. Synthetic paste/drop tests need no opt-in and never
 write to the system clipboard. We do not save and restore the clipboard: restoring
 an old snapshot could overwrite something you copied while the suite was running.
+
+## Remote adapter acceptance
+
+`npx vitest run apps/web libs/host-client libs/remote-api --maxWorkers=2` covers the
+PWA entry and the platform-neutral adapter. The latter has a production-graph and
+lint boundary check and an in-memory Host smoke with Noble proof verification,
+injected crypto and no DOM or `crypto.subtle`. That smoke also runs in the mobile `jest-expo` suite. Both runners use Node, not Hermes.
+The full Web suite continues to use the PWA bootstrap and its isolated Host fixture.
 
 ## Brain acceptance
 
@@ -254,7 +269,7 @@ node tools/scripts/size-budget.mjs check
 node tools/scripts/size-budget.mjs check --strict
 ```
 
-`tools/budgets/*.json` covers eleven packages. Production files have a 400-line
+`tools/budgets/*.json` covers twelve packages. Production files have a 400-line
 budget, functions 80 lines, test files 800 lines. Suite registration callbacks
 are not ordinary functions. Exemptions are limited to declaration and
 generated-file entries with an exact file/rule, rationale and owner; long e2e
@@ -262,7 +277,8 @@ callbacks are baselined offenders, not exemptions. Existing offenders are one-wa
 spans fail, shrinking/removal is allowed, and checks never rewrite baselines.
 Renames need explicit mappings. The UI extraction transfers Desktop renderer
 ceilings and its icon-declaration exemption to `client-ui`; `web` and
-`host-client` have separate budgets. Integration allowances for existing PWA
+`host-client` have separate budgets. `remote-api-moves.json` records the Web adapter
+ceilings transferred to `remote-api`; the size check refuses duplicated or increased allowances. Integration allowances for existing PWA
 debt are measured from commit `9dfff24b`, never from new integration code. `--strict` also fails remaining baseline debt;
 it is not CI's default while that debt exists.
 
@@ -299,20 +315,26 @@ Linux CI uses the project's three `[self-hosted, Linux, X64]` runners. The
 macOS e2e leg and the full nightly suite run only on GitHub-hosted `macos-15`.
 Each job installs what it needs and runs each mandatory command exactly once:
 
-- `changes`: on a pull request, which app jobs (`e2e`, `web-e2e`,
-  `control-schema`, `site`) the PR affects, from Nx
-  (`tools/scripts/ci-scope.mjs`). Main pushes, workflow edits and any doubt run
-  them all; `checks` and `unit` never wait on it.
-- `checks`: root and site installs, comprehensive typecheck (including the
-  all-file audit), `npm run lint` (ESLint, typed oxlint, dead mocks),
-  `npx prettier --check .`, then the size ratchet.
+- `changes`: on a pull request, which app jobs (`e2e`, `web-e2e` for Web or the
+  Expo realm, `android`, `control-schema`, `site`) the PR affects, from the
+  Nx graph. See the [project-to-job and release audit](nx-cache.md#what-ci-selects).
+  Main pushes, workflow edits and any doubt run them all.
+- `checks`: root, site and mobile installs, the mobile Jest suites and both Expo
+  platform bundles (`npm test --prefix apps/mobile -- --runInBand && npm run bundle --prefix apps/mobile`),
+  the packaged WebView realm build (`npm run build:webview --prefix apps/mobile`),
+  comprehensive typecheck (including the all-file audit and both mobile projects),
+  `npm run lint` (ESLint, typed oxlint, dead mocks), `npx prettier --check .`,
+  then the size ratchet.
 - `unit`: `npm test -- --maxWorkers=8` (the Linux runners share one 32-core
   machine; one worker per core starved the jobs beside it), with the site installed too for the coverage audit's own
-  test. Its `TMPDIR` is a per-runner folder in `/dev/shm`, cleared at the start of each run: on the shared drive a small `fsync` waited seconds behind other
+  test and the mobile app installed for `apps/mobile/src` tests. Its `TMPDIR` is a per-runner folder in `/dev/shm`, cleared at the start of each run: on the shared drive a small `fsync` waited seconds behind other
   jobs' writeback and timed tests out. Desktop e2e keeps a disk `TMPDIR`,
   because `gio trash` refuses tmpfs.
 - `web-e2e`: the browser acceptance suite, one leg per engine (Chromium,
-  WebKit), each installing only its own browser. Like Desktop it retries a
+  WebKit), each installing only its own browser. When the phone app is affected the
+  same legs also run the Expo realm's suite (`apps/mobile/webview/playwright.config.ts`), which
+  covers only the bridge seams: the wire, Back, recovery and the no-network policy; the
+  compact UI itself is tested here. Like Desktop it retries a
   failed test once on CI and reports it as flaky. It sets Node's heap to 4 GB:
   Node otherwise sizes it from the runner's cgroup memory limit, and the Web
   build in its global setup outgrew the result.
@@ -346,16 +368,17 @@ Each job installs what it needs and runs each mandatory command exactly once:
   sit in Linux's ephemeral range, where another job's outgoing socket can hold
   one briefly, so a failed start is stopped and retried, up to three tries.
 
-There is no separate build job: each app is built by the job that tests it.
-Desktop in `e2e`, Web and Host in the web suite's global setup
-(`apps/web/e2e/build.ts`), Web and Control in the site image.
+Desktop builds in `e2e`, Web and Host in the browser suite's setup, and Web
+and Control in the site image. `android` runs on hosted Linux, packages the
+WebView realm from the committed tree, then prebuilds and assembles an arm64
+release APK with Expo's debug key, without secrets or an `apps/web` install.
 
 A Linux runner needs `xvfb`, Docker (with the runner user in the `docker`
 group) and the browsers' system libraries, installed once with
 `sudo npx playwright install-deps chromium webkit`. Jobs install only the
 browsers themselves, without sudo.
 
-No job restores a cache archive (`setup-node`'s `cache: npm` or
+Self-hosted jobs do not restore cache archives (`setup-node`'s `cache: npm` or
 `actions/cache`). `~/.npm`, `~/.cache/electron` and the Playwright browsers
 persist on each machine and are shared by its runners, and `npm ci` installs
 from them. Restoring the 2 GB npm archive into them wrote about 4 GB per job
@@ -372,7 +395,7 @@ coverage comparisons and unit-gate evidence belong to the trusted per-unit
 pipeline, not CI's untrusted PR input.
 
 The final `CI result` job always aggregates every required job: `e2e`,
-`checks`, `unit`, `web-e2e`, `control-schema` and `site`. Every
-result must be `success`, including all matrix legs.
+`checks`, `unit`, `web-e2e`, `control-schema`, `site`, `host-brain-package` and
+`android`. Jobs must succeed or be legitimately skipped by successful scope.
 `tools/scripts/test/foundation-wiring.test.ts` guards these steps and the
 documented commands against accidental removal.

@@ -26,6 +26,8 @@ export interface SessionMenuState {
   meta: RpcSessionState | null | undefined
   /** Save through the native dialog; otherwise the browser downloads the export. */
   nativeFiles: boolean
+  /** False where this client can't keep a file: no Export is offered. Omitted: it can. */
+  saveFiles?: boolean
   /**
    * Why this client may not send the session commands, or undefined when it
    * may. Host lanes fence them to the controller (`laneControlHint`).
@@ -44,6 +46,7 @@ export function sessionMenuItems({
   sessionId,
   meta,
   nativeFiles,
+  saveFiles,
   controlHint,
   onFind,
 }: SessionMenuState): ContextMenuItem[] {
@@ -59,11 +62,10 @@ export function sessionMenuItems({
       label: 'Find in chat',
       onClick: onFind ?? (() => requestChatFind(sessionId)),
     },
-    {
-      label: 'Export HTML…',
-      // Any viewer: a Host lane's export needs no lane control.
-      onClick: () => void exportSession(sessionId, nativeFiles),
-    },
+    // Any viewer: a Host lane's export needs no lane control.
+    ...(saveFiles === false
+      ? []
+      : [{ label: 'Export HTML…', onClick: () => void exportSession(sessionId, nativeFiles) }]),
     {
       label: 'Compact now…',
       disabled: blocked,
@@ -104,11 +106,12 @@ export function currentSessionMenuItems(
   sessionId: string,
   nativeFiles: boolean,
   onFind?: () => void,
+  saveFiles?: boolean,
 ): ContextMenuItem[] {
   const meta = useChatStore.getState().sessions[sessionId]?.meta
   const remote = sessionHostLane(sessionId)
   const controlHint = remote ? laneControlHint(remote) : undefined
-  return sessionMenuItems({ sessionId, meta, nativeFiles, controlHint, onFind })
+  return sessionMenuItems({ sessionId, meta, nativeFiles, saveFiles, controlHint, onFind })
 }
 
 const nextMode = (mode: QueueMode): QueueMode => (mode === 'all' ? 'one-at-a-time' : 'all')

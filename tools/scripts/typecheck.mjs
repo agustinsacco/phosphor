@@ -24,7 +24,10 @@ export function runTypecheck(root, run = runCommand) {
   localTool(site, '.bin/astro')
   for (const project of typecheckProjects) {
     if (project === 'apps/site/tsconfig.json') continue
-    const status = run(process.execPath, [compiler, '--noEmit', '-p', project], root)
+    const projectCompiler = project.startsWith('apps/mobile/')
+      ? localTool(join(root, 'apps/mobile'), 'typescript/bin/tsc')
+      : compiler
+    const status = run(process.execPath, [projectCompiler, '--noEmit', '-p', project], root)
     if (status !== 0) return status
   }
   return run('npm', ['run', 'check'], site)

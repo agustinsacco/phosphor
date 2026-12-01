@@ -19,6 +19,20 @@ After restarting a service, the Host updater gives the new version up to 180 sec
 
 For a Host update with a job, Settings stays mounted if the connection drops after the job starts or after the client sees lanes begin to pause. A lost connection alone does not advance the pipeline to **Restart**: the job reports that it is applying the update, or the Host comes back as a new instance. If the same instance reconnects before the handoff, Settings resumes reads and the update continues from its previous step. If the updater hands off but the Host stays connected on the same version for four minutes, Settings shows that the update could not apply, resumes reading settings, and lets you try again.
 
+## Android releases
+
+[Mobile Release](../.github/workflows/release-mobile.yml) ships the Android app
+when the exact `main` SHA passes push CI and Nx reports `mobile` changed since
+its highest `mobile-vX.Y.Z` tag. The first release bumps the committed Expo
+version. Subsequent releases bump the previous patch by default; a manual run
+can request a higher version. Android `versionCode` is
+`major × 1,000,000 + minor × 1,000 + patch`; minor and patch must be below 1,000.
+
+The workflow signs the arm64 APK and AAB in the `android-release` environment,
+verifies their certificate, then publishes both with `checksums.txt` in a
+versioned GitHub Release. It never replaces Desktop `releases/latest`.
+Android upgrades are manual; see the [Pixel install and signing setup](../apps/mobile/README.md#android-releases).
+
 ## Three paths, chosen once at startup
 
 `resolveUpdatePath()` in [apps/desktop/electron/updates/updater.ts](../apps/desktop/electron/updates/updater.ts)

@@ -5,10 +5,15 @@ const LONG_PRESS_SLOP_PX = 10
 /** How long after release a long-press's trailing click may still arrive. */
 const TRAILING_CLICK_MS = 600
 
-/** One short tick where the device has a Vibration API; iOS has none and stays silent. */
+/**
+ * One short tick: the client's device haptic when it has one (the phone app), else the
+ * Vibration API where the device has it; iOS Safari has none and stays silent.
+ */
 function vibrate(): void {
   try {
-    if (typeof navigator.vibrate === 'function') navigator.vibrate(10)
+    const device = window.phosphor?.device
+    if (device) device.haptic('selection')
+    else if (typeof navigator.vibrate === 'function') navigator.vibrate(10)
   } catch {
     // A refused vibration still leaves the menu open.
   }

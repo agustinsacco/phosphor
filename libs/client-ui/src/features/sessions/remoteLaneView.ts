@@ -3,15 +3,26 @@ import { laneMarker } from '@/lib/laneMarker'
 import { sessionTitle } from '@/lib/sessionTitle'
 import { relativeTimeShort, absoluteTime } from '@/lib/time'
 import type { SubtitleSegment } from './sessionSubtitle'
+import { hostLaneNeedsYou } from '@/features/home/boardSections'
+
+/** What `remoteLaneTitle` reads when nothing (name, Host title, first prompt) names the lane. */
+export const UNTITLED_LANE = 'Untitled lane'
+
+/** What names a Host lane (its live name, Host title, first prompt), or undefined: nothing does. */
+export function remoteLaneName(
+  name?: string | null,
+  summary?: string | null,
+  first?: string,
+): string | undefined {
+  return sessionTitle({ explicitName: name?.trim() || summary, firstUserText: first }) ?? undefined
+}
 
 export function remoteLaneTitle(
   name?: string | null,
   summary?: string | null,
   first?: string,
 ): string {
-  return (
-    sessionTitle({ explicitName: name?.trim() || summary, firstUserText: first }) ?? 'Untitled lane'
-  )
+  return remoteLaneName(name, summary, first) ?? UNTITLED_LANE
 }
 
 /** A Host lane's marker by This Mac's rule: its explicit choice, else derived from its branch or folder. */
@@ -47,6 +58,6 @@ export function remoteLanePresentation(lane: HostLaneView, ready: boolean) {
     indicator,
     segments,
     activity: working ? ('working' as const) : undefined,
-    needsYou: lane.activity === 'failed' || lane.activity === 'needs-input',
+    needsYou: hostLaneNeedsYou(lane),
   } as const
 }

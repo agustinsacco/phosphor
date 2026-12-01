@@ -8,10 +8,20 @@ import {
 } from '@phosphor/shared/host-protocol-attachments'
 import type { WriteLane } from './ports'
 import { REMOTE_UNAVAILABLE } from './lane-ops'
-import { sha256Hex } from './crypto'
+import { sha256Hex, type HexDigest } from './crypto'
 
-/** Never retry a receipt operation, including an unknown chunk outcome. */
-export async function uploadAttachments(input: unknown, lane: WriteLane): Promise<string[]> {
+const SHA256_HEX = /^[0-9a-f]{64}$/
+
+/**
+ * Never retry a receipt operation, including an unknown chunk outcome. `digest` is the
+ * platform's SHA-256 as lowercase hex; React Native passes its own because Hermes has no
+ * WebCrypto, and a malformed digest refuses the commit rather than sending it.
+ */
+export async function uploadAttachments(
+  input: unknown,
+  lane: WriteLane,
+  digest: HexDigest = sha256Hex,
+): Promise<string[]> {
   if (!Array.isArray(input) || input.length > LIMIT.files) throw new Error(REMOTE_UNAVAILABLE)
   const files: {
     begin: Extract<AttachmentOp, { type: 'attachments.begin' }>
@@ -54,12 +64,10 @@ export async function uploadAttachments(input: unknown, lane: WriteLane): Promis
       })
       if (data !== undefined) throw new Error(REMOTE_UNAVAILABLE)
     }
+    const sha256 = await digest(bytes)
+    if (!SHA256_HEX.test(sha256)) throw new Error(REMOTE_UNAVAILABLE)
     const committed = parseAttachmentResult(
-      await lane.write({
-        type: 'attachments.commit',
-        uploadId: result.uploadId,
-        sha256: await sha256Hex(bytes),
-      }),
+      await lane.write({ type: 'attachments.commit', uploadId: result.uploadId, sha256 }),
     )
     if (!committed || !('path' in committed)) throw new Error(REMOTE_UNAVAILABLE)
     paths.push(committed.path)

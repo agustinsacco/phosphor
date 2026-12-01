@@ -417,3 +417,31 @@ it('validates deployment secrets before I/O, renders privately and cleans up on 
     rmSync(work, { recursive: true, force: true })
   }
 }, 15_000)
+
+it('ships the remote adapter and browser realm in the web builder and watches both for deploy', () => {
+  const web = read('apps/control/Dockerfile').split('AS web\n')[1]!
+  const beforeInstall = web.split('RUN npm ci --ignore-scripts')[0]
+  const beforeBuild = web.split('npm run build --prefix apps/web')[0]
+  expect(beforeInstall).toContain('COPY libs/remote-api/package.json ./libs/remote-api/')
+  expect(beforeBuild).toContain('COPY libs/remote-api/src/ ./libs/remote-api/src/')
+  expect(beforeBuild).toContain('COPY tools/vite/ ./tools/vite/')
+  const ignore = read('apps/control/Dockerfile.dockerignore').split('\n')
+  expect(ignore).toEqual(
+    expect.arrayContaining([
+      '!libs/remote-api/',
+      '!libs/remote-api/package.json',
+      '!libs/remote-api/src/',
+      '!libs/remote-api/src/**',
+      '!tools/',
+      '!tools/vite/',
+      '!tools/vite/**',
+    ]),
+  )
+  const deploy = read('.github/workflows/deploy-site.yml')
+  for (const path of ['libs/remote-api', 'tools/vite']) {
+    expect(deploy).toContain(`- '${path}/**'`)
+    expect(json('apps/site/project.json').namedInputs.deploy).toContain(
+      `{workspaceRoot}/${path}/**/*`,
+    )
+  }
+})

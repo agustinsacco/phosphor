@@ -36,7 +36,7 @@ function answer(data: unknown): OpsRunResult {
 export async function opsRun(
   connection: Connection,
   request: OpsRunRequest,
-  options: { readonly write: boolean },
+  options: { readonly write: boolean; readonly replay?: false },
 ): Promise<OpsRunResult> {
   const parsed = parseOpsRunRequest(request)
   if (!parsed) throw new Error('Invalid agent op request.')
@@ -53,7 +53,10 @@ export async function opsRun(
     }
     throw new Error(result.error.message)
   }
-  const receipt = await connection.send({ type: OPS_RUN, ...parsed })
+  const op = { type: OPS_RUN, ...parsed } as const
+  const receipt = await (options.replay === false
+    ? connection.send(op, undefined, undefined, { replay: false })
+    : connection.send(op))
   if (receipt.status === 'done') return answer(receipt.data)
   if (receipt.status === 'rejected' && receipt.code === 'unsupported') return tooOld
   if (receipt.status === 'failed') throw new Error(receipt.error.message)

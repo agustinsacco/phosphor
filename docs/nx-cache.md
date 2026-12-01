@@ -2,9 +2,8 @@
 
 All targets are explicitly **uncached**, including lint, typecheck, unit and
 unsigned Desktop compilation. `nx:run-commands` defaults to `cache: false`.
-On a pull request, affected projects decide which app jobs run (e2e, web,
-Supabase, site); typecheck, lint, format and unit tests always run. Affected
-also gates the Desktop release (see
+On a pull request, affected projects decide which app jobs run; typecheck,
+lint, format and unit tests always run. Affected also gates binary releases (see
 [Per-app releases and deploys](#per-app-releases-and-deploys)). The original npm
 commands and full validator do not depend on Nx.
 
@@ -18,7 +17,7 @@ files it consumes. That is what makes affected mean something per app:
   `install.sh`, the release guard scripts, `release-continuous.yml`). E2E adds
   its harness (`e2eHarness`). It does not depend on `tooling`.
 - `host`: libraries, plus the root install for `typecheck` and `build` and the
-  unit runner for `test`. Its build declares `apps/host/dist`. `web` and `tooling` depend on it, so a
+  unit runner for `test`. Its build also tracks release packaging inputs and declares `apps/host/dist`. `web` and `tooling` depend on it, so a
   Host-only change selects `host`, `web` and `tooling` and never the Desktop release.
 - `control`: shared contract sources, root install for typecheck/build and the
   unit runner for tests. Its build declares `apps/control/dist`. It also has an
@@ -29,8 +28,10 @@ files it consumes. That is what makes affected mean something per app:
   acyclic and no library depends on an app. Web depends on Control; a Desktop
   auth edit therefore selects Desktop, Control, Web and tooling. A Control-only
   edit selects Control, Web, site (its deploy inputs consume Control) and tooling.
-- `site`: `apps/site` only, since its image is built from that directory alone.
-  Its build adds `deploy`, which must equal `deploy-site.yml`'s path filter
+- `mobile`: shared libraries, the root install, the shared Vite realm policy,
+  and the Android workflow and tooling it uses. It does not depend on `web`.
+- `site`: `apps/site` plus the `deploy` inputs for the combined image (includes
+  Web and Control). Its root plus `deploy` must equal `deploy-site.yml`'s path filter
   (tested). Screenshots are captured by hand from Desktop and committed, so a
   Desktop change does not redeploy the site.
 - Libraries: their roots, the root install and `vitest.config.ts`.
@@ -75,17 +76,37 @@ session/pi/browser homes or DB data are cache outputs.
 
 ## What CI selects
 
-A main push runs every job. A pull request runs `checks` and `unit` always,
-and each app job only when the PR affects its project, as
-`tools/scripts/ci-scope.mjs` decides from Nx: `e2e` for `desktop`, `web-e2e`
-for `web`, `control-schema` for `control` or `schema`, `site` for `site`.
-`tooling`, which nearly every change selects, owns no app job: its tests run in
-`checks` and `unit`. A change under `.github/`, a failed install or Nx query,
-and an unknown project run everything. Main is never narrowed: a newer push
-cancels the older one's CI, so a skip there could release an untested change.
-The required `CI result` job accepts a skipped job only when `changes`
-succeeded. By platform, macOS runs only the `@macos` Desktop e2e tests in CI
-and the whole suite nightly ([testing.md](testing.md#ci-boundary)).
+`changes` asks Nx for affected projects between the PR merge commit and its
+first parent. Nx follows both static and implicit graph edges and considers
+named workspace inputs. Main pushes, `.github/` changes and failed/invalid
+scope queries run all jobs. `checks`, `unit` and `host-brain-package` run for
+every project regardless of scope; `CI result` aggregates them and the jobs
+below, requiring `changes` to succeed even if optional jobs skip.
+
+| Nx project      | Additional PR CI jobs for a change confined to this project                       | Where it ships                                                                   |
+| --------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `desktop`       | `e2e`, `control-schema`, `web-e2e` (Web)                                          | `release-continuous.yml`                                                         |
+| `host`          | `web-e2e` (Web, builds Host in setup)                                             | `release-host.yml`                                                               |
+| `site`          | `site`                                                                            | `deploy-site.yml`: production image                                              |
+| `control`       | `control-schema`, `web-e2e` (Web), `site`                                         | `deploy-site.yml`: API in production image                                       |
+| `web`           | `web-e2e` (Web), `site`                                                           | `deploy-site.yml`: PWA in production image; rollout flag controls public serving |
+| `mobile`        | `android`, `web-e2e` (Expo realm)                                                 | `release-mobile.yml`: Android APK and AAB; no iOS release                        |
+| `brain-client`  | `e2e`, `control-schema`, `web-e2e` (both), `android`                              | Desktop, Host and Mobile through consumers                                       |
+| `brain-runtime` | `e2e`, `control-schema`, `web-e2e` (Web)                                          | Desktop through consumers                                                        |
+| `memory-engine` | `e2e`, `control-schema`, `web-e2e` (Web)                                          | Desktop through consumers                                                        |
+| `client-ui`     | `e2e`, `control-schema`, `web-e2e` (both), `android`, `site`                      | Desktop, Mobile and site image                                                   |
+| `host-client`   | `e2e`, `control-schema`, `web-e2e` (both), `android`, `site`                      | Desktop, Host, Mobile and site image                                             |
+| `pi-extensions` | `e2e`, `control-schema`, `web-e2e` (both), `android`, `site`                      | Desktop, Host, Mobile and site image                                             |
+| `remote-api`    | `web-e2e` (both), `android`, `site`                                               | Mobile and site image                                                            |
+| `runtime`       | `e2e`, `control-schema`, `web-e2e` (Web); `site` for the package manifest         | Desktop and Host; manifest is also a site image input                            |
+| `shared`        | `e2e`, `control-schema`, `web-e2e` (both), `android`, `site` (source or manifest) | Desktop, Host, Mobile and site image                                             |
+| `schema`        | `control-schema`                                                                  | Reviewed Supabase migration process; no automatic schema deploy                  |
+| `tooling`       | None by default; app named inputs can opt in                                      | No standalone release                                                            |
+
+These are conservative CI selections, not claims about which bytes are linked.
+Libraries do not publish independent artifacts. A file named as an input by
+another project can also select it. The Desktop Linux leg runs the whole e2e
+suite; macOS runs only `@macos` in CI and the full suite nightly.
 
 The Control → Desktop test edge participates in the per-file matrix,
 including explicit cases for `gotrue.ts` and `loopback.ts`. It conservatively
@@ -128,7 +149,7 @@ env overrides; cache remains disabled and graph/install boundaries stay intact.
   release, a tag off this history, or any git/Nx/install failure releases.
   Manual `workflow_dispatch` is main-only and waits for the same exact-SHA CI;
   it bypasses only affected selection, never CI or `Skip-Release: true`. Every checkout is pinned to that SHA.
-  This is the only release workflow; tag pushes do not build another release.
+  Tag pushes do not build another Desktop release.
   One release builds macOS and Linux into a draft. All platform jobs,
   binary/manifest presence checks and checksum generation must pass before it
   becomes latest. A failed or cancelled build leaves the previous release live;
@@ -140,7 +161,10 @@ env overrides; cache remains disabled and graph/install boundaries stay intact.
   doubt releases) and no `Skip-Release: true` trailer stops it. Manual
   `workflow_dispatch` is main-only, takes an optional version and bypasses
   affected selection. Both verify exact-SHA CI and run one at a time.
-- **Site** (`deploy-site.yml`): a `main` push touching its path filter (equal to
+- **Mobile** (`release-mobile.yml`): after exact-SHA push CI succeeds, compare
+  Nx `mobile` against the newest `mobile-vX.Y.Z` tag and publish if affected.
+  See [Android releases](updates.md#android-releases).
+- **Site, Control and Web** (`deploy-site.yml`): a `main` push touching its path filter (equal to
   the `site` project's root plus `deploy` input) deploys after exact-SHA CI,
   waiting up to 90 minutes for it because CI queues on shared self-hosted runners,
   unless the hold variable or a `Skip-Release: true` trailer stops it.

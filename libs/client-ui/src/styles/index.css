@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import 'katex/dist/katex.min.css';
 @import './client-shell.css';
+@import './compact.css';
 
 /* Quiet action hints. No animation, arrow, or accent surface. Above startup and modals. */
 .action-tooltip {
@@ -429,7 +430,7 @@ html {
  * ------------------------------------------------------------------------- */
 
 .md-content {
-  font-size: var(--px-chat-font-size);
+  font-size: var(--compact-chat-font-size, var(--px-chat-font-size));
   line-height: 1.65;
   word-break: break-word;
 }

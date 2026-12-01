@@ -4,9 +4,24 @@ import { createApp } from './app'
 import { parseConfig } from './config'
 import { RATE_PURPOSE_CAPACITIES, RateLimiter } from './limits'
 import { createSupabase } from './supabase'
+import { createNativePushSender } from './push/sender'
 
 const config = parseConfig(process.env)
 const clock = Date.now
+// Provider answers carry a status and Apple's or Google's reason word, never a token.
+const push = createNativePushSender(config.push, {
+  fetch,
+  now: clock,
+  log: (fields) =>
+    console.log(
+      JSON.stringify({
+        ts: new Date().toISOString(),
+        level: 'info',
+        event: 'push.provider',
+        ...fields,
+      }),
+    ),
+})
 const app = createApp({
   config,
   clock,
@@ -15,6 +30,7 @@ const app = createApp({
   log: (entry) => console.log(JSON.stringify(entry)),
   supabase: createSupabase(config, fetch),
   limits: new RateLimiter(clock, RATE_PURPOSE_CAPACITIES),
+  push,
   version: '0.1.0',
 })
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
@@ -29,6 +45,7 @@ function shutdown() {
     process.exit(1)
   }, 10_000)
   deadline.unref()
+  push.close()
   server.close(() => {
     clearTimeout(deadline)
     process.exit(0)

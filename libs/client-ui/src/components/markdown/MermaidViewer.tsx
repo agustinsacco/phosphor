@@ -7,6 +7,18 @@ import { errorText } from '@shared/errors'
 import { saveActionLabel, saveToDevice } from '@/lib/saveToDevice'
 import { fitDiagram, zoomDiagram, type DiagramView } from './diagramViewport'
 
+/** The shown diagram as a standalone SVG file's text. */
+function diagramSvg(drawing: HTMLElement, canvas: HTMLElement): string {
+  const image = drawing.querySelector('svg')!.cloneNode(true) as SVGSVGElement
+  // Export intrinsic dimensions, not the viewer's current zoom or app-only font variable.
+  image.setAttribute('width', drawing.style.width)
+  image.setAttribute('height', drawing.style.height)
+  image.style.removeProperty('width')
+  image.style.removeProperty('height')
+  image.style.setProperty('--px-font-sans', 'Arial, sans-serif')
+  image.style.background = getComputedStyle(canvas).backgroundColor
+  return new XMLSerializer().serializeToString(image)
+}
 export function MermaidViewer({
   svg,
   code,
@@ -92,15 +104,7 @@ export function MermaidViewer({
     setSaving(true)
     setError(null)
     try {
-      const image = drawing.current!.querySelector('svg')!.cloneNode(true) as SVGSVGElement
-      // Export intrinsic dimensions, not the viewer's current zoom or app-only font variable.
-      image.setAttribute('width', drawing.current!.style.width)
-      image.setAttribute('height', drawing.current!.style.height)
-      image.style.removeProperty('width')
-      image.style.removeProperty('height')
-      image.style.setProperty('--px-font-sans', 'Arial, sans-serif')
-      image.style.background = getComputedStyle(canvas.current!).backgroundColor
-      const content = new XMLSerializer().serializeToString(image)
+      const content = diagramSvg(drawing.current!, canvas.current!)
       await saveToDevice(
         { title: 'Save diagram', name: 'diagram.svg', content: () => content },
         platform.nativeFiles,
@@ -159,9 +163,11 @@ export function MermaidViewer({
             100%
           </Button>
           <CopyButton text={code} label="Copy source" />
-          <Button size="sm" disabled={saving} onClick={() => void save()}>
-            {saving ? 'Saving…' : saveActionLabel('SVG', platform.nativeFiles)}
-          </Button>
+          {platform.saveFiles && (
+            <Button size="sm" disabled={saving} onClick={() => void save()}>
+              {saving ? 'Saving…' : saveActionLabel('SVG', platform.nativeFiles)}
+            </Button>
+          )}
           <Button size="sm" aria-label="Close diagram" onClick={onClose}>
             Close
           </Button>

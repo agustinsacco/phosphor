@@ -150,11 +150,29 @@ grant-authenticated loopback API, exposed privately by Tailscale Serve.
 enrollment, machine directory, clients, grants and Host heartbeats over shared
 contracts and server-only SQL functions. Desktop main's `control:*` clients own
 directory operations; `hosts:*` and machine-scoped IPC route directly to the Host.
-The Desktop renderer has no network access. The responsive [Web client](web-client.md) uses the same `libs/client-ui` feature pages, page containers and remote creation view over a browser adapter: same-origin cookie account requests and direct, proof-verified Host connections. No Node/Electron/runtime code enters its production graph. [Remote access](remote-access.md) shows the
-end-to-end flow and [remote protocol](remote-protocol.md) defines the transport.
+The Desktop renderer has no network access. The responsive [Web client](web-client.md)
+uses the same `libs/client-ui` feature pages, page containers and remote creation view over
+`@phosphor/remote-api`. The adapter owns the remote IPC dispatch, Host pool, completion
+fences and projections. `apps/web/src/platform` supplies same-origin cookie Control,
+WebCrypto, lifecycle, storage, browser effects and Web Push. The adapter does not import
+apps, UI, Node or DOM code. [Remote access](remote-access.md) shows the end-to-end flow and
+[remote protocol](remote-protocol.md) defines the proof-verified Host transport.
+
+`apps/mobile` is an unreleased Expo app for iOS and Android, with its own install.
+Its one shell is the shared compact shell from `libs/client-ui`, built by Vite into a
+packaged WebView realm that holds no credential and has no network route. Native code
+signs in through Supabase PKCE in the system browser, registers a Control client with
+a Bearer token and connects to Hosts directly through an Origin-less native WebSocket
+module. A Hermes broker (`apps/mobile/src/bridge`) composes `@phosphor/remote-api` with
+Bearer Control and that socket, and serves the realm an allowlist of IPC channels;
+approvals are reviewed natively behind a biometric. Control also relays native push
+(APNs and FCM) for it. That stays off until credentials are configured.
+The [mobile README](../apps/mobile/README.md) owns its contract, its
+test boundaries and what is left to deploy.
 
 The control plane stores identity and machine metadata only, including Host public
-keys. Lanes, prompts, transcripts, paths and provider credentials stay off it.
+keys, plus each opted-in phone's push token. Lanes, prompts, transcripts, paths and
+provider credentials stay off it.
 Owner-read RLS permits directory reads; only the server role writes through the
 control functions. See [remote-access.md](remote-access.md) for the trust boundary
 and [control-plane.md](control-plane.md) for the server's routes and authentication.

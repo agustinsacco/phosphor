@@ -10,8 +10,8 @@ import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// host-release has no project.json; tooling owns these release checks.
-export const SUPPLEMENTAL_ROOTS = { tooling: ['tools/host-release'] }
+// host-release and mobile-e2e have no project.json; tooling owns their release and QA checks.
+export const SUPPLEMENTAL_ROOTS = { tooling: ['tools/host-release', 'tools/mobile-e2e'] }
 export const ROOT_SUITE_INPUTS = [
   'vitest.config.ts',
   'package.json',

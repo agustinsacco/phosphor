@@ -1,8 +1,12 @@
+import { randomBytes } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import {
   CONTROL_MACHINE_ROUTES as M,
   CONTROL_ROUTES as R,
+  NATIVE_PUSH_ROUTES as P,
   machineReachRoute,
+  nativePushRoute,
+  parseClientRegisterResponse,
   parseEnrollmentApproveResponse,
   parseGrantIssueResponse,
   parseHeartbeatResponse,
@@ -12,6 +16,7 @@ import {
   parseHostSelfResponse,
 } from '@phosphor/shared/control-api'
 import { splitGrant } from '@phosphor/shared/host-grant'
+import type { NativePushTarget } from '../push/sender'
 import { signingKey } from '../test-support'
 import { parsed } from './shared'
 import {
@@ -34,6 +39,40 @@ const beat = {
   lanes: { running: 0, waiting: 0 },
   endpoint: 'https://bravo-stack.ts.net',
   machineGrants: true,
+}
+
+/** A phone registers, a Host notifies, a retry is deduplicated, revocation stops delivery. */
+async function nativePushFlow(stack: Stack, sent: NativePushTarget[][]) {
+  const a = await signIn(stack, 'a')
+  const signer = signingKey()
+  const hostId = await enroll(stack, signer, a.accessToken)
+  const registered = await userRequest(stack, a.accessToken, R.clients, 'POST', {
+    label: 'Phosphor on iPhone',
+  })
+  const clientId = parsed(parseClientRegisterResponse(await registered.json())).client.id
+  const registration = { platform: 'apns', token: 'ab'.repeat(32), environment: 'development' }
+  const put = await userRequest(
+    stack,
+    a.accessToken,
+    nativePushRoute(clientId),
+    'PUT',
+    registration,
+  )
+  expect(put.status).toBe(204)
+  const notify = (ref: string) =>
+    signed(stack, signer, P.hostPush, 'POST', { v: 1, kind: 'needs-input', ref }, hostId)
+  const ref = randomBytes(16).toString('base64url')
+  expect(await (await notify(ref)).json()).toEqual({ outcome: 'sent', sent: 1, failed: 0 })
+  expect(sent).toEqual([[{ clientId, ref, registration }]])
+  expect(await (await notify(ref)).json()).toEqual({ outcome: 'duplicate', sent: 0, failed: 0 })
+  const revoked = await userRequest(stack, a.accessToken, `${R.clients}/${clientId}`, 'DELETE')
+  expect(revoked.status).toBe(204)
+  expect(await (await notify(randomBytes(16).toString('base64url'))).json()).toEqual({
+    outcome: 'no-devices',
+    sent: 0,
+    failed: 0,
+  })
+  expect(sent).toHaveLength(1)
 }
 
 /** Two of one owner's machines: Alpha asks for a grant to Bravo, then the owner switches reach. */
@@ -218,6 +257,21 @@ describe.runIf(stackEnv.url && stackEnv.secret)(
       const stack = await startStack()
       try {
         await machineReachFlow(stack)
+      } finally {
+        await stopStack(stack)
+      }
+    })
+    it("relays native push only to the owner's live registered phone, once per reference", async () => {
+      const sent: NativePushTarget[][] = []
+      const stack = await startStack({
+        configured: true,
+        send: async (targets) => {
+          sent.push([...targets])
+          return { sent: targets.length, failed: 0, rejected: [] }
+        },
+      })
+      try {
+        await nativePushFlow(stack, sent)
       } finally {
         await stopStack(stack)
       }

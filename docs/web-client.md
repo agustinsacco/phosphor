@@ -3,8 +3,10 @@
 The browser client lives in `apps/web`. It imports the browser entry of
 `libs/client-ui` (exported as `compact`); Desktop imports its native entry.
 Full feature pages, remote creation, chat, approvals, resources and their stores
-are shared production components, not parallel mobile implementations. Desktop's bootstrap, preload and local
-lanes remain separate and work without account sign-in.
+are shared production components, not parallel mobile implementations. The iOS and
+Android app has no screens of its own: it runs this same compact shell in a packaged
+WebView realm over a native broker ([apps/mobile](../apps/mobile/README.md#packaged-realm-transport)).
+Desktop's bootstrap, preload and local lanes remain separate and work without account sign-in.
 
 ## Account and Host boundary
 
@@ -48,7 +50,7 @@ Desktop's, on the same Settings page. A signed-in
 browser page holds configuration authority for a Host only after an explicit
 per-page opt-in: **Enable configuration access** in Settings, or **Switch account**
 in a Host lane's usage popover, confirmed in the same dialog, calls
-`hosts:settingsAccess`. The adapter (`apps/web/src/platform/settings.ts`) then asks
+`hosts:settingsAccess`. The adapter (`libs/remote-api/src/settings.ts`) then asks
 Control for that Host's grant with `configure: true`, checks that the signed grant
 carries it, and reconnects so the Host admits `machine.configure`. If Control does
 not sign it, the opt-in is rolled back and the existing lane access is unchanged.
@@ -109,8 +111,9 @@ capability fails the move closed.
 The [chat composer](chat.md) shows idle Host prompts immediately, including while a
 stopped lane starts. A failed send returns the draft and attachments on either shell.
 
-Browser presentation switches at 900px: a bottom tab bar below that width,
-a persistent sidebar above it. The sidebar holds the Phosphor brand, Desktop's sidebar top (`SidebarNavigation`: New, the global page links,
+The browser uses a persistent sidebar only when the layout viewport is at least
+900px wide and 500px tall; otherwise it keeps the compact touch shell, including on
+a short phone in landscape. The sidebar holds the Phosphor brand, Desktop's sidebar top (`SidebarNavigation`: New, the global page links,
 then the **Lanes on** machine scope), the Host lane tree for
 that scope (`RemoteLanes`, the same component and density as Desktop's sidebar),
 Desktop's sidebar footer (`SidebarFooter`: the machine update row, the account
@@ -129,17 +132,44 @@ that machine's lane list) and back, forward and deep links keep it. New opens
 the New page for the machine in scope, or asks for one under All machines. The
 wide header keeps Back and New lane, beside Search lanes and pages.
 
+In the compact shell, Files and Changes keep their lists mounted while reading a
+file. Android-style Back dismisses an overlay first, then returns from the file to
+its list before traversing route history. Compact Changes shows a wrapping unified
+comparison. The expanded browser and Desktop preserve their existing presentations.
+
+The compact presentation's styles are one stylesheet, `styles/compact.css`: its
+tokens (the type scale, `--compact-target` 44px, `--compact-header-height`,
+`--compact-row-height`) come first, and every rule is scoped to
+`html[data-form-factor='compact']` or to a class only the compact shell renders, so
+Desktop and wide browsers never match it. A component whose compact variant would
+need a pile of such overrides takes it from the compact shell instead (Settings'
+`compact` prop, the no-models notice's `useCompactPresentation`).
+
 A phone has four tabs (`shell/compact/BottomTabs.tsx`): **Home**, **Machines**,
 **Library** and **Settings**. `/` and `/lanes` open Home, the shared Home board
 (`features/home/HomeBoard.tsx`, also Desktop's All machines home): every
 machine's lanes in Needs you, Working and Recent, each row the Host's
 `RemoteLaneRow` or This Mac's lane preview, labelled with its machine and
-folder. The Home tab badges lanes that need you. Machine chips under the title
+folder. Home's Needs you also lists each reachable Host's own asks (CLI and
+machine asks, not lane-bound ones, which show once as their lane needing input) as
+rows that open the same Review as Settings → Agent. Home and Settings → Agent read
+them through one query (`features/agent-control/approvalQuery.ts`): on focus, on the
+machine's approvals change, after a decision, on a reconnect (a new connection reads
+again and never shows the old connection's list) and every 30 s while Home or that
+Settings section is open. A read is sent only on the machine's current connection, and a
+reply that lands after its connection, a newer read or a change of the client's owner
+(`clearCompactUi`) is dropped. A failed read keeps the last list with a quiet "Could not
+refresh requests" marker. An ask leaves the list and the badge at its expiry, whether or not
+a read succeeds. An open Review is held outside the board, so a refresh that drops its ask
+leaves it open; when the ask expires it says "This request expired." and disables Approve.
+A Review belongs to the connection its ask was read on: it closes when that connection goes,
+and a decision checks it again before each send. Over every machine's
+lanes, a Host that is not connected is named, since its lanes and asks cannot be
+read. The Home tab badges what Needs you counts: lanes that need you plus machine asks. Machine chips under the title
 scope the list to one machine's `/lanes/:machine` page, the same Host lane tree
 as the sidebar; they appear once there are two machines or one is chosen.
 Library is Skills, Routines and Artifacts behind one segmented switcher, and
-reopens the last of them. A floating **New lane** button sits above the tabs
-on every tab: it opens the New page on the machine in view, else the last
+reopens the last of them. A floating **New lane** button sits above the tabs on Home only: it opens the New page on the machine in view, else the last
 machine you looked at, else the first that can start a lane, and the start
 page then offers that machine's last folder. The tabs and the button give way
 to a lane and to the New page, which have their own Back. Install Phosphor is in
@@ -169,7 +199,8 @@ Below 900px a lane has one header bar: Back to its Host's lanes, then the lane
 title with "Host · Controlled by you" under it while this browser holds the lane,
 "Host · Connected" while it reads it (and the pane, when not Chat). The title
 opens the lane menu, a bottom sheet (`ActionSheet`) that switches Chat, Files,
-Changes, Artifacts, Subagents and Terminal, then the lane's Session options (the same
+Changes, Artifacts, Subagents (with the active count and any attention or unknown
+status, as Desktop's Subagents button badges it) and Terminal, then the lane's Session options (the same
 list as Desktop's top bar, [chat](chat.md)), then its shared actions, the same
 list as every Host lane row's menu without Open (see below), then New lane on
 that Host. Beside the title, a lane with a PR shows the shared [PR status button](lanes.md#active-lane-header)
@@ -184,9 +215,24 @@ the Host lane's pi only while this browser holds a running lane
 The [Slack thread links](lanes.md#slack-thread-links) follow the PR button in
 both headers once the lane's transcript mentions a thread.
 A confirmed action closes the sheet; a refusal stays to say why.
+At both widths the lane's chat mounts when the lane first shows Chat (a pane opened
+directly mounts no transcript) and then stays mounted, hidden and inert, under the other
+panes, as Desktop's chat stays under a global page: Chat → Changes → Chat returns to the row the
+reader left, or to the tail while it was following, through a reconnect too. A lane opens
+on its latest turn, and another lane does not inherit the place
+(`apps/web/e2e/scroll-memory.spec.ts`). While covered, its transcript holds the rows it
+showed and catches up when Chat returns (`useShownChat`); its rows read the transcript's held
+tools, not their own subscription. Its composer, status strip and fork picker are unmounted, so no menu they portal outlives the switch; the draft is kept.
+A phone's Chat reads as a messaging app's (`composerChrome: 'sheet'`, see
+[chat](chat.md#composer)): tool rows are single filled lines that open in place,
+the composer is one card whose options sheet holds the model, thinking, Swarm,
+context, Rules, Continue and Subagents, running agents are one line above it
+(nothing when idle), a lane with no models shows one line with its sign-in
+remedy just above the composer, never over the transcript, and a table has a
+touch copy button. Wide browsers and Desktop keep their layout.
 There are no tabs, machine filter or pane tab strip inside a lane. A
 reader sees the locked composer at both widths, as on Desktop ([chat](chat.md#remote-lanes)).
-Wider browsers keep the pane tabs, which end with the Session options button, and the control row
+Wider browsers keep the pane tabs, whose Subagents tab carries Desktop's badge and which end with the Session options button, and the control row
 above the transcript (the machine chip only, for a reader); their header reads Back, the machine chip, the lane's
 read-only branch, the title and its PR links, as Desktop's top bar does
 ([UI shell](ui-shell.md#top-bar)). The branch menu is Desktop's, on This Mac's
@@ -222,6 +268,13 @@ Wide browsers keep right-click copy. Phone images use a long-press sheet without
 right-click hints. The browser lightbox and that sheet offer Copy image where
 the API exists (permission is still browser-controlled) and Save image, an
 original-byte download served as an octet stream, never navigated to as content.
+Where the client has the optional `window.phosphor.device` port (the phone app's
+realm; never Desktop or the PWA), saves without `nativeFiles` (`saveToDevice`) and the
+long-press tick go through it instead: the Expo share sheet and native haptic.
+The app stages saves in a private OS-evictable cache, keeping the existing Host
+transfer and bridge byte limits. Returning from that native share sheet does not
+replay the save. If the sheet is unavailable, the phone reports that it cannot
+save the file.
 The lightbox reserves space below the image for those actions, so they never
 cover image content. Expanded-browser attachment Remove controls keep their
 visible hit area; phone Remove controls sit beside the annotation thumbnail.
@@ -248,6 +301,20 @@ in both clients. The footer's Settings gear opens the Settings page for the
 machine in scope; the account menu offers Machines, Settings and Sign out. It
 shows no keyboard shortcut, because the browser does not install Desktop’s
 app-wide shortcut set (`appShortcuts`), and no Cancel while signing in (`cancelSignIn`).
+
+`CompactApp` takes its platform pair: the browser's (`COMPACT_PLATFORM`,
+`WIDE_BROWSER_PLATFORM`) by default, or the phone app's (`EXPO_PLATFORM`,
+`EXPO_WIDE_PLATFORM`). The phone app's page installs nothing and asks no
+notification permission (its native side owns both), offers Cancel while a sign-in
+waits on the system browser, and declares `deviceSettings` for its own device
+section; it admits no terminal and no Host configuration (`terminal`,
+`machineSettings`): a lane lists no Terminal pane, a Terminal route says terminals are
+not available, and a `!command` is refused with its draft kept. It shows model-authored HTML and SVG (artifacts, ` ```html `
+blocks, Host files) as escaped source, with no Blob, frame or staging request
+(`htmlPreview`). Machine management (add, rename, reach, remove) needs only
+Control, not `machineSettings`, so the phone app keeps it. `dismissTopLayer()` in
+`components/Modal.tsx`, exported from `@phosphor/client-ui/compact`, closes what Escape would close, for a Back that is not a key,
+including an extension's select, confirm, input or editor dialog.
 The Settings page frames Desktop's `SettingsSurface`: the same search field, section
 navigation and sections, listed by platform capability
 ([settings](settings.md#sections-and-capabilities)). The browser shows Appearance,
@@ -264,14 +331,19 @@ the browser's Back button is not intercepted.
 **Search lanes and pages** in the browser header (wide, and on every phone tab
 beside the bell), phone Settings' title row, which stands in for that header, and
 the phone lane header opens the shared command palette. On a phone it fills the screen, with
-its focused input at the top and touch-sized results below. It searches every
-Host's lanes by title, machine and folder before rendering at most twelve
-matches, showing machine · folder and a Needs you mark. It also offers Home,
+its focused input at the top and touch-sized results below. It is a lane picker: with
+no query it lists the twelve lanes to look at first, across every Host: needs you, then
+working, then the most recently updated (`compareLaneUrgency`, next to `hostLaneUrgency`;
+not Home's sections, which cap Recent). A query searches every Host's lanes by title,
+machine and folder before rendering at most twelve matches. A lane row is its title,
+with machine · folder and a Needs you mark (`hostLanePaletteRows`). It also offers Home,
 Machines, Skills, Routines, Artifacts, Settings, a new lane in each Host folder,
 Add folder on a writable Host and theme choices. Settings, Skills, Routines
 and Artifacts keep the machine in scope; Machines opens the account-wide list.
 Native workspace, pane,
 feedback, rewind and keybinding commands require their Desktop capabilities.
+Desktop's palette keeps its own order, commands first, and names a Host's lanes
+"Open lane: …".
 
 Wide browsers take Cmd/Ctrl+K when the page receives the key event. Reserved
 accelerators that never reach the page remain browser-owned. Phones use the button.
@@ -420,8 +492,8 @@ A Host file's image, video and audio previews are Blob URLs too, which is why th
 app's CSP has `img-src … blob:` and `media-src blob:` and nothing more. The threat
 is Host-controlled bytes running in the app's origin. A blob URL inherits the
 page's origin, so the bytes are typed from a fixed table by extension, never by
-the Host or by sniffing (`apps/web/src/platform/file-bytes.ts`), and are only
-ever the source of an `<img>`, `<video>` or `<audio>` element, none of which runs
+the Host or by sniffing (`libs/remote-api/src/file-bytes.ts`). The Web effects in
+`apps/web/src/platform/browser-effects.ts` create the URLs. These are only ever the source of an `<img>`, `<video>` or `<audio>` element, none of which runs
 script. SVG stays on the sandboxed text path above, a PDF is never embedded (an
 unsandboxed same-origin frame would hold Host bytes), and a preview blob is never
 navigated to or opened in a window. Each is revoked when its file closes or
@@ -545,7 +617,8 @@ can be needed to see the new artwork. Headless checks verify the served pixels
 and manifest, not a physical launcher's appearance or refresh timing.
 
 **Install Phosphor** is available on sign-in, in navigation and in **Settings → App
-installation**.
+installation**, each where `installableApp` allows it; a client that cannot be installed
+shows neither the offer nor the iPhone sign-in note.
 When the browser supplies a deferred install prompt, the action opens it once and
 shares the pending state across entrypoints. Accepting the prompt is not reported
 as completed installation; the browser's `appinstalled` event or a standalone

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { AccountView } from '@shared/account'
 import { Button } from '@/components/form'
+import { usePlatform } from '@/platform/Platform'
 import { InstallApp } from './InstallApp'
 
 /** Adapter-owned warnings survive a retry; only an account push can clear them. */
@@ -11,6 +12,7 @@ export function CompactSignIn({
   view: AccountView | null
   error: string | null
 }): React.JSX.Element {
+  const { installableApp, cancelSignIn } = usePlatform()
   const [actionError, setActionError] = useState('')
   const [signingOut, setSigningOut] = useState(false)
   const signedOut = view?.account.status === 'signed-out' ? view.account : undefined
@@ -35,6 +37,21 @@ export function CompactSignIn({
       >
         Sign in with GitHub
       </Button>
+      {view?.account.status === 'signing-in' && (
+        <p role="status">Finish signing in in your browser, then return here.</p>
+      )}
+      {cancelSignIn && view?.account.status === 'signing-in' && (
+        <Button
+          onClick={() => {
+            setActionError('')
+            void window.phosphor
+              .invoke('account:cancelSignIn')
+              .catch(() => setActionError('Could not cancel sign-in. Try again.'))
+          }}
+        >
+          Cancel
+        </Button>
+      )}
       {warning && <p role="alert">{warning}</p>}
       {actionError && <p role="alert">{actionError}</p>}
       {signedOut?.notice === 'sign-out-unconfirmed' && (
@@ -54,8 +71,10 @@ export function CompactSignIn({
           {signingOut ? 'Signing out…' : 'Retry sign out'}
         </Button>
       )}
-      <InstallApp />
-      <p>On iPhone, sign in again from the Home Screen icon if you install the app.</p>
+      {installableApp && <InstallApp />}
+      {installableApp && (
+        <p>On iPhone, sign in again from the Home Screen icon if you install the app.</p>
+      )}
     </main>
   )
 }

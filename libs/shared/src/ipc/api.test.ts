@@ -34,6 +34,10 @@ export interface BaselinePhosphorApi {
    */
   platform: BaselinePhosphorPlatform
   hostBrain?: BrainSurfacePort
+  device?: {
+    save(file: { name: string; mime: string; data: string | Uint8Array }): Promise<void>
+    haptic(style: 'selection'): void
+  }
 
   invoke<C extends IpcInvokeChannel>(
     channel: C,

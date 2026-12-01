@@ -44,6 +44,15 @@ Not obvious from reading the code. Each has been violated at least once.
 9. **The logo's bloom must stay a `radialGradient`.** Stacked translucent
    circles rasterize into hard-edged discs and read as a bullseye.
 
+## Compact touch shell
+
+The compact root uses 16px-equivalent body text with rem-based secondary steps.
+Phone text entry never drops below 16 CSS px. Aim for nonoverlapping 44px square
+hit regions even when a glyph is smaller; native recovery actions are at least
+48dp. Compact lane rows align their marker and activity dot to the two-line title
+block and put machine, repository and recency on one quiet subtitle. Use a single
+page header, with circular navigation actions and a centered title on pushed screens.
+
 ## Color
 
 Tokens are the `--px-*` custom properties in `libs/client-ui/src/styles/index.css`, mapped to
@@ -247,6 +256,15 @@ same-named models. Pane-header controls wrap together at narrow widths.
 Placeholders and Changes labels use readable ink. These are scoped role
 migrations, not changes to the global scale or saved body-font preferences.
 
+**Phone lane chat** (`styles/compact.css`, compact shell only): assistant
+prose sits on the background and the user's turn is one `bg-bg-secondary`
+fill. Each tool, Claude Code marker, delegation and thought in an opened run is
+its own filled `rounded-md` row, one line and 40px tall, with a tertiary icon
+for its kind (file, search, shell, agent, other) in the gutter where `cc` and
+✳ sit; it opens in place. The composer is the one `rounded-composer` card,
+docked, with one row of 32px icon controls ending in a filled round accent
+Send; its secondary controls are in an options sheet, never in rows under it.
+
 **Mono:** JetBrains Mono (user-configurable), and the **structural voice**, not
 a code-only font. Section labels, workspace group headers, badges, stat-tile
 labels and eyebrows are mono, 10–11px, uppercase, `letter-spacing: .06–.09em`,
@@ -407,8 +425,14 @@ browser tests compare the served social preview's mark pixels to the favicon.
   the design, not a rendering bug — see the contrast rule below.
 - Regenerate platform assets with `node tools/scripts/generate-icons.mjs`
   (Playwright-rendered; icns is darwin-only). It reads only `icon.svg`, and
-  also writes `apps/site/public/favicon.svg` and `apps/web/public/icons/*.png`.
-  Use `--web-only` to regenerate just the PWA icons on any platform.
+  also writes `apps/site/public/favicon.svg`, `apps/web/public/icons/*.png` and the
+  phone app's `apps/mobile/assets/*.png`. Use `--web-only` to regenerate just the PWA
+  and phone icons on any platform.
+- **Phone app:** iOS gets the full-bleed tile and applies its own mask. Android gets an
+  adaptive icon: the mark alone over the tile colour (`#1f1c18`), scaled to stay inside
+  the 66/108 safe circle with launcher-like margin, and a monochrome layer without the
+  bloom for Android 13's themed icons. `apps/mobile/test/app-config.test.ts` keeps
+  `app.json` pointed at them and the background equal to the tile colour.
 
 **The contrast hierarchy is the mark.** The shells sit at `.35` and `.2` and
 are _allowed_ to disappear when small, because the nucleus, the orbit and its

@@ -155,7 +155,10 @@ lane or requesting a narrower part such as `summary`.
 `@phosphor/shared/host-protocol-testing` exports the asynchronous bounded
 loopback transport, fake Host and reusable conformance suite. Production
 sources cannot import it; a boundary test enforces this rule. Crypto is
-injected into the fake, and the tests verify real Ed25519 proofs.
+injected into the fake, and the tests verify real Ed25519 proofs. A fake given
+`models` (and `skills.read`) serves them as its `machine.models` and
+`machine.providers` catalogue, the first model as its default; without them those
+reads are unsupported.
 
 ## Lane snapshot transfer
 

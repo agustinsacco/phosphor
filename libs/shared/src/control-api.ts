@@ -86,6 +86,26 @@ export type {
 } from './control-api/machine-reach'
 export type { MachineReachRequest, MachineReachResponse } from './control-api/machine-reach'
 
+export {
+  NATIVE_PUSH_ALERTS,
+  NATIVE_PUSH_KINDS,
+  NATIVE_PUSH_LIMITS,
+  NATIVE_PUSH_OUTCOMES,
+  NATIVE_PUSH_ROUTES,
+  isNativePushRef,
+  nativePushRoute,
+  parseNativePushData,
+  parseNativePushNotifyRequest,
+  parseNativePushNotifyResponse,
+  parseNativePushRegistration,
+} from './control-api/native-push'
+export type { NativePushData, NativePushKind } from './control-api/native-push'
+export type {
+  NativePushNotifyRequest,
+  NativePushNotifyResponse,
+  NativePushRegistration,
+} from './control-api/native-push'
+
 export { parseClientRegisterRequest, parseClientRegisterResponse } from './control-api/grants'
 export { parseGrantIssueRequest, parseGrantIssueResponse } from './control-api/grants'
 export { parseHostRevocations } from './control-api/grants'

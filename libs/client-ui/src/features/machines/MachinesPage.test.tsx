@@ -8,6 +8,7 @@ import { useRemoteLanesStore } from '@/stores/remoteLanes'
 import { useMachinesStore } from '@/stores/machines'
 import { LOCAL_READS, MACHINE, LOOKUP } from './__fixtures__/control'
 import { useSettingsUiStore } from '@/features/settings/settingsUiStore'
+import { EXPO_PLATFORM, PlatformProvider } from '@/platform/Platform'
 
 const originalRefresh = useMachinesStore.getState().refresh
 let root: Root
@@ -483,4 +484,30 @@ it('asks to update a connected Host that did not advertise ops', async () => {
   } finally {
     act(() => useRemoteLanesStore.setState({ hosts: {} }))
   }
+})
+
+it("keeps machine management on the phone app, which doesn't admit Host configuration", async () => {
+  await act(async () =>
+    root.render(
+      <PlatformProvider value={EXPO_PLATFORM}>
+        <MachinesPage />
+      </PlatformProvider>,
+    ),
+  )
+  expect(EXPO_PLATFORM.machineSettings).toBe(false)
+  await click('Add a machine')
+  expect(document.querySelector('[role=dialog]')).not.toBeNull()
+  act(() => root.unmount())
+  root = createRoot(container)
+  useMachinesStore.setState({ view: { kind: 'machine', id: MACHINE.id }, adding: false })
+  await act(async () =>
+    root.render(
+      <PlatformProvider value={EXPO_PLATFORM}>
+        <MachinesPage />
+      </PlatformProvider>,
+    ),
+  )
+  expect(container.querySelector('[aria-label="Rename"]')).not.toBeNull()
+  await click('Remove machine')
+  expect(document.querySelector('[role=dialog]')?.textContent).toContain('next heartbeat')
 })

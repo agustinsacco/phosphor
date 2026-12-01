@@ -153,7 +153,7 @@ describe('size-budget per-package ratchet', () => {
     }
   })
 
-  it('checks all eleven package domains, tracked and untracked source, and never rewrites baselines', () => {
+  it('checks all package domains, tracked and untracked source, and never rewrites baselines', () => {
     const root = repository()
     for (const prefix of Object.values(PACKAGES)) {
       put(root, `${prefix || '.'}/large.ts`, source(401))
@@ -162,9 +162,38 @@ describe('size-budget per-package ratchet', () => {
     put(root, 'ignored/huge.json', source(1000))
     const before = readFileSync(join(root, 'tools/budgets/host.json'), 'utf8')
     const result = checkRepository(root)
-    expect(result.errors).toHaveLength(11)
+    expect(result.errors).toHaveLength(Object.keys(PACKAGES).length)
     for (const name of Object.keys(PACKAGES)) expect(result.errors.join('\n')).toContain(`${name}:`)
     expect(readFileSync(join(root, 'tools/budgets/host.json'), 'utf8')).toBe(before)
+  })
+
+  it('enforces remote ceiling moves without duplicated or increased budget', () => {
+    const root = repository()
+    const key = 'src/large.ts::file'
+    put(
+      root,
+      'tools/budgets/remote-api-moves.json',
+      JSON.stringify({
+        [`apps/web/${key}`]: { to: `libs/remote-api/${key}`, ceiling: 410 },
+      }),
+    )
+    const write = (pkg: string, offenders: object) =>
+      put(
+        root,
+        `tools/budgets/${pkg}.json`,
+        JSON.stringify({ ...baseline(offenders), package: pkg }),
+      )
+    write('remote-api', { [key]: 409 })
+    expect(checkRepository(root).errors).toEqual([])
+    write('remote-api', { [key]: 411 })
+    expect(checkRepository(root).errors).toContainEqual(
+      expect.stringContaining('Invalid ceiling transfer'),
+    )
+    write('remote-api', { [key]: 410 })
+    write('web', { [key]: 410 })
+    expect(checkRepository(root).errors).toContainEqual(
+      expect.stringContaining('Invalid ceiling transfer'),
+    )
   })
 
   it.each([

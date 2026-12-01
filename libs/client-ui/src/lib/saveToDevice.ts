@@ -12,10 +12,16 @@ export interface DeviceFile {
 
 /**
  * Keep a file on this device: with `nativeFiles`, the save dialog, a write and
- * a reveal; otherwise a download. Failures reach the caller.
+ * a reveal; otherwise the client's device port when it has one (the phone's share
+ * sheet), else a download. Failures reach the caller.
  */
 export async function saveToDevice(file: DeviceFile, nativeFiles: boolean): Promise<void> {
-  if (!nativeFiles) return downloadBytes(file.name, await file.content())
+  if (!nativeFiles) {
+    const device = window.phosphor.device
+    const data = await file.content()
+    if (device) return device.save({ name: file.name, mime: 'application/octet-stream', data })
+    return downloadBytes(file.name, data)
+  }
   const path = await window.phosphor.invoke('app:saveDialog', {
     title: file.title,
     defaultPath: file.name,

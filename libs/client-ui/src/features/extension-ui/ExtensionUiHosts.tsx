@@ -4,16 +4,12 @@ import { AgentDialog } from '@/features/agent-control/AgentConfirmSheet'
 import { ToastCard } from '@/features/notifications/ToastCard'
 import { RemoteLaneControls } from '@/features/machines/RemoteLaneControls'
 import { canControlSession, useRemoteLanesStore } from '@/stores/remoteLanes'
-import { TooltipButton } from '@/components/Tooltip'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
-import { useExtensionUiStore, type PendingDialog } from '@/stores/extensionUi'
+import { useExtensionUiStore } from '@/stores/extensionUi'
 import { useNotificationsStore } from '@/stores/notifications'
-import { ignoreShortcut } from '@/lib/shortcutContext'
-import { ModalPanel } from '@/components/Modal'
-import { Button, TextInput } from '@/components/form'
-import { stripAnsi } from '@shared/ansi'
+import { DialogSheet } from './DialogSheet'
 import { SUBAGENT_INSPECT_WIDGET_KEY } from '@/features/chat/subagentRuns'
 // From its one home, not the chat re-export: the status-wire audit resolves Set literals one hop deep.
 import { SUBAGENT_ASYNC_WIDGET_KEY } from '@phosphor/shared/subagent-fleet'
@@ -53,154 +49,6 @@ export function ExtensionDialogHost(): React.JSX.Element | null {
     </AgentDialog>
   ) : (
     generic
-  )
-}
-
-function DialogSheet({ dialog }: { dialog: PendingDialog }): React.JSX.Element {
-  const { request } = dialog
-  const [value, setValue] = useState(request.method === 'editor' ? (request.prefill ?? '') : '')
-  const [selectedIndex, setSelectedIndex] = useState(0)
-  const inputRef = useRef<HTMLInputElement>(null)
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
-
-  const resolve = (response: { value?: string; confirmed?: boolean; cancelled?: boolean }): void =>
-    useExtensionUiStore.getState().resolveDialog(dialog, response)
-
-  useEffect(() => {
-    setTimeout(() => {
-      inputRef.current?.focus()
-      textareaRef.current?.focus()
-    }, 30)
-  }, [])
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      if (ignoreShortcut(event)) return
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        resolve({ cancelled: true })
-      }
-      if (request.method === 'select') {
-        if (event.key === 'ArrowDown') {
-          event.preventDefault()
-          setSelectedIndex((i) => (i + 1) % request.options.length)
-        } else if (event.key === 'ArrowUp') {
-          event.preventDefault()
-          setSelectedIndex((i) => (i - 1 + request.options.length) % request.options.length)
-        } else if (event.key === 'Enter') {
-          event.preventDefault()
-          resolve({ value: request.options[selectedIndex] })
-        }
-      }
-      if (request.method === 'confirm') {
-        if (event.key === 'Enter') {
-          event.preventDefault()
-          resolve({ confirmed: true })
-        }
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [request, selectedIndex])
-
-  return createPortal(
-    <div
-      data-shortcut-overlay="extension"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm"
-    >
-      <ModalPanel
-        width={480}
-        // An extension title is arbitrary text — pi's TUI wraps it, so gates
-        // put whole paragraphs there. Cap and scroll rather than letting the
-        // panel grow past the top and bottom of the window.
-        title={
-          <span className="block max-h-40 overflow-y-auto whitespace-pre-wrap break-words">
-            {stripAnsi(request.title)}
-          </span>
-        }
-        subtitle="Requested by a pi extension"
-        footer={
-          <>
-            <Button onClick={() => resolve({ cancelled: true })}>Cancel</Button>
-            {request.method === 'confirm' && (
-              <>
-                <Button onClick={() => resolve({ confirmed: false })}>No</Button>
-                <Button variant="primary" onClick={() => resolve({ confirmed: true })}>
-                  Yes
-                </Button>
-              </>
-            )}
-            {(request.method === 'input' || request.method === 'editor') && (
-              <Button variant="primary" onClick={() => resolve({ value })}>
-                Submit
-              </Button>
-            )}
-            {request.method === 'select' && (
-              <Button
-                variant="primary"
-                onClick={() => resolve({ value: request.options[selectedIndex] })}
-              >
-                Choose
-              </Button>
-            )}
-          </>
-        }
-      >
-        {request.method === 'select' && (
-          <div className="max-h-72 overflow-y-auto py-1.5">
-            {request.options.map((option, index) => (
-              <TooltipButton
-                key={option}
-                onMouseMove={() => setSelectedIndex(index)}
-                onClick={() => resolve({ value: option })}
-                className={clsx(
-                  'flex w-full items-center whitespace-pre-wrap break-words px-4 py-2 text-left text-lg transition-colors',
-                  index === selectedIndex && 'bg-bg-secondary',
-                )}
-              >
-                {/* Display-only strip: the response echoes the raw option. */}
-                {stripAnsi(option)}
-              </TooltipButton>
-            ))}
-          </div>
-        )}
-
-        {request.method === 'confirm' && (
-          <div className="max-h-[45vh] overflow-y-auto whitespace-pre-wrap break-words px-4 py-3 text-lg">
-            {stripAnsi(request.message)}
-          </div>
-        )}
-
-        {request.method === 'input' && (
-          <div className="px-4 py-3">
-            <TextInput
-              ref={inputRef}
-              size="lg"
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              onKeyDown={(e) => {
-                if (!ignoreShortcut(e.nativeEvent) && e.key === 'Enter') resolve({ value })
-              }}
-              placeholder={request.placeholder}
-              className="w-full"
-            />
-          </div>
-        )}
-
-        {request.method === 'editor' && (
-          <div className="px-4 py-3">
-            <textarea
-              ref={textareaRef}
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              rows={10}
-              className="border-border bg-code-bg text-text w-full resize-y rounded-lg border px-3 py-2 font-mono text-base outline-none focus:border-[var(--px-border-strong)]"
-            />
-          </div>
-        )}
-      </ModalPanel>
-    </div>,
-    document.body,
   )
 }
 

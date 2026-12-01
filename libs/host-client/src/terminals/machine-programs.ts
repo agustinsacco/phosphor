@@ -33,6 +33,8 @@ export const HOST_UPDATE_NOT_STARTED =
 
 interface ProgramState {
   connection?: (hostId: string) => TerminalConnection | undefined
+  /** Local pty ids; platform crypto when absent. */
+  randomUUID?: () => string
   control(lane: TerminalLane): boolean
   entries: Map<string, RemoteTerminalEntry>
   admissions: Set<TerminalAdmission>
@@ -105,6 +107,7 @@ async function machineProgram(
     terminalId: created.terminalId,
     epoch: incarnation.runtimeEpoch,
     generation: incarnation.generation,
+    randomUUID: state.randomUUID,
   })
   state.entries.set(entry.id, entry)
   if (unavailable) {
@@ -169,6 +172,7 @@ async function machineShell(
     terminalId,
     epoch: incarnation.runtimeEpoch,
     generation: incarnation.generation,
+    randomUUID: state.randomUUID,
   })
   state.entries.set(entry.id, entry)
   return { ptyId: entry.id }

@@ -25,17 +25,27 @@ const jobCommands = {
   checks: [
     'npm ci',
     'npm ci --prefix apps/site',
+    'npm ci --prefix apps/mobile',
+    'npm test --prefix apps/mobile -- --runInBand && npm run bundle --prefix apps/mobile',
+    'npm run build:webview --prefix apps/mobile',
     'npm run typecheck',
     'npm run lint',
     'npx prettier --check .',
     'node tools/scripts/size-budget.mjs check',
   ],
-  unit: ['npm ci', 'npm ci --prefix apps/site', '|', 'npm test -- --maxWorkers=8'],
+  unit: [
+    'npm ci',
+    'npm ci --prefix apps/site',
+    'npm ci --prefix apps/mobile',
+    '|',
+    'npm test -- --maxWorkers=8',
+  ],
 }
 
 const documentedCommands = [
   'npm ci',
   'npm ci --prefix apps/site',
+  'npm ci --prefix apps/mobile',
   'npm run typecheck',
   'npm run lint',
   'npx prettier --check .',
@@ -233,33 +243,45 @@ describe('foundation CI wiring', () => {
     ])
   })
 
-  it('keeps Linux CI self-hosted and always runs macOS CI on GitHub', () => {
+  it('uses hosted runners only for macOS and Android', () => {
     const runsOn = [...workflow.matchAll(/^ {4}runs-on: (.+)$/gm)].map((match) => match[1])
     const linux = '[self-hosted, Linux, X64]'
     expect(runsOn.filter((value) => value === linux)).toHaveLength(7)
     expect(runsOn.filter((value) => value !== linux)).toEqual([
       `\${{ matrix.os == 'macos' && 'macos-15' || fromJSON('["self-hosted","Linux","X64"]') }}`,
       'macos-15',
+      'ubuntu-22.04',
     ])
     expect(job('changes')).not.toMatch(/RUNNER_STATUS_TOKEN|mac-runner|steps\.mac/)
-    expect(workflow).not.toMatch(/runs-on: self-hosted$|ubuntu-/m)
+    expect(workflow).not.toMatch(/runs-on: self-hosted$/m)
   })
 
   it('narrows only the app jobs, by the changes job, and always runs the checks', () => {
     for (const [name, output] of [
       ['e2e', 'e2e'],
-      ['web-e2e', 'web'],
       ['control-schema', 'control'],
       ['site', 'site'],
     ] as const) {
       expect(job(name)).toContain('    needs: changes\n')
       expect(job(name)).toContain(`    if: needs.changes.outputs.${output} == 'true'\n`)
     }
+    // The browser matrix serves the Web suite and the Expo realm's, each behind its own scope.
+    const browsers = job('web-e2e')
+    expect(browsers).toContain('    needs: changes\n')
+    expect(browsers).toContain(
+      "    if: needs.changes.outputs.web == 'true' || needs.changes.outputs.realm == 'true'\n",
+    )
+    expect(browsers).toMatch(
+      /if: needs\.changes\.outputs\.web == 'true'\n\s+run: npm run test:e2e:web/,
+    )
+    expect(browsers).toMatch(
+      /if: needs\.changes\.outputs\.realm == 'true'\n[^\n]*\n\s+run: npx playwright test --config playwright\.config\.ts/,
+    )
     for (const name of ['checks', 'unit']) expect(job(name)).not.toMatch(/^ {4}(needs|if):/m)
     const changes = job('changes')
     expect(changes).toContain('node tools/scripts/ci-scope.mjs "${{ github.event_name }}"')
     // A failed install runs everything rather than skipping.
-    expect(changes).toContain("printf '%s=true\\n' e2e web control site")
+    expect(changes).toContain("printf '%s=true\\n' e2e web realm control site")
   })
 
   it('aggregates every required job and accepts a skip only behind a successful scope', () => {
@@ -275,13 +297,14 @@ describe('foundation CI wiring', () => {
       'control-schema',
       'site',
       'host-brain-package',
+      'android',
       'result',
     ])
     const result = job('result')
     expect(result).toContain('name: CI result')
     expect(result).toContain('if: always()')
     expect(result).toContain(
-      'needs: [changes, e2e, checks, unit, web-e2e, control-schema, site, host-brain-package]',
+      'needs: [changes, e2e, checks, unit, web-e2e, control-schema, site, host-brain-package, android]',
     )
     expect(result).toContain("RESULTS: ${{ join(needs.*.result, ' ') }}")
     expect(result).toContain('[ "$SCOPE" = success ] ||')

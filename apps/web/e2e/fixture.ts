@@ -11,6 +11,7 @@ import { createApp, type AppDeps } from '../../control/src/app'
 import { parseConfig } from '../../control/src/config'
 import { ControlFailure } from '../../control/src/http'
 import { RateLimiter, RATE_PURPOSE_CAPACITIES } from '../../control/src/limits'
+import { unconfiguredPushSender } from '../../control/src/push/sender'
 import { formatKeyFingerprint, type MachineView } from '@phosphor/shared/control-api'
 import { evidence } from '../playwright.config'
 import { startBrainFixtureHost, type BrainFixtureHost } from './brain-host'
@@ -233,6 +234,7 @@ export async function browserFixture(production = false, brain = false, agentOps
       log: () => {},
       version: 'browser-fixture',
       limits: new RateLimiter(Date.now, RATE_PURPOSE_CAPACITIES),
+      push: unconfiguredPushSender,
       fetch: async (input, init) => {
         const url = new URL(String(input))
         if (url.origin !== origin) throw new Error('Nonlocal Auth refused')

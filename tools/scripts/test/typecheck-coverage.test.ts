@@ -49,6 +49,7 @@ function runnerFixture() {
     'apps/site/node_modules/typescript/lib/typescript.js',
     'apps/site/node_modules/@astrojs/check/package.json',
     'apps/site/node_modules/.bin/astro',
+    'apps/mobile/node_modules/typescript/bin/tsc',
   ])
     write(root, path, '{}')
   return root
@@ -57,6 +58,15 @@ function runnerFixture() {
 describe('typecheck coverage audit', () => {
   it('covers the actual repository, including untracked candidate files', () => {
     expect(auditCoverage(repo)).toEqual([])
+  })
+
+  it('registers separate production and test projects for remote-api', () => {
+    expect(typecheckProjects).toEqual(
+      expect.arrayContaining([
+        'libs/remote-api/tsconfig.json',
+        'libs/remote-api/tsconfig.tests.json',
+      ]),
+    )
   })
 
   it('resolves noEmit includes relative to the config, not the working directory', () => {
@@ -107,6 +117,7 @@ describe('typecheck coverage audit', () => {
     for (const path of [
       'vitest.config.ts',
       'tools/scripts/adjacent.test.ts',
+      'tools/vite/browser-realm.ts',
       'tools/scripts/test/nested/helper.ts',
       'tools/scripts/__tests__/legacy.test.ts',
       'tools/host-release/adjacent.test.ts',
@@ -143,7 +154,12 @@ describe('comprehensive typecheck runner', () => {
       typecheckProjects
         .filter((path) => path !== 'apps/site/tsconfig.json')
         .map((path) => [
-          join(root, 'node_modules/typescript-native/lib/tsc.js'),
+          join(
+            root,
+            path.startsWith('apps/mobile/')
+              ? 'apps/mobile/node_modules/typescript/bin/tsc'
+              : 'node_modules/typescript-native/lib/tsc.js',
+          ),
           '--noEmit',
           '-p',
           path,
@@ -155,7 +171,9 @@ describe('comprehensive typecheck runner', () => {
       cwd: join(root, 'apps/site'),
     })
     expect(typecheckProjects).toContain('libs/brain-runtime/tsconfig.json')
-    expect(typecheckProjects).toHaveLength(21)
+    expect(typecheckProjects).toContain('apps/mobile/tsconfig.tests.json')
+    expect(typecheckProjects).toContain('apps/mobile/webview/tsconfig.json')
+    expect(typecheckProjects).toHaveLength(26)
   })
 
   it.each([
@@ -167,6 +185,8 @@ describe('comprehensive typecheck runner', () => {
     'apps/web/tsconfig.tests.json',
     'apps/web/tsconfig.worker.json',
     'apps/web/e2e/tsconfig.json',
+    'apps/mobile/tsconfig.json',
+    'apps/mobile/tsconfig.tests.json',
     'site',
   ])('propagates %s check failure', (failed) => {
     const root = runnerFixture()

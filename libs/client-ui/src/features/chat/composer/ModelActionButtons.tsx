@@ -4,6 +4,8 @@ import { Button } from '@/components/form'
 export interface ModelAction {
   label: string
   run: () => void
+  /** Retry reads the models again; a phone's one-line notice leaves it to the picker. */
+  retry?: true
 }
 
 /** The model pickers' and the no-models banner's actions, as one row of buttons. */

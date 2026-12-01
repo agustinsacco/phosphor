@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Decides whether a validated main commit changes what a release ships: is
-// the Nx project (`desktop`, or `host` for Host releases) affected between its
+// the Nx project (`desktop`, `host` or `mobile`) affected between its
 // last PUBLISHED release and this commit? Comparing against the last release, not the
 // previous commit, means a Desktop change still ships when a newer push
 // cancels its release run before it publishes.
@@ -15,12 +15,14 @@ export const ALL_PROJECTS = [
   'brain-client',
   'brain-runtime',
   'memory-engine',
+  'mobile',
   'client-ui',
   'web',
   'control',
   'desktop',
   'host',
   'host-client',
+  'remote-api',
   'pi-extensions',
   'runtime',
   'schema',
@@ -37,7 +39,11 @@ const execute = (command, args) =>
     env: { ...process.env, NX_DAEMON: 'false', NX_NO_CLOUD: 'true' },
   }).trim()
 
-const TAGS = { desktop: /^v\d+\.\d+\.\d+$/, host: /^host-v\d+\.\d+\.\d+$/ }
+const TAGS = {
+  desktop: /^v\d+\.\d+\.\d+$/,
+  host: /^host-v\d+\.\d+\.\d+$/,
+  mobile: /^mobile-v\d+\.\d+\.\d+$/,
+}
 
 export function desktopReleaseScope(releasedTag, executeCommand = execute) {
   return releaseScope('desktop', releasedTag, executeCommand)

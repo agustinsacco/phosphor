@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ArtifactsPane } from './ArtifactsPane'
 import { useArtifactsStore } from '@/stores/artifacts'
 import { useChatStore } from '@/stores/chat'
-import { COMPACT_PLATFORM, PlatformProvider } from '@/platform/Platform'
+import { COMPACT_PLATFORM, EXPO_PLATFORM, PlatformProvider } from '@/platform/Platform'
 vi.hoisted(() => {
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
@@ -95,4 +95,21 @@ it('a browser offers Download source on a Host lane, downloads it, and keeps PDF
     container.remove()
     click.mockRestore()
   }
+})
+
+it('a client without saving offers no source save', async () => {
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  await act(async () =>
+    root.render(
+      <PlatformProvider value={{ ...EXPO_PLATFORM, saveFiles: false }}>
+        <ArtifactsPane sessionId="lane" workspacePath="/repo" />
+      </PlatformProvider>,
+    ),
+  )
+  expect(container.querySelector('[data-tooltip^="Download source"]')).toBeNull()
+  expect(container.querySelector('[data-tooltip^="Save source"]')).toBeNull()
+  act(() => root.unmount())
+  container.remove()
 })

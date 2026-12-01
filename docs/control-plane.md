@@ -2,7 +2,8 @@
 
 `apps/control` is a plain Node 22 server. It serves the built Astro site and the
 shared JSON contract in `libs/shared/src/control-api.ts`. It stores identity
-and machine metadata only. It does not handle prompts, transcripts, files,
+and machine metadata only, plus each opted-in phone's push token
+([Native push](#native-push)). It does not handle prompts, transcripts, files,
 repository names or provider credentials. It brokers grants; lane execution and
 content travel directly between Desktop and Host.
 Hosts enroll through a code approved by a signed-in user, then report readiness
@@ -258,19 +259,123 @@ older control, so clients hide the switch instead of showing it off. Host-signed
 
 Turning off reach revokes the machine principal. Heartbeats distribute revoked IDs alongside revoked client IDs; if the machine lookup fails, control accepts the ordinary heartbeat without the extra fields. A failed reach lookup on the machine list likewise omits reach metadata. Existing grants are short-lived even if a heartbeat cannot deliver a revocation.
 
+## Native push
+
+`libs/shared/src/control-api/native-push.ts` defines the relay. A Host cannot hold
+Phosphor's APNs key or FCM credentials, so a phone registers its platform token
+here and a Host tells control that its owner has attention. `NATIVE_PUSH_ROUTES`
+and `nativePushRoute` sit apart from `CONTROL_ROUTES`:
+
+- `PUT /api/v1/clients/:id/push`, Bearer only, `{platform: 'apns', token,
+environment}` or `{platform: 'fcm', token}`: 204. The client must be the
+  caller's live native (`desktop` kind) client. The token is bound to the
+  caller's Supabase session id. A browser session gets 403 (browsers use Web
+  Push). Twenty devices per account (409 past it), 10 writes per minute per
+  account (429, shared with DELETE). Registering a token held by another client or
+  account moves it, so a phone never receives a former account's alerts.
+- `DELETE /api/v1/clients/:id/push`, Bearer only, empty body: 204, idempotent for
+  the owner's own client (404 for anyone else's).
+- `POST /api/v1/hosts/self/push`, Host-signed, `{v: 1, kind, ref}`: a
+  `NativePushNotifyResponse` `{outcome, sent, failed}`. `kind` is `finished`,
+  `needs-input` or `failed`; `ref` is 16 random bytes per attention event. The
+  Host and owner come from the signature. 60 calls per minute per Host.
+
+Delivery checks everything when it happens, in `control_native_push_targets`:
+the Host is not revoked, the account is enabled, each device's client is live and
+the Supabase session that registered it still exists. Tokens that fail are
+deleted. Revoking a client deletes its token at once; deleting the account
+cascades. A reference is claimed for ten minutes, so a Host's retry answers
+`duplicate` and sends nothing (at most once: a crash after the claim loses that
+alert). At most 20 devices are read per notify. A provider's "token gone" answer
+deletes that exact token, never a newer one.
+
+Control forwards no lane data. Each phone gets one generic alert per kind
+(`NATIVE_PUSH_ALERTS`, for example "A lane needs your input.") and data
+`{v: 1, kind, ref}`. Nothing names the lane, machine, title, prompt, path or
+operation, and the reference is fresh per event, so providers cannot link alerts
+to a lane. Tapping opens the app's inbox. Logs carry ids, the platform and counts,
+never a token.
+
+Push is off unless credentials are configured: with none, notify answers
+`unconfigured`, reads no devices and sends nothing. A partial or malformed
+setting fails startup (errors never echo the value). `apps/control/src/push/`
+holds the senders, at most 8 deliveries in flight per notify, each with a
+5-second deadline and no retry:
+
+- APNs (`apns.ts`): token auth, an ES256 JWT (`kid`, `iss` team, `iat`) re-signed
+  every 40 minutes or after `ExpiredProviderToken`/`InvalidProviderToken`, over one
+  reused HTTP/2 connection per gateway (`api.push.apple.com`, or
+  `api.sandbox.push.apple.com` for a `development` token). The request is
+  `POST /3/device/<token>` with `apns-push-type: alert`, priority 10 for
+  `needs-input` and 5 otherwise, a 6-hour expiration and no collapse id. The
+  payload is `{aps: {alert, sound, thread-id}, body: {v, kind, ref}}`. 410 and
+  400 `BadDeviceToken` delete the token; `DeviceTokenNotForTopic` does not (it
+  also means a wrong topic).
+- FCM (`fcm.ts`): HTTP v1 with an OAuth token from a signed RS256
+  service-account assertion to `oauth2.googleapis.com`, cached until five minutes
+  before expiry and dropped after a 401. Messages are data-only, with keys
+  `title`, `message` and `body` (expo-notifications presents those keys),
+  Android priority high for `needs-input`, TTL 6 hours. Only `UNREGISTERED`
+  deletes the token; a bare 404 or `INVALID_ARGUMENT` does not.
+
+Each provider answer logs one `push.provider` line with the platform, status and
+Apple's or Google's reason word. The Host's relay
+(`apps/host/src/push/native-relay.ts`) sends one notify at a time, lets a
+lane's newer attention replace its waiting one, retries a transport or 5xx failure
+once with the same reference, and pauses for an hour on `unconfigured` or a 404
+from a control without the route.
+
+### Native push deployment
+
+Native push is not live. The repository has the code and local tests; none of the
+steps below has been done or verified against the hosted stack:
+
+1. **Schema.** `20261129120000_control_native_push.sql` adds
+   `remote_client_push`, `remote_push_refs` and the four `control_native_push_*`
+   functions, and replaces `control_private.client_revoke` so revocation deletes
+   the token. It builds on `20261124120000_control_durable_auth.sql`
+   (`auth_session_alive`, `revocations_reset_at`). It is not in the
+   [known hosted mapping](#hosted-web-schema-verification); verify the hosted
+   ledger and apply it only through the reviewed migration process described there.
+2. **Image.** Any Control image from this source serves the routes. Without
+   credentials, notify answers `unconfigured` before touching the database, so an
+   image deployed ahead of the migration still answers every Host. Registration
+   and removal do need the migration: without it they fail as `unavailable`.
+   Shipped app builds have `nativePush: false` and never call them.
+3. **Credentials.** The pod receives none of the `CONTROL_APNS_*` or
+   `CONTROL_FCM_SERVICE_ACCOUNT` variables: `.infra/phosphor-site/base/deployment.yaml`,
+   the `phosphor-control` Secret template and the Deploy Site workflow carry only
+   the three keys in [Image and deployment](#image-and-deployment). Turning push on
+   needs those references and repository secrets added first. A malformed or
+   partial setting stops the server at startup, so the rollout would fail rather
+   than run without push.
+4. **Hosts and phones.** A Host notifies only from a release containing
+   `native-relay.ts`, and a phone registers only from a build with `nativePush: true`
+   and push entitlements ([apps/mobile/README.md](../apps/mobile/README.md#what-still-needs-deployment)).
+
+No test covers a real provider. `apps/control/src/push/*.test.ts` run the senders
+against a local HTTP/2 gateway and a fake Google token endpoint with generated keys.
+`supabase/tests/control_native_push.test.sql` and the push case in
+`npm run test:control-stack` use the isolated local stack with a recording sender.
+
 ## Configuration and local use
 
-| Variable                   | Default                          | Constraint                                                                              |
-| -------------------------- | -------------------------------- | --------------------------------------------------------------------------------------- |
-| `PORT`                     | `5015`                           | 0 through 65535; 0 selects a test port                                                  |
-| `SITE_DIR`                 | `/app/site`                      | Trusted built site directory                                                            |
-| `SUPABASE_URL`             | Hosted Phosphor origin           | HTTPS, or HTTP on localhost, 127.0.0.1 or [::1] only                                    |
-| `SUPABASE_PUBLISHABLE_KEY` | Hosted publishable key           | Public Auth apikey                                                                      |
-| `SUPABASE_SECRET_KEY`      | Unset                            | Secret RPC apikey; never put it in a URL or command argument                            |
-| `CONTROL_GRANT_KEYS`       | Unset                            | At most eight `kid=seed` entries, at most 4096 characters; first entry signs            |
-| `CONTROL_PUBLIC_ORIGIN`    | `https://phosphor.saccolabs.com` | Exact bare HTTPS origin, or HTTP on localhost or 127.0.0.1 with a port for local stacks |
-| `CONTROL_TRUST_PROXY`      | `none`                           | `none` or `cloudflare`                                                                  |
-| `CONTROL_EDGE_SECRET`      | Unset                            | Required in Cloudflare mode: 32-512 letters, digits, `_` or `-`; ignored with `none`    |
+| Variable                      | Default                          | Constraint                                                                              |
+| ----------------------------- | -------------------------------- | --------------------------------------------------------------------------------------- |
+| `PORT`                        | `5015`                           | 0 through 65535; 0 selects a test port                                                  |
+| `SITE_DIR`                    | `/app/site`                      | Trusted built site directory                                                            |
+| `SUPABASE_URL`                | Hosted Phosphor origin           | HTTPS, or HTTP on localhost, 127.0.0.1 or [::1] only                                    |
+| `SUPABASE_PUBLISHABLE_KEY`    | Hosted publishable key           | Public Auth apikey                                                                      |
+| `SUPABASE_SECRET_KEY`         | Unset                            | Secret RPC apikey; never put it in a URL or command argument                            |
+| `CONTROL_GRANT_KEYS`          | Unset                            | At most eight `kid=seed` entries, at most 4096 characters; first entry signs            |
+| `CONTROL_PUBLIC_ORIGIN`       | `https://phosphor.saccolabs.com` | Exact bare HTTPS origin, or HTTP on localhost or 127.0.0.1 with a port for local stacks |
+| `CONTROL_TRUST_PROXY`         | `none`                           | `none` or `cloudflare`                                                                  |
+| `CONTROL_EDGE_SECRET`         | Unset                            | Required in Cloudflare mode: 32-512 letters, digits, `_` or `-`; ignored with `none`    |
+| `CONTROL_APNS_KEY`            | Unset                            | APNs `.p8` P-256 PKCS#8 PEM (`\n` escapes allowed); with the next three, all or none    |
+| `CONTROL_APNS_KEY_ID`         | Unset                            | Apple key id, 10 uppercase letters or digits                                            |
+| `CONTROL_APNS_TEAM_ID`        | Unset                            | Apple team id, 10 uppercase letters or digits                                           |
+| `CONTROL_APNS_TOPIC`          | Unset                            | The app's bundle id, e.g. `works.phosphor.mobile`                                       |
+| `CONTROL_FCM_SERVICE_ACCOUNT` | Unset                            | Google service-account JSON (RSA key, `*.iam.gserviceaccount.com`); `token_uri` ignored |
 
 ```bash
 npm run site:build
@@ -392,6 +497,11 @@ physical-device acceptance.
   Supabase session id, the SHA-256 of its cookie handle and when it was last used.
 - `remote_request_nonces`: signed Host request nonces, per identity, until
   their signature could no longer verify.
+- `remote_client_push`: one push token per native client: owner, the Supabase
+  session id that registered it, platform, token and APNs gateway. Tokens are
+  unique per platform. No client grants or policies.
+- `remote_push_refs`: each Host's notify references for ten minutes, so a retry
+  sends nothing twice.
 - `remote_enrollments`: hashed user codes, public keys and machine metadata.
   Pending codes expire after ten minutes. Approval links the owner and Host
   atomically and leaves at least two minutes to collect the approved result.
@@ -411,7 +521,8 @@ Only the server writes. The `service_role` can execute the public `control_*`
 functions for account refresh, enrollment create/poll/lookup/approve, machine
 list/rename/revoke and Host key/self/self-revoke/heartbeat, client registration and
 revocation, grant issuance and revocation lookup, browser sessions and Host nonce
-claims, plus machine directory, grant issue, beat and reach reads/writes. These
+claims, machine directory, grant issue, beat and reach reads/writes, plus native
+push registration, removal, delivery targets and token cleanup. These
 functions use an empty search path. They are security invokers
 except the revocation lookup described in [Grants and revocation](#grants-and-revocation),
 account deletion, the admin check described in

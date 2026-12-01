@@ -1,6 +1,7 @@
+import { browserCrypto, browserHash } from '@phosphor/host-client/crypto'
 import { expect, it, vi } from 'vitest'
 import type { MachineView } from '@phosphor/shared/control-api'
-import { createBrowserHosts } from './hosts'
+import { createBrowserHosts } from '@phosphor/remote-api/hosts'
 import type { BrowserControl } from './control'
 
 const id = '11111111-1111-4111-8111-111111111111'
@@ -26,6 +27,8 @@ it('does not call a Host down from a directory that went stale while the phone s
   } as unknown as BrowserControl
   const hosts = createBrowserHosts({
     control,
+    identity: browserCrypto,
+    hash: browserHash,
     socket: vi.fn(),
     changed: () => {},
     routinesChanged: () => {},
@@ -77,6 +80,9 @@ it('requests Brain rights only for the selected Host and forgets them with the c
   } as unknown as BrowserControl
   const hosts = createBrowserHosts({
     control,
+    identity: browserCrypto,
+    hash: browserHash,
+    socket: vi.fn(),
     changed: () => {},
     routinesChanged: () => {},
     attention: () => {},
@@ -116,6 +122,9 @@ it('refuses a directory with duplicate or more than 32 Hosts and keeps no entrie
   } as unknown as BrowserControl
   const hosts = createBrowserHosts({
     control,
+    identity: browserCrypto,
+    hash: browserHash,
+    socket: vi.fn(),
     changed: () => {},
     routinesChanged: () => {},
     attention: () => {},

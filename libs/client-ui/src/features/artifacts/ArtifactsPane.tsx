@@ -272,7 +272,7 @@ export function ArtifactWorkspace({
           promoted={promoted}
           copyReference={copyReference}
           saveTitle={saveTitle}
-          save={save}
+          save={platform.saveFiles ? save : undefined}
           exporting={exporting}
           downloads={downloads}
           exportPdf={exportPdf}

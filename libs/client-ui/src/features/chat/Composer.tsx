@@ -17,6 +17,8 @@ import { submitBehavior } from './composer/submitBehavior'
 import { promptHistory, recallNext, recallPrevious } from './promptHistory'
 import { useSessionBooting } from './BootingIndicator'
 import { ComposerStrips } from './ComposerStrips'
+import { ComposerStatus } from './ComposerStatus'
+import { ComposerOptions } from './composer/ComposerOptions'
 import { Spinner } from '@/components/icons'
 import { StopIconButton, SubmitIconButton } from '@/components/ComposerButtons'
 import { useChatUiStore } from './uiState'
@@ -30,19 +32,26 @@ import { composerDraftKey, useDraftsStore } from '@/stores/drafts'
 import { useSessionsStore } from '@/stores/sessions'
 import { ipcErrorText } from '@shared/errors'
 import { runShellCommand } from './composer/runShellCommand'
+import { usePlatform } from '@/platform/Platform'
 import {
   sessionTransitionPending,
   useSessionTransition,
 } from '@/features/sessions/sessionTransition'
 import { SessionTransitionBanner } from '@/features/sessions/SessionTransitionBanner'
 
+/** Where the secondary controls live: strips around the box, or the phone's options sheet. */
+export type ComposerChrome = 'strips' | 'sheet'
+
 export function Composer({
   sessionId,
   workspacePath,
+  chrome = 'strips',
 }: {
   sessionId: string
   workspacePath: string
+  chrome?: ComposerChrome
 }): React.JSX.Element {
+  const sheet = chrome === 'sheet'
   // Key drafts by the lane so a switch does not discard them.
   const entry = useSessionsStore((s) => s.live[sessionId])
   const remote = entry?.target?.kind === 'remote'
@@ -89,6 +98,7 @@ export function Composer({
   const lastEscapeRef = useRef(0)
   const isStreaming = useChatStore((s) => s.sessions[sessionId]?.isStreaming ?? false)
   const busy = useLaneBusy(sessionId)
+  const shell = usePlatform().terminal
   const booting = useSessionBooting(sessionId)
   const starting = useSessionHostLane(sessionId)?.lane?.activity === 'stopped' && booting
   const isCompacting = useChatStore((s) => s.sessions[sessionId]?.isCompacting ?? false)
@@ -127,6 +137,7 @@ export function Composer({
 
       // `!command` / `!!command` → RPC bash execution.
       if (message.startsWith('!') && !busy && !laneBusyNow(sessionId)) {
+        if (!shell) return setAttachWarning('Shell commands are not available here.')
         const exclude = message.startsWith('!!')
         const shellCommand = message.slice(exclude ? 2 : 1).trim()
         if (!shellCommand) return
@@ -148,7 +159,7 @@ export function Composer({
         busyBehavior: behavior,
       })
     },
-    [sessionId, text, images, draftKey, remote, remoteAttachments, busy, closeSlash],
+    [sessionId, text, images, draftKey, remote, remoteAttachments, busy, shell, closeSlash],
   )
 
   const abort = useCallback(async () => {
@@ -234,6 +245,11 @@ export function Composer({
   const modelPicker = useMemo(() => <ModelPicker sessionId={sessionId} />, [sessionId])
   const swarmTarget = useMemo(() => ({ sessionId }), [sessionId])
   const continueButton = useMemo(() => <ContinueButton sessionId={sessionId} />, [sessionId])
+  const options = useMemo(
+    () =>
+      sheet ? <ComposerOptions sessionId={sessionId} workspacePath={workspacePath} /> : undefined,
+    [sheet, sessionId, workspacePath],
+  )
   const readouts = useMemo(
     () => (
       <>
@@ -257,7 +273,7 @@ export function Composer({
 
   return (
     <div className="composer shrink-0 px-3 pb-4 pt-1 sm:px-5">
-      <ComposerStrips sessionId={sessionId} />
+      <ComposerStrips sessionId={sessionId} chrome={chrome} />
 
       <HostWaitNote sessionId={sessionId} className="mx-auto mb-1.5 max-w-3xl" />
       <SessionTransitionBanner sessionId={sessionId} />
@@ -285,6 +301,7 @@ export function Composer({
           onWarning={setAttachWarning}
           slash={slash}
           swarm={swarmTarget}
+          options={options}
           scopeStatus={
             isCompacting && (
               <span className="text-text-secondary flex items-center gap-1.5 px-1 text-base">
@@ -292,17 +309,19 @@ export function Composer({
               </span>
             )
           }
-          modelPicker={modelPicker}
+          modelPicker={sheet ? null : modelPicker}
           actions={
             <div className="flex shrink-0 items-center gap-0.5">
               {booting && !isStreaming && <Spinner />}
-              {continueButton}
-              <span
-                className="composer-divider bg-border mx-0.5 h-4 w-px shrink-0"
-                aria-hidden="true"
-              />
+              {!sheet && continueButton}
+              {!sheet && (
+                <span
+                  className="composer-divider bg-border mx-0.5 h-4 w-px shrink-0"
+                  aria-hidden="true"
+                />
+              )}
               {isStreaming ? (
-                <StopIconButton onClick={() => void abort()} />
+                <StopIconButton onClick={() => void abort()} round={sheet} />
               ) : (
                 <SubmitIconButton
                   disabled={
@@ -312,6 +331,7 @@ export function Composer({
                   }
                   onClick={() => void send()}
                   label="Send message"
+                  round={sheet}
                 />
               )}
             </div>
@@ -332,37 +352,14 @@ export function Composer({
             {attachWarning}
           </div>
         )}
-        {/* The status strip: every readout, one line under the box, each
-            opening the popover it always had. A draft starting with `!` takes
-            the line over to explain itself; an empty field lends its right
-            end to the cheat sheet that used to crowd the placeholder. */}
-        <div className="composer-status text-text-tertiary @container flex min-h-6 flex-wrap items-center gap-x-3 gap-y-0.5 px-2 pt-1.5 text-sm">
-          {!busy && text.startsWith('!') ? (
-            <span className="text-text-secondary">
-              <span className="font-mono">!cmd</span> runs in {remote ? "the Host's" : 'your'} shell
-              and enters context on the next prompt · <span className="font-mono">!!cmd</span> keeps
-              the output out of context
-            </span>
-          ) : (
-            <>
-              {readouts}
-              {provider && (
-                <span className="truncate font-mono" data-tooltip={`Served by ${provider}`}>
-                  {provider}
-                </span>
-              )}
-              {/* Yields before it wraps: it fills what the readouts leave and
-                  truncates, and a strip narrower than 36rem drops it. */}
-              {text === '' && !busy && (
-                <span className="@xl:inline ml-auto hidden min-w-0 flex-1 basis-0 truncate text-right">
-                  <span className="font-mono">/</span> commands ·{' '}
-                  <span className="font-mono">@</span> files · <span className="font-mono">!</span>{' '}
-                  shell
-                </span>
-              )}
-            </>
-          )}
-        </div>
+        <ComposerStatus
+          readouts={sheet ? null : readouts}
+          provider={provider}
+          text={text}
+          busy={busy}
+          shell={shell}
+          remote={remote}
+        />
         <BelowEditorWidgets sessionId={sessionId} />
       </fieldset>
     </div>

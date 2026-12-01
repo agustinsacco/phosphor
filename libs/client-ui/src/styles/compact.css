@@ -1,0 +1,377 @@
+/*
+ * The compact presentation: a phone, the Expo app's realm, or the PWA in a narrow window.
+ * Every rule is scoped to html[data-form-factor='compact'], or to a class only the compact
+ * shell renders, so Desktop and wide browsers never match. Tokens come first and the rules
+ * read them. Components with their own compact variant (Settings, the no-models notice)
+ * style it in the component (docs/web-client.md, Shared pages and responsive shells).
+ */
+
+/* ── Tokens ─────────────────────────────────────────────────────────────── */
+html[data-form-factor='compact'] {
+  overscroll-behavior: none;
+  --text-2xs: 0.75rem;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.3125rem;
+  --text-2xl: 22px;
+  --text-3xl: 28px;
+  --text-4xl: 34px;
+  --compact-chat-font-size: max(1rem, calc(var(--px-chat-font-size) + 1.5px));
+  /* The least touch target; the header row and a lane row are a little taller. */
+  --compact-target: 44px;
+  --compact-header-height: 56px;
+  --compact-row-height: 60px;
+}
+[data-form-factor='compact'] body {
+  font-size: var(--text-base);
+}
+/* Text entry stays at least 16px, so iOS never zooms on focus. */
+[data-form-factor='compact'] :is(input:not([type='checkbox'], [type='radio']), textarea, select) {
+  font-size: max(16px, var(--text-base));
+}
+
+/* ── Touch targets ──────────────────────────────────────────────────────── */
+/* Where a hit-slop control must also draw at full size: headers, dialogs, sheets and panes. */
+[data-form-factor='compact']
+  :is(.compact-header, .page-shell-header)
+  button:not(.compact-lane-title),
+[data-form-factor='compact'] .compact-extension-dialog :is(button, input),
+[data-form-factor='compact']
+  .start-composer
+  :is(.composer-toolbar button, .start-model-status button),
+[data-form-factor='compact']
+  :is(.compact-sign-in, .settings-panel, .lane-changes-pane)
+  button.hit-slop {
+  min-height: var(--compact-target);
+  min-width: var(--compact-target);
+}
+
+/* ── Headers ────────────────────────────────────────────────────────────── */
+[data-form-factor='compact'] :is(.compact-header, .page-shell-header) {
+  border-bottom: 0;
+  min-height: var(--compact-header-height);
+  gap: 6px;
+  padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
+}
+[data-form-factor='compact'] .compact-header > strong {
+  text-align: center;
+  font-size: var(--text-base);
+}
+/* An icon-only header button is a filled round target. */
+[data-form-factor='compact']
+  :is(.compact-header, .page-shell-header)
+  button:has(> svg:only-child):not(.compact-lane-title) {
+  width: var(--compact-target);
+  height: var(--compact-target);
+  border-radius: 50%;
+  background-color: var(--px-bg-secondary);
+  color: var(--px-text);
+}
+/* A lane's header: Back, the centred title that opens the lane menu, then its actions. */
+[data-form-factor='compact'] .compact-lane-header {
+  display: grid;
+  grid-template-columns: minmax(var(--compact-target), 1fr) minmax(0, 4fr) minmax(
+      var(--compact-target),
+      1fr
+    );
+  justify-items: start;
+}
+[data-form-factor='compact'] .compact-lane-header:has(.compact-lane-actions > :nth-child(2)) {
+  grid-template-columns: minmax(94px, 1fr) minmax(0, 4fr) minmax(94px, 1fr);
+}
+[data-form-factor='compact'] .compact-header > .compact-lane-title {
+  width: 100%;
+  align-items: center;
+}
+[data-form-factor='compact'] .compact-lane-title-text {
+  font-size: var(--text-base);
+}
+[data-form-factor='compact'] .compact-lane-status {
+  font-size: var(--text-xs);
+}
+.compact-lane-actions {
+  justify-self: end;
+  display: flex;
+  gap: 6px;
+}
+
+/* ── Lane rows ──────────────────────────────────────────────────────────── */
+[data-form-factor='compact'] .lane-row {
+  column-gap: 8px;
+  align-items: center;
+  min-height: var(--compact-row-height);
+  padding-block: 6px;
+}
+[data-form-factor='compact'] .lane-row [data-testid='lane-marker'] {
+  display: inline-grid;
+  width: var(--compact-target);
+  min-height: var(--compact-target);
+  place-items: center;
+  border-radius: var(--px-radius);
+  background: var(--px-bg-secondary);
+  font-size: var(--text-lg);
+  line-height: 1;
+}
+/* The title wraps to two lines before it truncates. */
+[data-form-factor='compact'] .lane-row > .min-w-0.flex-1 > :first-child:not(input) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.22;
+}
+/* The lane's marker carries its status dot and, while selecting, its checkbox. */
+[data-form-factor='compact'] .compact-lane-marker {
+  position: relative;
+  flex: none;
+}
+[data-form-factor='compact'] .compact-lane-marker-status {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.compact-lane-marker-status [data-testid='session-indicator'] {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 14px;
+  height: 14px;
+  background: var(--px-bg-secondary);
+  border-radius: 50%;
+}
+.compact-lane-marker-status [role='checkbox'] {
+  position: absolute;
+  inset: 0;
+  width: var(--compact-target, 44px);
+  height: var(--compact-target, 44px);
+  pointer-events: auto;
+}
+.compact-row-meta {
+  display: flex;
+  min-width: 0;
+  gap: 4px;
+  color: var(--px-text-secondary);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  line-height: 1.35;
+}
+.compact-row-meta > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.compact-row-meta > :last-child:not(:first-child) {
+  flex: none;
+}
+
+/* ── Machine scope ──────────────────────────────────────────────────────── */
+/* The chip strip scrolls sideways and fades out at its end. */
+.machine-scope {
+  position: relative;
+}
+.machine-scope::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 8px auto;
+  width: 42px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--px-bg) 90%);
+}
+.machine-scope .machine-chips {
+  padding-inline-end: 28px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--px-scrollbar) transparent;
+}
+.machine-scope .machine-chip {
+  max-width: min(34vw, 10.5rem);
+  min-height: var(--compact-target, 44px);
+  padding-inline: 12px;
+}
+.machine-chip .truncate {
+  min-width: 0;
+}
+.offline-machines-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-inline: 8px;
+  color: var(--px-text-secondary);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+/* ── Screens, tabs and sign-in ──────────────────────────────────────────── */
+.browser-screen-frame {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+[data-form-factor='compact'] .browser-tab {
+  /* Enlarge the tab text until the narrowest tab would split its single-word label. */
+  font-size: min(var(--text-2xs), 4.4vw);
+  line-height: 1.15;
+}
+[data-form-factor='compact'] .compact-sign-in {
+  overflow-y: auto;
+  justify-content: safe center;
+}
+[data-form-factor='compact'] .compact-sign-in p {
+  font-size: var(--text-sm);
+}
+
+/* ── Start composer ─────────────────────────────────────────────────────── */
+[data-form-factor='compact'] :is(.start-composer-note, .start-model-status) {
+  margin: 2px 0 8px;
+  padding-inline: 4px;
+  color: var(--px-text-secondary);
+  font-size: var(--text-sm);
+}
+[data-form-factor='compact'] .start-composer-note[role='alert'] {
+  color: var(--px-warning);
+}
+.start-model-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+/* ── Extension dialogs ──────────────────────────────────────────────────── */
+.compact-extension-dialog {
+  margin: auto;
+  color: var(--px-text);
+  background: transparent;
+  max-width: calc(100vw - 16px);
+  max-height: calc(var(--compact-height, 100dvh) - 16px);
+  overflow-y: auto;
+}
+.compact-extension-dialog::backdrop {
+  background: rgb(0 0 0 / 0.42);
+  backdrop-filter: blur(4px);
+}
+
+/*
+ * ── Lane chat ──────────────────────────────────────────────────────────────
+ * The transcript reads as a messaging app's: assistant prose on the background, the user's
+ * turn one quiet fill, every tool one filled single-line row that opens in place, and a
+ * composer that is one docked card with one row of icon buttons.
+ */
+
+/* Tools: the run's card becomes a stack of filled rows, 40px each on a 44px pitch. */
+[data-form-factor='compact'] .activity-group-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+}
+[data-form-factor='compact'] .activity-group-card > * {
+  overflow: hidden;
+  border-width: 0;
+  border-radius: var(--px-radius-sm);
+  background: var(--px-bg-secondary);
+}
+[data-form-factor='compact']
+  .activity-group-card
+  :is(
+    .tool-card > button,
+    [data-testid='external-tool-row'],
+    [data-testid='subagent-row'] > button,
+    [data-testid='thought-row'] > button
+  ) {
+  min-height: 40px;
+  padding-block: 0;
+  font-size: var(--text-base);
+}
+[data-form-factor='compact'] .activity-group-card .font-mono {
+  font-size: var(--text-sm);
+}
+/* A tool's icon sits in the row's gutter, where a thought's ✳ and Claude Code's `cc` sit. */
+[data-form-factor='compact'] .tool-card {
+  position: relative;
+}
+[data-form-factor='compact'] .tool-card::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -16px;
+  width: 13px;
+  height: 13px;
+  transform: translateY(-50%);
+  background: var(--px-text-tertiary);
+  -webkit-mask: var(--tool-icon) center / contain no-repeat;
+  mask: var(--tool-icon) center / contain no-repeat;
+}
+[data-form-factor='compact'] .tool-card[data-tool='file'] {
+  --tool-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linejoin='round'%3E%3Cpath d='M14 3H6v18h12V7z'/%3E%3Cpath d='M14 3v4h4'/%3E%3C/svg%3E");
+}
+[data-form-factor='compact'] .tool-card[data-tool='search'] {
+  --tool-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='m16 16 4.5 4.5'/%3E%3C/svg%3E");
+}
+[data-form-factor='compact'] .tool-card[data-tool='shell'] {
+  --tool-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 7 5 5-5 5M12 18h7'/%3E%3C/svg%3E");
+}
+[data-form-factor='compact'] .tool-card[data-tool='agent'] {
+  --tool-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21a8 8 0 0 1 16 0'/%3E%3C/svg%3E");
+}
+[data-form-factor='compact'] .tool-card[data-tool='tool'] {
+  --tool-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M14.5 6.5a4 4 0 0 0 5 5L12 19l-3-3 7.5-7.5z'/%3E%3C/svg%3E");
+}
+
+/* The jump to the tail: a small round arrow centred just above the composer. */
+[data-form-factor='compact'] .jump-to-bottom {
+  bottom: 8px;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  justify-content: center;
+  padding: 0;
+}
+[data-form-factor='compact'] .jump-to-bottom-label {
+  display: none;
+}
+
+/* The composer's options sheet: one labelled row per control, each opening its own menu. */
+.composer-options {
+  display: flex;
+  flex-direction: column;
+}
+.composer-options-row {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--px-border);
+}
+.composer-options-label {
+  flex-shrink: 0;
+  color: var(--px-text-secondary);
+}
+.composer-options-control {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  color: var(--px-text);
+}
+/* With no model to pick, the picker's remedies wrap under its chip instead of crushing it. */
+.composer-options-control > * {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.composer-options > :last-child:not(.composer-options-row) {
+  height: auto;
+  min-height: var(--compact-target, 44px);
+  border-top: 0;
+  background: transparent;
+}

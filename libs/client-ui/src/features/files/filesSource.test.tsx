@@ -8,6 +8,7 @@ import { useSessionsStore } from '@/stores/sessions'
 import {
   COMPACT_PLATFORM,
   DESKTOP_PLATFORM,
+  EXPO_PLATFORM,
   PlatformProvider,
   WIDE_BROWSER_PLATFORM,
   type Platform,
@@ -177,3 +178,11 @@ it.each([
     source.done()
   },
 )
+
+it('a client without saving offers no download but still previews', async () => {
+  seed(true, ['workspaces.read'])
+  await update(() => ({ fileBytes: true }))
+  const phone = await hostSource({ ...EXPO_PLATFORM, saveFiles: false })
+  expect(phone.read().features).toMatchObject({ download: false, hostPreview: 'blob' })
+  phone.done()
+})

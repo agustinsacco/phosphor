@@ -1,10 +1,15 @@
 import type { HostsSnapshot } from '@shared/ipc'
 import type { Navigation } from '@/navigation/Navigation'
 import type { Page } from '@/navigation/location'
-import { hostPaletteActions } from './hostPaletteActions'
+import { compareLaneUrgency } from '@/features/home/boardSections'
+import { hostFolderPaletteActions, hostLanePaletteRows } from './hostPaletteActions'
 import type { PaletteAction } from './paletteStore'
 
-/** Browser pages use real navigation, never Desktop modal or workspace setters. */
+/**
+ * The browser palette is a lane picker: every lane on every Host, most urgent first, so
+ * an empty query shows the lanes to look at; a query also reaches pages and New lane.
+ * Pages use real navigation, never Desktop modal or workspace setters.
+ */
 export function browserPaletteActions(
   hosts: HostsSnapshot,
   navigate: Navigation['navigate'],
@@ -18,7 +23,13 @@ export function browserPaletteActions(
     ['Artifacts', 'artifacts'],
     ['Settings', 'settings'],
   ]
+  const hostEntries = Object.entries(hosts)
+  const lanes = hostEntries
+    .flatMap(([hostId, host]) => hostLanePaletteRows(hostId, host, navigate))
+    .sort(compareLaneUrgency)
+    .map((row) => row.action)
   return [
+    ...lanes,
     { id: 'home', label: 'Go to Home', run: () => navigate({ to: 'lanes' }) },
     ...pages.map(([label, page]) => ({
       id: `page-${page}`,
@@ -26,8 +37,8 @@ export function browserPaletteActions(
       run: () =>
         navigate({ to: 'page', page, ...(page !== 'machines' && machine ? { machine } : {}) }),
     })),
-    ...Object.entries(hosts).flatMap(([hostId, host]) =>
-      hostPaletteActions(hostId, host, addFolder, navigate),
+    ...hostEntries.flatMap(([hostId, host]) =>
+      hostFolderPaletteActions(hostId, host, addFolder, navigate),
     ),
   ]
 }

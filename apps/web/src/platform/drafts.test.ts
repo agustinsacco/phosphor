@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createBrowserApi } from './index'
-import { createBrowserDrafts, BROWSER_DRAFT_LIMITS } from './drafts'
+import { createBrowserDrafts, BROWSER_DRAFT_LIMITS } from '@phosphor/remote-api/drafts'
 import { MAX_DRAFTS, type ComposerDraftRecord } from '@phosphor/shared/models'
 import { hostResourceKey } from '@phosphor/shared/remote-host'
 

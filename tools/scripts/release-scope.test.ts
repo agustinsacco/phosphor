@@ -33,6 +33,7 @@ beforeAll(() => {
       released = git('rev-parse', 'HEAD')
       git('tag', 'v0.1.1')
       git('tag', 'host-v0.2.10')
+      git('tag', 'mobile-v0.1.1')
     }
     if (value === 'off-history') git('tag', 'v0.1.2')
   }
@@ -94,5 +95,26 @@ describe('host release scope', () => {
   it('does not accept a Desktop tag as the Host baseline, or the reverse', () => {
     expect(releaseScope('host', 'v0.1.1', runner([]))).toMatchObject({ release: true })
     expect(desktopReleaseScope('host-v0.2.10', runner([]))).toMatchObject({ release: true })
+  })
+})
+
+describe('mobile release scope', () => {
+  it('uses the mobile tag and Nx affected projects', () => {
+    expect(releaseScope('mobile', 'mobile-v0.1.1', runner(['mobile', 'client-ui']))).toMatchObject({
+      release: true,
+      base: released,
+      head,
+    })
+    expect(releaseScope('mobile', 'mobile-v0.1.1', runner(['desktop', 'web']))).toMatchObject({
+      release: false,
+      reason: 'mobile unchanged since mobile-v0.1.1',
+    })
+  })
+
+  it.each(['', 'v0.1.1', 'mobile-v0.1.1-rc.1'])('rejects %j as a mobile baseline', (tag) => {
+    expect(releaseScope('mobile', tag, runner([]))).toMatchObject({
+      release: true,
+      reason: 'no published release to compare',
+    })
   })
 })

@@ -1,0 +1,73 @@
+{
+  "expo": {
+    "name": "Phosphor",
+    "slug": "phosphor-mobile",
+    "version": "0.1.0",
+    "scheme": "phosphor",
+    "platforms": ["ios", "android"],
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
+    "ios": {
+      "bundleIdentifier": "works.phosphor.mobile",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "works.phosphor.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/adaptive-icon-monochrome.png",
+        "backgroundColor": "#1f1c18"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "./plugins/with-release-signing.cjs",
+      "./plugins/with-webview-assets.cjs",
+      "./plugins/with-realm-chrome.cjs",
+      "expo-status-bar",
+      "expo-web-browser",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": "Phosphor uses Face ID to confirm approvals you give an agent.",
+          "configureAndroidBackup": true
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Phosphor uses Face ID to confirm approvals you give an agent."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "enableBackgroundRemoteNotifications": false
+        }
+      ],
+      [
+        "expo-widgets",
+        {
+          "groupIdentifier": "group.works.phosphor.mobile",
+          "enablePushNotifications": false,
+          "frequentUpdates": false
+        }
+      ],
+      "expo-sharing"
+    ],
+    "extra": {
+      "phosphor": {
+        "controlUrl": "https://phosphor.saccolabs.com",
+        "supabase": {
+          "url": "https://bzdbiswndlqvviiywsvj.supabase.co",
+          "key": "sb_publishable_FAfhFtw4XYaHXjJzGG7Ttg_1PJBlgab"
+        },
+        "nativePush": false
+      }
+    },
+    "experiments": {
+      "tsconfigPaths": false
+    }
+  }
+}

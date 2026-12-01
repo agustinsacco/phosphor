@@ -2,7 +2,7 @@ import { decodeBase64url } from '@phosphor/shared/host-grant'
 import type { HostsSnapshot } from '@phosphor/shared/ipc'
 import { hostWebPushKey, registerWebPush, unregisterWebPush } from '@phosphor/host-client/web-push'
 import { isPushScope, parsePushScope, pushScopePath } from '../push-scope'
-import type { BrowserHosts } from './hosts'
+import type { BrowserHosts } from '@phosphor/remote-api/hosts'
 
 type Workers = Pick<ServiceWorkerContainer, 'register' | 'getRegistrations'>
 export interface PushPorts {

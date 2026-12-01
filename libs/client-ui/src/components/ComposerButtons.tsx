@@ -38,16 +38,44 @@ export function AttachButton({ onFiles }: { onFiles: (files: File[]) => void }):
   )
 }
 
+/**
+ * The phone's send and stop: a filled round button at the end of the composer's one row,
+ * with an up arrow, as a messaging app's. The quiet ⏎ glyph stays everywhere else.
+ */
+const roundButtonClass =
+  'composer-round-button bg-accent text-accent-text flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-opacity disabled:opacity-30'
+
+function SendArrow(): React.JSX.Element {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 19V5M5 12l7-7 7 7" />
+    </svg>
+  )
+}
+
 export function SubmitIconButton({
   busy,
   disabled,
   onClick,
   label,
+  round = false,
 }: {
   busy?: boolean
   disabled: boolean
   onClick: () => void
   label: string
+  /** The phone composer's filled round send. */
+  round?: boolean
 }): React.JSX.Element {
   return (
     <TooltipButton
@@ -59,9 +87,11 @@ export function SubmitIconButton({
       disabled={disabled || busy}
       aria-label={label}
       tooltip={{ label, shortcut: ['Enter'] }}
-      className={iconButtonClass}
+      className={round ? roundButtonClass : iconButtonClass}
     >
-      {busy ? (
+      {round && !busy ? (
+        <SendArrow />
+      ) : busy ? (
         <svg className="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none">
           <circle
             className="opacity-25"
@@ -97,13 +127,24 @@ export function SubmitIconButton({
 }
 
 /** Stop control while streaming. Esc does the same; this is the visible way. */
-export function StopIconButton({ onClick }: { onClick: () => void }): React.JSX.Element {
+export function StopIconButton({
+  onClick,
+  round = false,
+}: {
+  onClick: () => void
+  /** The phone composer's filled round stop. */
+  round?: boolean
+}): React.JSX.Element {
   return (
     <TooltipButton
       onClick={onClick}
       aria-label="Stop"
       tooltip={{ label: 'Stop response', shortcut: ['Esc'] }}
-      className="border-border text-text-secondary hover:border-danger hover:text-danger flex h-8 w-8 shrink-0 items-center justify-center rounded-md border transition-colors"
+      className={
+        round
+          ? roundButtonClass
+          : 'border-border text-text-secondary hover:border-danger hover:text-danger flex h-8 w-8 shrink-0 items-center justify-center rounded-md border transition-colors'
+      }
     >
       <span className="h-2.5 w-2.5 rounded-[3px] bg-current" />
     </TooltipButton>

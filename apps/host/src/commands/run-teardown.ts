@@ -10,6 +10,7 @@ import type { createLaneNamer } from '../lanes/naming'
 import type { HostStore } from '../lanes/store'
 import type { createHostLog } from '../machine/log'
 import type { HostWebPush } from '../push/web-push'
+import type { NativePushRelay } from '../push/native-relay'
 import type { HostRoutines } from '../routines/service'
 import type { HostRuntime } from '../session/runtime'
 import { SHUTDOWN_SIGNALS, type Drainable, type ShutdownSignal } from '../shutdown'
@@ -51,6 +52,7 @@ export interface RunParts {
   commands?: ReturnType<typeof createLaneCommands>
   terminals?: HostTerminals
   webPush?: HostWebPush
+  nativePush?: NativePushRelay
   attachments?: HostAttachments
   store?: HostStore
   release?: () => Promise<void>
@@ -100,6 +102,7 @@ async function closeAndRelease(parts: RunParts, state: TeardownState) {
     () => parts.commands?.close(),
     () => parts.terminals?.close(),
     () => parts.webPush?.close(),
+    () => parts.nativePush?.close(),
     () => parts.attachments?.close(),
     () => parts.routines?.close(),
     () => parts.live?.close(),

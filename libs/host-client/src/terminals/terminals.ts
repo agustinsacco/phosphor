@@ -24,6 +24,7 @@ export function createRemoteTerminals(ports: {
   connection?: (hostId: string) => Connection | undefined
   lane: (windowId: number, sessionId: string, workspace: string) => TerminalLane
   clientId: (hostId: string) => string | null
+  randomUUID?: () => string
   inputDropped?: () => void
   /** Desktop main: an attach timeout must not keep the process alive. */
   unrefTimer?: (timer: ReturnType<typeof setTimeout>) => void
@@ -217,13 +218,14 @@ export function createRemoteTerminals(ports: {
       terminalId,
       epoch: incarnation.runtimeEpoch,
       generation: incarnation.generation,
+      randomUUID: ports.randomUUID,
     })
     entries.set(entry.id, entry)
     return { ptyId: entry.id }
   }
 
   const programs = createMachinePrograms({
-    connection: ports.connection,
+    ...ports,
     control,
     entries,
     admissions,

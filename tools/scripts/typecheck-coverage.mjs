@@ -13,6 +13,8 @@ export const typecheckProjects = [
   'libs/client-ui/tsconfig.json',
   'libs/host-client/tsconfig.json',
   'libs/host-client/tsconfig.tests.json',
+  'libs/remote-api/tsconfig.json',
+  'libs/remote-api/tsconfig.tests.json',
   'apps/web/tsconfig.json',
   'apps/web/tsconfig.tests.json',
   'apps/web/tsconfig.worker.json',
@@ -26,6 +28,9 @@ export const typecheckProjects = [
   'apps/host/tsconfig.json',
   'apps/control/tsconfig.json',
   'tsconfig.tools.json',
+  'apps/mobile/tsconfig.json',
+  'apps/mobile/tsconfig.tests.json',
+  'apps/mobile/webview/tsconfig.json',
   'apps/site/tsconfig.json',
 ]
 

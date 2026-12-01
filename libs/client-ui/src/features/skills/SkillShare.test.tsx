@@ -219,3 +219,11 @@ it('offers Export for a Host skill too', async () => {
   await act(async () => button('Export').click())
   expect(onExport).toHaveBeenCalledOnce()
 })
+
+it('offers no Export where this device cannot keep files', async () => {
+  await act(async () =>
+    root.render(<SkillShareActions skill={skill} workspacePath="/repo" disabled={false} />),
+  )
+  expect(button('Export')).toBeUndefined()
+  expect(button('Share')).toBeDefined()
+})

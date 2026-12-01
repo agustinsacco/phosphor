@@ -39,12 +39,16 @@ if [[ "${1:-}" == "--pr" ]]; then
   }
   DESKTOP_SPECS=$(specs 'apps/desktop/e2e/*.spec.ts')
   WEB_SPECS=$(specs 'apps/web/e2e/*.spec.ts')
+  REALM_SPECS=$(specs 'apps/mobile/webview/e2e/*.spec.ts')
   if [[ "${SKIP_E2E:-}" != "1" ]]; then
     # Word splitting is intended: one argument per spec file.
     # shellcheck disable=SC2086
     [[ -n "$DESKTOP_SPECS" ]] && step e2e npm run test:e2e -- --reporter=dot $DESKTOP_SPECS
     # shellcheck disable=SC2086
     [[ -n "$WEB_SPECS" ]] && step web-e2e npm run test:e2e:web -- --reporter=dot $WEB_SPECS
+    # shellcheck disable=SC2086
+    [[ -n "$REALM_SPECS" ]] && step realm-e2e npx playwright test \
+      --config apps/mobile/webview/playwright.config.ts --reporter=dot $REALM_SPECS
   fi
 else
   step typecheck npm run typecheck

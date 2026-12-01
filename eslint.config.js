@@ -115,6 +115,7 @@ export default tseslint.config(
       'apps/host/dist/**',
       'apps/control/dist/**',
       'apps/web/dist/**',
+      'apps/mobile/webview/dist/**',
       'apps/site/shots-raw/**',
       'apps/site/test-results/**',
       'apps/site/playwright-report/**',
@@ -233,6 +234,49 @@ export default tseslint.config(
             },
           ],
         },
+      ],
+    },
+  },
+  {
+    files: ['libs/remote-api/src/**/*.ts'],
+    ignores: ['**/*.test.ts', '**/__fixtures__/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^(?!\\./(?!\\./)|@phosphor/(?:shared|host-client)/).+',
+              message: 'Remote API may import only its own modules, shared and host-client.',
+            },
+          ],
+          paths: [
+            '@phosphor/shared/browser-image-clipboard',
+            '@phosphor/shared/download',
+            '@phosphor/shared/host-protocol-testing',
+          ],
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        {
+          globals: [
+            'document',
+            'window',
+            'localStorage',
+            'location',
+            'navigator',
+            'Blob',
+            'BroadcastChannel',
+            'Notification',
+          ],
+          checkGlobalObject: true,
+        },
+      ],
+      'no-restricted-properties': [
+        'error',
+        { object: 'URL', property: 'createObjectURL' },
+        { object: 'URL', property: 'revokeObjectURL' },
       ],
     },
   },

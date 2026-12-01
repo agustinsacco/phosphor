@@ -17,6 +17,26 @@ import { ArtifactDetail } from './ArtifactDetail'
 import { SubagentDetail } from './SubagentDetail'
 import { useSessionsStore } from '@/stores/sessions'
 
+/** The phone's tool row icon: what kind of act the tool is. */
+function toolKind(name: string | null): 'file' | 'search' | 'shell' | 'agent' | 'tool' {
+  switch (name) {
+    case 'read':
+    case 'write':
+    case 'edit':
+      return 'file'
+    case 'grep':
+    case 'find':
+    case 'ls':
+      return 'search'
+    case 'bash':
+      return 'shell'
+    case 'subagent':
+      return 'agent'
+    default:
+      return 'tool'
+  }
+}
+
 export const ToolCard = memo(function ToolCard({
   tool,
   sessionId,
@@ -39,10 +59,10 @@ export const ToolCard = memo(function ToolCard({
   const failed = tool.status === 'error'
 
   return (
-    // `.tool-card` has no CSS behind it — it is the selector the e2e density
-    // test (e2e/smoke.spec.ts "rows are dense and sit flush") measures rows
-    // by. Load-bearing: renaming it turns that test into a confusing red run.
-    <div className="tool-card">
+    // `.tool-card`: e2e/smoke.spec.ts "rows are dense and sit flush" measures rows by it
+    // (load-bearing). Only the phone styles it (styles/compact.css), where
+    // `data-tool` picks the row's icon.
+    <div className="tool-card" data-tool={toolKind(tool.toolName)}>
       <TooltipButton
         tooltip={expanded ? 'Hide tool output' : 'Show tool output'}
         onClick={onToggle}

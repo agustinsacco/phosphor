@@ -13,8 +13,9 @@
  *   apps/desktop/build/icon.icns    macOS (via `iconutil`, so darwin-only)
  *   apps/site/public/favicon.svg  a copy of icon.svg
  *   apps/web/public/icons/*.png    regular, Android maskable and Apple touch icons
+ *   apps/mobile/assets/*.png       app icon, Android adaptive foreground and themed monochrome
  *
- * Pass --web-only to regenerate only the PWA assets, on any platform.
+ * Pass --web-only to regenerate only the PWA and phone assets, on any platform.
  *
  * The favicon is written here rather than kept by hand because it WAS kept by
  * hand: it sat byte-identical to a superseded icon.svg with nothing comparing
@@ -50,8 +51,16 @@ const SIZES = [16, 32, 48, 64, 128, 256, 512, 1024]
  */
 const MACOS_TILE_RATIO = 824 / 1024
 
+/**
+ * Scale of the svg inside an Android adaptive foreground. The launcher shows the central
+ * 72/108 and masks to a 66/108 safe circle; the mark (orbit head included) spans ~74% of
+ * the svg, so 0.72 keeps it at ~53% of the layer, inside that circle with the margin
+ * neighbouring launcher icons have.
+ */
+const ADAPTIVE_MARK_RATIO = 0.72
+
 /** Render the same mark; installation icons let the OS round the opaque tile. */
-async function render(browser, size, inset, fullBleed = false) {
+async function render(browser, size, inset, fullBleed = false, tile = true, bloom = true) {
   const page = await browser.newPage({
     viewport: { width: size, height: size },
     deviceScaleFactor: 1,
@@ -68,6 +77,10 @@ async function render(browser, size, inset, fullBleed = false) {
     // corner cutouts: Android and iOS apply their own launcher masks.
     await page.locator('svg > rect').evaluate((tile) => tile.removeAttribute('rx'))
   }
+  // An adaptive foreground is the mark alone; the launcher paints the tile colour behind it.
+  if (!tile) await page.locator('svg > rect').evaluate((rect) => rect.remove())
+  // A themed icon is a tinted silhouette: the bloom would tint into a flat disc behind it.
+  if (!bloom) await page.locator('svg > circle[fill="url(#bloom)"]').evaluate((c) => c.remove())
   // Regular icons retain transparent rounded corners.
   const png = await page.screenshot({ omitBackground: true })
   await page.close()
@@ -104,6 +117,15 @@ try {
   }
   writeFileSync(join(webIcons, 'apple-touch-icon.png'), await render(browser, 180, 1, true))
   console.log('✓ apps/web/public/icons/ (regular, maskable, Apple touch)')
+  // Phone: iOS masks the full-bleed tile itself; Android composes the transparent mark over
+  // app.json's adaptiveIcon.backgroundColor (the tile colour) and tints it when themed.
+  const mobileAssets = join(root, 'apps/mobile/assets')
+  mkdirSync(mobileAssets, { recursive: true })
+  writeFileSync(join(mobileAssets, 'icon.png'), await render(browser, 1024, 1, true))
+  const adaptive = (bloom) => render(browser, 1024, ADAPTIVE_MARK_RATIO, false, false, bloom)
+  writeFileSync(join(mobileAssets, 'adaptive-icon.png'), await adaptive(true))
+  writeFileSync(join(mobileAssets, 'adaptive-icon-monochrome.png'), await adaptive(false))
+  console.log('✓ apps/mobile/assets/ (icon, adaptive foreground, monochrome)')
   if (!webOnly) {
     for (const size of SIZES) {
       // Full-size for linux, inset for the macOS iconset.

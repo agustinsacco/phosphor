@@ -496,7 +496,13 @@ export function createHostConnection(ports: {
       })
       finish()
     },
-    send(op: LaneOp, laneId?: string, fence?: number): Promise<CommandResult> {
+    /** `replay: false`: a disconnect settles `unknown` at once and nothing is resent. */
+    send(
+      op: LaneOp,
+      laneId?: string,
+      fence?: number,
+      options?: { replay?: false },
+    ): Promise<CommandResult> {
       const requestId = identity.randomUUID()
       const frame: Extract<ClientFrame, { type: 'command' }> = {
         type: 'command',
@@ -525,7 +531,7 @@ export function createHostConnection(ports: {
           socket?.close(1000, 'Transport failed')
           return
         }
-        requests.track(frame, resolve)
+        requests.track(frame, resolve, options?.replay !== false)
       })
     },
     call(method: string, params?: unknown, timeoutMs?: number) {

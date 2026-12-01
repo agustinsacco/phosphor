@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react'
 import { HomeIcon, LibraryIcon } from '@/components/icons'
 import { TooltipButton } from '@/components/Tooltip'
+import { useMachineAskCount } from '@/features/agent-control/approvalQuery'
 import { useBoardLanes } from '@/features/home/useBoardLanes'
 import { useNavigation } from '@/navigation/Navigation'
 import { locationMachine, type Location } from '@/navigation/location'
@@ -38,9 +39,10 @@ const TABS = {
   },
 } satisfies Record<string, Tab>
 
-/** Lanes waiting on you anywhere: the Home tab's badge. */
+/** Lanes and machine asks waiting on you anywhere: the Home tab's badge, Home's Needs you count. */
 function useNeedsYouCount(): number {
-  return useBoardLanes().filter((lane) => lane.urgency === 'needs-you').length
+  const asks = useMachineAskCount()
+  return useBoardLanes().filter((lane) => lane.urgency === 'needs-you').length + asks
 }
 
 /**

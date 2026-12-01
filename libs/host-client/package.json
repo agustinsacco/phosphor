@@ -16,6 +16,10 @@
       "types": "./src/attention.ts",
       "default": "./src/attention.ts"
     },
+    "./noble-identity": {
+      "types": "./src/noble-identity.ts",
+      "default": "./src/noble-identity.ts"
+    },
     "./crypto": {
       "types": "./src/crypto.ts",
       "default": "./src/crypto.ts"

@@ -22,7 +22,7 @@ export function ImageButton({
   const menu = useMenuTriggers(
     () => [
       ...(canCopy ? [{ label: 'Copy image', onClick: onCopy }] : []),
-      { label: 'Save image', onClick: onSave },
+      ...(platform.saveFiles ? [{ label: 'Save image', onClick: onSave }] : []),
     ],
     { title: 'Image', disabled: !compact },
   )
@@ -75,9 +75,14 @@ export function ImageLightboxActions({ onCopy, onSave }: ImageActions): React.JS
           Copy image
         </TooltipButton>
       )}
-      <TooltipButton onClick={onSave} className="bg-surface-raised text-text rounded-lg px-4 py-3">
-        Save image
-      </TooltipButton>
+      {platform.saveFiles && (
+        <TooltipButton
+          onClick={onSave}
+          className="bg-surface-raised text-text rounded-lg px-4 py-3"
+        >
+          Save image
+        </TooltipButton>
+      )}
     </div>
   )
 }

@@ -3,7 +3,12 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { MermaidViewer } from './MermaidViewer'
-import { COMPACT_PLATFORM, DESKTOP_PLATFORM, PlatformProvider } from '@/platform/Platform'
+import {
+  COMPACT_PLATFORM,
+  DESKTOP_PLATFORM,
+  EXPO_PLATFORM,
+  PlatformProvider,
+} from '@/platform/Platform'
 
 const invoke = vi.fn()
 beforeEach(() => {
@@ -73,4 +78,26 @@ it('a browser shows Download SVG and downloads the diagram, with no native chann
   expect(click).toHaveBeenCalledOnce()
   expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe('diagram.svg')
   click.mockRestore()
+})
+
+it('a client without saving offers no SVG save', async () => {
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  await act(async () =>
+    root.render(
+      <PlatformProvider value={{ ...EXPO_PLATFORM, saveFiles: false }}>
+        <MermaidViewer
+          svg='<svg viewBox="0 0 10 10"><g/></svg>'
+          code="graph TD"
+          onClose={() => {}}
+        />
+      </PlatformProvider>,
+    ),
+  )
+  const labels = [...document.querySelectorAll('button')].map((b) => b.textContent)
+  expect(labels).toContain('Copy source')
+  expect(labels.some((label) => /SVG/.test(label ?? ''))).toBe(false)
+  act(() => root.unmount())
+  container.remove()
 })

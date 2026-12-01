@@ -25,6 +25,7 @@ import {
 import { remoteLaneKey, type HostCapability } from '@phosphor/shared/remote-host'
 import type { WriteLane } from './ports'
 import { HostReadFailure } from './read-features'
+type TrustedSend = { replay: false; fence: number }
 export function isRemoteHandle(id: string): boolean {
   return /^remote-[0-9a-f]{16}$/.test(id)
 }
@@ -139,10 +140,16 @@ class RemoteLaneClient {
       )
     return structuredClone(h.info)
   }
-  private async mutate(hostId: string, laneId: string | undefined, op: LaneOp) {
+  private async mutate(
+    hostId: string,
+    laneId: string | undefined,
+    op: LaneOp,
+    pinned?: TrustedSend,
+  ) {
     const c = this.connection(hostId, true)
     const summary = laneId ? c.snapshot().lanes.find((l) => l.laneId === laneId) : undefined
     if (laneId && !summary) throw new Error('Lane unavailable.')
+    if (pinned && summary?.control.fence !== pinned.fence) throw new Error(REMOTE_UNAVAILABLE)
     const frame = {
       type: 'command',
       requestId: this.identity.randomUUID(),
@@ -152,7 +159,9 @@ class RemoteLaneClient {
     }
     if (!parseClientFrame(JSON.stringify(frame)).ok) throw new Error('Invalid remote lane request.')
     const generation = c.incarnation().generation
-    const result = await c.send(op, laneId, summary?.control.fence)
+    const result = await (pinned
+      ? c.send(op, laneId, pinned.fence, { replay: false })
+      : c.send(op, laneId, summary?.control.fence))
     if (
       this.ports.connection(hostId) !== c ||
       c.incarnation().generation !== generation ||
@@ -289,9 +298,42 @@ class RemoteLaneClient {
       connection: (hostId, control) => this.connection(hostId, control),
       current: () => this.handles.has(id),
     })
-  respond = async (windowId: number, id: string, response: ExtensionUIResponse) => {
+  /** `pinned`: a trusted decision, sent once at the reviewed fence and never replayed. */
+  respond = async (
+    windowId: number,
+    id: string,
+    response: ExtensionUIResponse,
+    pinned?: TrustedSend,
+  ) => {
     const h = this.owned(windowId, id)
-    await this.mutate(h.hostId, h.laneId, { type: 'extension_ui_response', response })
+    await this.mutate(h.hostId, h.laneId, { type: 'extension_ui_response', response }, pinned)
+  }
+  /** An open dialog on a lane this window opened, as the lane's current listing pins it. */
+  pendingDialog = (windowId: number, hostId: string, laneId: string, dialogId: string) =>
+    this.dialogOn(
+      [...this.handles.values()].find(
+        (h) => h.window.id === windowId && h.hostId === hostId && h.laneId === laneId,
+      ),
+      dialogId,
+    )
+  /** The same, by the lane's handle, without copying every open lane. */
+  handleDialog = (windowId: number, id: string, dialogId: string) => {
+    const h = this.handles.get(id)
+    return this.dialogOn(h?.window.id === windowId ? h : undefined, dialogId)
+  }
+  private dialogOn(h: Handle | undefined, dialogId: string) {
+    const entry = h?.projection.dialog(dialogId)
+    const lane = h?.connection.snapshot().lanes.find((l) => l.laneId === h.laneId)
+    if (!h || !entry || !lane) return undefined
+    return {
+      ...entry,
+      handle: h.info.sessionId,
+      hostId: h.hostId,
+      laneId: h.laneId,
+      connection: h.connection,
+      fence: lane.control.fence,
+      controller: lane.control.controller?.clientId ?? null,
+    }
   }
   list = (windowId: number) =>
     [...this.handles.values()]

@@ -1,0 +1,21 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'works.phosphor'
+version = '0.1.0'
+
+android {
+  namespace "works.phosphor.socket"
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+}
+
+dependencies {
+  // React Native's own OkHttp (an `api` dependency of react-android); the version
+  // follows React Native's catalog, so no second copy is resolved.
+  compileOnly 'com.squareup.okhttp3:okhttp:4.9.2'
+}
