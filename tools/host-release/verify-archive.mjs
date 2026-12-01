@@ -73,8 +73,8 @@ export async function verifyArchive(bytes, { target, version, node }, check) {
     for (const extracted of [installed, updated]) {
       const launched = execFileSync(join(extracted, 'bin/phosphor'), ['--version'], isolated)
       if (!launched.includes(version)) throw new Error('Extracted Host version mismatch')
+      await check(extracted)
     }
-    await check(updated)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
