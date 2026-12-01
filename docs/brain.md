@@ -54,7 +54,7 @@ It deletes the knowledge, reads, records, suggestions, journal and runs. Setting
 
 ## Read a lane
 
-Use a local lane's menu:
+Use a This Mac lane's menu, in-app or on This Mac's service:
 
 - **Queue for knowledge extraction** reads the lane for the first time. Brain works on one job
   at a time. It waits for the embedding model and for a busy lane to settle.
@@ -70,6 +70,14 @@ Use a local lane's menu:
 
 Cancel a queued or running read from the menu. Interrupted reads return to the queue at startup.
 Retry resumes the same job from saved steps unless another read of the lane comes after it.
+
+Once This Mac's lanes run on its [service](local-service.md), their rows are the service's lanes,
+but Desktop's Brain still reads them until the [Brain handover](brain-handover.md). The menu has
+the same items, read and queued in Desktop's Brain. Nothing is read for the list. When the menu
+opens, Desktop main reads the lane's saved transcript and session id from the service's owner
+index (`app:serviceLaneSession`) and shows **Checking Brain…** until the first answer arrives. A
+lane with nothing saved yet offers no Brain items. A lane the service is running is read once it
+settles, as an in-app lane is. After the handover, This Mac's lanes use the Host lane menu below.
 
 **A Host lane's menu** (right-click on Desktop, or the long-press or lane-header sheet on a
 phone) has the same direct **Queue for knowledge extraction**, or **Read new messages for Brain**

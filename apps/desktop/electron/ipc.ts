@@ -23,10 +23,11 @@ import { registerControlHandlers } from './ipc/control-handlers'
 import { registerAccountHandlers } from './ipc/account-handlers'
 import { registerVoiceHandlers } from './ipc/voice-handlers'
 import { registerWritingHandlers } from './ipc/writing-handlers'
-import { registerBrainHandlers } from './ipc/brain-handlers'
+import { registerBrainHandlers, registerServiceLaneSessionHandler } from './ipc/brain-handlers'
 import { registerOpsHandlers } from './ipc/ops-handlers'
 import { registerLocalMachineHandlers } from './ipc/local-machine-handlers'
 import { brainService, installBrainRecall } from './brain/runtime'
+import { desktopBrainApp } from './brain/app-service'
 
 /**
  * Register every IPC invoke handler, grouped by domain.
@@ -64,5 +65,6 @@ export function registerIpcHandlers(): void {
   registerWritingHandlers()
   installBrainRecall()
   registerBrainHandlers(brainService)
+  registerServiceLaneSessionHandler((laneId) => desktopBrainApp.serviceLane(laneId))
   registerOpsHandlers()
 }

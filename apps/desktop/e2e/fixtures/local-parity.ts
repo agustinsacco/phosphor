@@ -21,9 +21,12 @@ export const serviceView = (page: Page, daemon: LocalDaemon) =>
   )
 
 export const test = base.extend<{
+  /** Shows Settings › Brain (the preview) with test embeddings, so Desktop's Brain can be turned on. */
+  parityBrain: boolean
   parity: { page: Page; daemon: LocalDaemon; transcript: string }
 }>({
-  parity: async ({ browserName: _browserName }, use) => {
+  parityBrain: [false, { option: true }],
+  parity: async ({ browserName: _browserName, parityBrain }, use) => {
     let transcript = ''
     const daemon = await localDaemonFixture({
       repositories: async ({ home, agentDir, stateDir }) => {
@@ -48,6 +51,7 @@ export const test = base.extend<{
           lastWorkspacePath: workspace,
           recentWorkspaces: [{ path: workspace, name: 'frozen-workspace' }],
           maintenance: { enabled: false },
+          ...(parityBrain ? { brainPreview: true } : {}),
         }),
       )
       harness = await launch({
@@ -63,6 +67,7 @@ export const test = base.extend<{
           CLAUDE_CONFIG_DIR: join(home, '.claude'),
           CODEX_HOME: join(home, '.codex'),
           PHOSPHOR_ACCOUNT_NO_KEYCHAIN: '1',
+          ...(parityBrain ? { PHOSPHOR_BRAIN_TEST_EMBEDDINGS: '1' } : {}),
         },
       })
       const { page } = harness

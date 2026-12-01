@@ -7,7 +7,8 @@ vi.mock('./handle', () => ({
   handle: (channel: string, fn: (...args: unknown[]) => unknown) => handlers.set(channel, fn),
 }))
 
-const { checkLane, checkPrefs, registerBrainHandlers } = await import('./brain-handlers')
+const { checkLane, checkPrefs, registerBrainHandlers, registerServiceLaneSessionHandler } =
+  await import('./brain-handlers')
 const { IPC_WEB } = await import('@phosphor/shared/ipc-web')
 
 const api = {
@@ -241,4 +242,16 @@ it('refuses invalid individual lane switches before resolving the service', asyn
       'Invalid Brain never-read lane.',
     )
   expect(api.neverRead).not.toHaveBeenCalled()
+})
+
+it("resolves a service lane's session only for a valid lane id", async () => {
+  const resolve = vi.fn(async (laneId: string) => ({ sessionId: 's', sessionPath: `/${laneId}` }))
+  registerServiceLaneSessionHandler(resolve)
+  await expect(call('app:serviceLaneSession', 'lane-1')).resolves.toEqual({
+    sessionId: 's',
+    sessionPath: '/lane-1',
+  })
+  for (const bad of ['', 7, null, 'x'.repeat(201)])
+    await expect(async () => call('app:serviceLaneSession', bad)).rejects.toThrow()
+  expect(resolve).toHaveBeenCalledTimes(1)
 })

@@ -66,6 +66,8 @@ const localRuntime = {
 export const LOCAL_MACHINE_WEB = {
   'app:localMachine': localRuntime,
   'app:localMachineAction': localRuntime,
+  // Desktop's Brain reads This Mac's service lanes; the browser has no local Brain.
+  'app:serviceLaneSession': localRuntime,
   // Drafts This Mac's move recovered live in Desktop's own preferences.
   'app:recoveredDrafts': localRuntime,
   'app:recoveredDraftAction': localRuntime,

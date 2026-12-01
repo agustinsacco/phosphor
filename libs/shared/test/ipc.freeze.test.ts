@@ -32,6 +32,7 @@ const expectedEntries = [
   ['app:revealPath', 'machine'],
   ['app:saveDialog', 'machine'],
   ['app:selectFolder', 'machine'],
+  ['app:serviceLaneSession', 'app'],
   ['app:setAgentDirectives', 'app'],
   ['app:setCollapsedWorkspaces', 'app'],
   ['app:setContextBudget', 'app'],

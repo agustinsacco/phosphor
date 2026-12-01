@@ -162,3 +162,53 @@ it('does not call the creating accessor on an early attested connection before o
   await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(1))
   expect(source).toHaveBeenCalledTimes(1)
 })
+
+it("names a service lane's saved session from the attested owner index, else nothing", async () => {
+  const { service, view, connection, call } = setup()
+  const rows = [
+    { laneId: 'saved', sessionFile: '/s/saved.jsonl', sessionId: 'saved-session' },
+    { laneId: 'fresh', sessionFile: null, sessionId: null },
+  ]
+  call.mockImplementation(async (method, params) => ({
+    ok: true,
+    data:
+      method !== 'owner.index'
+        ? { registered: true }
+        : (params as { after?: string }).after
+          ? { lanes: rows.slice(1) }
+          : { lanes: rows.slice(0, 1), next: 'saved' },
+  }))
+  // No attested connection yet: nothing is read.
+  await expect(service.serviceLane('saved')).resolves.toBeNull()
+  expect(call).not.toHaveBeenCalled()
+  service.ownerChanged(connection)
+  await expect(service.serviceLane('saved')).resolves.toEqual({
+    sessionId: 'saved-session',
+    sessionPath: '/s/saved.jsonl',
+  })
+  await expect(service.serviceLane('fresh')).resolves.toBeNull()
+  await expect(service.serviceLane('missing')).resolves.toBeNull()
+  view.ownerLocal = false
+  service.ownerChanged(connection)
+  await expect(service.serviceLane('saved')).resolves.toBeNull()
+})
+
+it('keeps extractions waiting while a working lane has no saved file in the index', async () => {
+  const { service, connection, call } = setup()
+  call.mockImplementation(async (method) => ({
+    ok: true,
+    data:
+      method !== 'owner.index'
+        ? { registered: true }
+        : { lanes: [{ laneId: 'id', sessionFile: null, sessionId: null }] },
+  }))
+  service.ownerChanged(connection)
+  service.lanesSnapshot()
+  service.ownerChanged(connection)
+  expect(service.busy('/a')).toBe(true)
+  await vi.waitFor(() =>
+    expect(call.mock.calls.filter(([method]) => method === 'owner.index').length).toBe(1),
+  )
+  await Promise.resolve()
+  expect(service.busy('/a')).toBe(true)
+})

@@ -132,6 +132,7 @@ export const IPC_SCOPE = {
   'app:resumeTarget': 'machine',
   'app:localMachine': 'app',
   'app:localMachineAction': 'app',
+  'app:serviceLaneSession': 'app',
   'app:setFontPrefs': 'app',
   'app:setWorktreePrefs': 'app',
   'app:setAgentDirectives': 'app',

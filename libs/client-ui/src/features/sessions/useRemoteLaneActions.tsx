@@ -1,4 +1,4 @@
-import { useHostLaneBrainMenu } from './useHostLaneBrainMenu'
+import { useLaneBrainMenu } from './useServiceLaneBrainMenu'
 import { runLaneAction, laneActionErrorText } from '@/platform/serviceLaneControl'
 import { HostTreeDialog, useEditingMenu } from '@/features/chat/HostTreeDialog'
 import { useHostTraits } from '@/platform/machineTraits'
@@ -92,7 +92,7 @@ export function useRemoteLaneActions({
   const runner = useLaneActionRunner(onDone)
   const { dialog, setDialog, openDialog } = useLaneDialog(onDone)
   const title = useRemoteLaneTitle(lane, hostId)
-  const brain = useHostLaneBrainMenu(hostId, lane.laneId, title)
+  const brain = useLaneBrainMenu(hostId, lane, title)
   const { state, prs, deletingInBulk, marker } = useLaneActionState(
     hostId,
     lane,
