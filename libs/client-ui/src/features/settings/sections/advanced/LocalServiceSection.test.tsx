@@ -9,6 +9,8 @@ import {
 } from '../../../../../../../apps/desktop/test/renderer/helpers/fakePhosphor'
 import { PlatformProvider, WIDE_BROWSER_PLATFORM, DESKTOP_PLATFORM } from '@/platform/Platform'
 import { LocalServiceSection } from './LocalServiceSection'
+import { useMachineUpdatesStore } from '@/stores/machineUpdates'
+import type { MachineUpdateEntry } from '@/features/updates/machineUpdateState'
 
 const ready: LocalMachineStatus = {
   mode: 'daemon',
@@ -52,6 +54,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   act(() => root.unmount())
+  useMachineUpdatesStore.setState({ byMachine: {} })
   restore()
   fake.dispose()
   vi.unstubAllGlobals()
@@ -288,4 +291,48 @@ it('lists the newest service release beside the installed one, flagged as an upd
   await show()
   expect(el.textContent).toContain('Phosphor service0.2.116')
   expect(el.textContent).toContain('Latest service0.2.120 · newer than the installed service')
+})
+
+it('never calls an older offer newer than the running service', async () => {
+  current = { ...ready, serviceVersion: '0.2.120' }
+  useMachineUpdatesStore.setState({ byMachine: { local: { offer: { version: '0.2.116' } } } })
+  await show()
+  expect(el.textContent).not.toContain('Latest service')
+})
+
+it('disables Restart Phosphor while a service update is in flight', async () => {
+  current = {
+    ...ready,
+    migration: 'repairing',
+    failure: { step: 'quarantine', code: 'post-commit-pending' },
+  }
+  const run: MachineUpdateEntry['run'] = {
+    path: 'op',
+    started: 1,
+    step: 'downloading',
+    shownAt: 1,
+    reached: 'downloading',
+  }
+  useMachineUpdatesStore.setState({ byMachine: { local: { run } } })
+  await show()
+  const restart = [...el.querySelectorAll('button')].find(
+    (b) => b.textContent === 'Restart Phosphor',
+  )
+  expect(restart?.disabled).toBe(true)
+  act(() => useMachineUpdatesStore.setState({ byMachine: {} }))
+  expect(restart?.disabled).toBe(false)
+})
+
+it('keeps Restart Phosphor after the quit is cancelled', async () => {
+  current = {
+    mode: 'in-app',
+    migration: 'not-needed',
+    install: { state: 'installed', version: '0.2.116' },
+  }
+  relaunch.mockResolvedValueOnce({ ok: false, message: 'Restart cancelled.' } as never)
+  await show()
+  await click('Restart Phosphor')
+  expect(el.textContent).toContain('Restart cancelled.')
+  await click('Restart Phosphor')
+  expect(relaunch).toHaveBeenCalledTimes(2)
 })

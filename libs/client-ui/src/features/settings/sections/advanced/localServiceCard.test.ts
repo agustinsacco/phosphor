@@ -117,3 +117,26 @@ it('an installed service older than the newest release says it updates under Sof
     '0.2.120 is newer. Once lanes move, update it under Advanced → Software.',
   )
 })
+
+it('after Retry (waiting), the fix is a restart and the card keeps Restart Phosphor', () => {
+  on('linux')
+  const view = migrationView({ ...inApp, migration: 'waiting' })!
+  expect(view.why.join(' ')).toContain('the next time Phosphor starts')
+  expect(view.buttons).toEqual([{ kind: 'restart' }])
+})
+
+it('a service that must update first says how, and promises no retry that never comes', () => {
+  on('linux')
+  const view = migrationView({
+    ...inApp,
+    install: {
+      state: 'blocked',
+      detail: 'Phosphor service 1.0.0 must update to 1.2.3 first.',
+      version: '1.0.0',
+      latest: '1.2.3',
+    },
+  })!
+  expect(view.fix).toContain('phosphor update')
+  expect(view.fix).not.toContain('tries again later')
+  expect(view.buttons).toEqual([{ kind: 'restart' }])
+})

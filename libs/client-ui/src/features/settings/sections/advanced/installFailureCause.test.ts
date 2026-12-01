@@ -34,3 +34,17 @@ it('maps pi, the Linux user session, the keyring and the network to a cause and 
 it('leaves anything it does not know to the installer’s own text', () => {
   expect(installFailureCause('setup: disk full')).toBeNull()
 })
+
+it('says a missing release is missing, without network or proxy advice', () => {
+  const missing = installFailureCause(
+    'Release not found: no Phosphor service release for this computer is published yet.',
+  )
+  expect(missing?.cause).toBe('No Phosphor service release for this computer yet.')
+  expect(missing?.fix).not.toMatch(/proxy|internet|network/i)
+})
+
+it('matches the Linux installer’s own text for a missing systemd user manager', () => {
+  expect(installFailureCause('The systemd user service manager is unavailable.')?.fix).toContain(
+    'loginctl enable-linger $USER',
+  )
+})
