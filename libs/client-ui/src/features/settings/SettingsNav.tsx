@@ -53,36 +53,12 @@ export function SettingsNav({
     <nav aria-label="Settings sections" className={navClass(compact, machine !== null)}>
       {sections.filter((section) => section.scope === 'device').map((section) => button(section))}
       {machine && (
-        <div
-          className={clsx(
-            'flex shrink-0 items-center gap-2 px-2.5',
-            !compact && 'md:mb-1 md:mt-3 md:flex-col md:items-stretch md:gap-1',
-          )}
-        >
-          <span
-            aria-hidden="true"
-            className={clsx(
-              'text-text-tertiary hidden font-mono text-xs font-semibold uppercase tracking-wider',
-              compact ? 'md:inline' : 'md:block',
-            )}
-          >
-            Configure
-          </span>
-          {/* Beside the panel, its own row under CONFIGURE so the whole name fits; capped in the
-              compact strip so the tabs stay on screen. The tooltip is the last resort. */}
-          <Select
-            label="Configure"
-            title={machine.label}
-            value={machine.id}
-            options={choices.map((choice) => ({ value: choice.id, label: choice.label }))}
-            disabled={choices.length < 2}
-            onChange={onMachine}
-            className={clsx(
-              'min-w-0 max-w-56 flex-1 truncate rounded-md px-1.5 py-1',
-              !compact && 'md:w-full md:max-w-none',
-            )}
-          />
-        </div>
+        <ConfigurePicker
+          choices={choices}
+          machine={machine}
+          onMachine={onMachine}
+          compact={compact}
+        />
       )}
       {machineSections.map((section) => (
         <Fragment key={section.id}>
@@ -91,6 +67,50 @@ export function SettingsNav({
         </Fragment>
       ))}
     </nav>
+  )
+}
+
+/** Configure: beside the panel, its own row so the whole name fits; capped in the compact strip. */
+function ConfigurePicker({
+  choices,
+  machine,
+  onMachine,
+  compact,
+}: {
+  choices: readonly SettingsMachineChoice[]
+  machine: SettingsMachineChoice
+  onMachine: (machine: SettingsMachine) => void
+  compact: boolean
+}): React.JSX.Element {
+  return (
+    <div
+      className={clsx(
+        'flex shrink-0 items-center gap-2 px-2.5',
+        !compact && 'md:mb-1 md:mt-3 md:flex-col md:items-stretch md:gap-1',
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className={clsx(
+          'text-text-tertiary hidden font-mono text-xs font-semibold uppercase tracking-wider',
+          compact ? 'md:inline' : 'md:block',
+        )}
+      >
+        Configure
+      </span>
+      <Select
+        label="Configure"
+        title={machine.label}
+        value={machine.id}
+        options={choices.map((choice) => ({ value: choice.id, label: choice.label }))}
+        disabled={choices.length < 2}
+        onChange={onMachine}
+        className={clsx(
+          'min-w-0 max-w-56 flex-1 truncate rounded-md px-1.5 py-1',
+          !compact && 'md:w-full md:max-w-none',
+        )}
+      />
+    </div>
   )
 }
 

@@ -44,6 +44,25 @@ const SCENARIOS: Record<string, LocalMachineStatus> = {
     readOnly: true,
     otherService: { pid: 4242, role: 'phosphor run' },
   },
+  waiting: { mode: 'in-app', migration: 'waiting' },
+  'needs-update': {
+    mode: 'in-app',
+    migration: 'not-needed',
+    install: {
+      state: 'blocked',
+      detail: 'Phosphor service 0.2.90 must update to 0.2.116 first.',
+      version: '0.2.90',
+      latest: '0.2.116',
+    },
+  },
+  'release-missing': {
+    mode: 'in-app',
+    migration: 'not-needed',
+    install: {
+      state: 'failed',
+      detail: 'Release not found: no Phosphor service release for this computer is published yet.',
+    },
+  },
   daemon: { mode: 'daemon', migration: 'committed', service: 'ready', serviceVersion: '0.2.116' },
 }
 
