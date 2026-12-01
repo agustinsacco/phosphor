@@ -16,16 +16,17 @@ export function AgentChanges({ machine, lane }: { machine: string; lane?: string
       </h3>
       {error != null && <LoadError error={error} retry={reload} />}
       {data?.rows.length === 0 && <p>No agent changes.</p>}
-      <ul className="divide-border divide-y">
+      <ul className="divide-border min-w-0 divide-y [overflow-wrap:anywhere]">
         {data?.rows.map((row) => (
           <li key={row.id} className="space-y-1 py-2">
             <strong>{row.op.split('.').join(' › ')}</strong> · {row.decision}
             {row.applies && ` · ${row.applies}`}
-            <p className="text-text-secondary">
-              {new Date(row.at).toLocaleString()} · {row.principal} {row.laneTitle ?? row.laneRef}
+            <p className="text-text-secondary" title={row.principal}>
+              {new Date(row.at).toLocaleString()} · {row.laneTitle ?? row.laneRef ?? row.principal}
             </p>
             {row.reason && <p>Agent’s reason: {row.reason}</p>}
-            <p>{row.result}</p>
+            {/* A read changes nothing; its output (Brain recall, help text) is not a change. */}
+            {row.tier !== 'read' && <p className="line-clamp-2">{row.result}</p>}
             {row.undo && !row.undoneBy && (
               <Button
                 disabled={action.busy}
