@@ -44,7 +44,10 @@ interface Answer {
   restart?: true
 }
 
-function useCardButtons(reload: () => void) {
+/** A restart closes Desktop, which tracks a service update in flight: wait for it to settle. */
+const RESTART_WAITS = 'Restart Phosphor once the service update finishes.'
+
+function useCardButtons(reload: () => void, updateRunning: boolean) {
   const action = useOpAction()
   const [answer, setAnswer] = useState<Answer>()
   const run = (work: () => Promise<Answer | undefined>) =>
@@ -62,7 +65,8 @@ function useCardButtons(reload: () => void) {
   const relaunch = () =>
     run(async () => {
       const result = await window.phosphor.invoke('app:relaunch')
-      return result.message ? { message: result.message } : undefined
+      // A cancelled quit leaves the restart as the fix: keep its button.
+      return result.message ? { message: result.message, restart: true } : undefined
     })
   const reconnect = () =>
     run(async () => {
@@ -77,8 +81,16 @@ function useCardButtons(reload: () => void) {
         : b.kind === 'restart'
           ? ['restart', 'Restart Phosphor', relaunch]
           : ['reconnect', 'Retry', reconnect]
+    const restarts =
+      b.kind === 'restart' || (b.kind === 'action' && b.action === 'restart-to-finish')
+    const held = restarts && updateRunning
     return (
-      <Button key={key} disabled={action.busy} onClick={onClick}>
+      <Button
+        key={key}
+        disabled={action.busy || held}
+        tooltip={held ? RESTART_WAITS : undefined}
+        onClick={onClick}
+      >
         {label}
       </Button>
     )
@@ -114,6 +126,11 @@ function ServiceCard({ machine, children }: { machine: string; children?: ReactN
   const { status, error, reload } = useLocalServiceStatus()
   const { updating, view, extra } = useCardView(machine, status)
   const latest = useMachineUpdatesStore((s) => s.byMachine[machine]?.offer?.version)
+  // The Software row's own test for an update in flight.
+  const updateRunning = useMachineUpdatesStore((s) => {
+    const run = s.byMachine[machine]?.run
+    return !!run && !run.settled
+  })
   const { appInfo } = usePlatform()
   const about = useAboutInfo(appInfo)
   const desktop = !appInfo
@@ -121,15 +138,16 @@ function ServiceCard({ machine, children }: { machine: string; children?: ReactN
     : about === 'unknown'
       ? 'Unknown'
       : (about?.appVersion ?? null)
-  const { button, answer, error: actionError } = useCardButtons(reload)
+  const { button, answer, error: actionError } = useCardButtons(reload, updateRunning)
   const message = actionError || answer?.message
   const keyAccess = status?.ownerKeyAccess
   const rest = <>{(machine !== 'local' || status?.mode === 'in-app') && children}</>
   if (!view && (updating || (!error && !message))) return rest
+  const viewRestarts = !!view?.buttons.some((b) => b.kind === 'restart')
   const answerRow = message && (
     <div className="flex flex-wrap items-center gap-2">
       <p role="status">{message}</p>
-      {answer?.restart && !actionError && button({ kind: 'restart' })}
+      {answer?.restart && !actionError && !viewRestarts && button({ kind: 'restart' })}
     </div>
   )
   return (

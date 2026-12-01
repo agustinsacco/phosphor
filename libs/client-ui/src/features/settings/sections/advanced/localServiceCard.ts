@@ -94,8 +94,11 @@ function installView(install: LocalServiceInstall | undefined, locked: boolean):
       })
     case 'failed':
       return failedInstallView(install.detail ?? 'unknown error', locked)
-    case 'waiting':
     case 'blocked':
+      // Only a set-up release too old to take the lanes names both versions (`needs-update`).
+      if (install.version && install.latest) return mustUpdateView(install.version, install.latest)
+      return install.detail ? waitingInstallView(install.detail, locked) : null
+    case 'waiting':
       return install.detail ? waitingInstallView(install.detail, locked) : null
     default:
       return null
@@ -132,6 +135,18 @@ function waitingInstallView(detail: string, locked: boolean): View {
     fix: known.fix,
     buttons: locked || !known.restart ? [] : [RESTART],
     details: detail,
+  })
+}
+
+/** Desktop never updates a service that was set up, and stops checking until the next launch. */
+function mustUpdateView(version: string, latest: string): View {
+  return view('attention', 'The Phosphor service must update first', {
+    why: [
+      `Phosphor service ${version} is installed but too old to run ${localMachineName()}’s lanes; ${latest} can. Phosphor doesn’t update a service that was already set up.`,
+      inDesktop(),
+    ],
+    fix: 'Run phosphor update in a terminal, then restart Phosphor.',
+    buttons: [RESTART],
   })
 }
 
@@ -280,7 +295,15 @@ function movingView(status: LocalMachineStatus): View | null {
       if (status.mode !== 'in-app') return null
       return (
         installView(status.install, false) ??
-        view('ok', IN_DESKTOP, { why: [inDesktop()], buttons: [] })
+        (status.migration === 'waiting'
+          ? view('attention', IN_DESKTOP, {
+              why: [
+                `${localMachineLabel()} moves its lanes to the Phosphor service the next time Phosphor starts.`,
+              ],
+              fix: 'Restart Phosphor to move them now.',
+              buttons: [RESTART],
+            })
+          : view('ok', IN_DESKTOP, { why: [inDesktop()], buttons: [] }))
       )
   }
 }

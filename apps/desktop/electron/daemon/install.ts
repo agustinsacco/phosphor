@@ -12,6 +12,7 @@ import {
   BRAIN_COMPATIBILITY_MESSAGE,
   requiresBrainCompatibility,
 } from '@phosphor/session-runtime/host-install/brain-compatibility'
+import { ReleaseNotFound } from '@phosphor/session-runtime/host-install/download'
 import { stageRelease } from '@phosphor/session-runtime/host-install/fetch'
 import { ensureLauncher } from '@phosphor/session-runtime/host-install/launcher'
 import { INSTALL_COMMAND } from '@phosphor/session-runtime/host-install/layout'
@@ -319,9 +320,21 @@ export async function attemptDaemonInstall(
       ? { ...done, latest: release.version }
       : done
   } catch (error) {
-    return { state: 'failed', detail: errorText(error) }
+    return {
+      state: 'failed',
+      detail: releaseMissing(error) ? missingRelease(machine) : errorText(error),
+    }
   }
 }
+
+/** HTTP 404 or a missing `file:` asset, however deep the staging wrapped it. */
+function releaseMissing(error: unknown): boolean {
+  for (let e = error; e instanceof Error; e = e.cause) if (e instanceof ReleaseNotFound) return true
+  return false
+}
+
+const missingRelease = (machine: string) =>
+  `Release not found: no Phosphor service release for ${machine} is published yet.`
 
 /** Outcomes that end the retries: installed, or waiting on a decision M3 or M6 owns. */
 export function installSettled(status: DaemonInstallStatus): boolean {

@@ -1,3 +1,5 @@
+import { localMachineName } from '@/lib/localMachine'
+
 /**
  * The common ways the Phosphor service setup fails, read from the installer's
  * own text: what went wrong in plain words and what the user can do. The one
@@ -10,7 +12,14 @@ export interface InstallFailureCause {
   restart: boolean
 }
 
-const CAUSES: readonly (InstallFailureCause & { match: RegExp })[] = [
+const causes = (): readonly (InstallFailureCause & { match: RegExp })[] => [
+  {
+    // Before the network matcher: an unpublished asset is not a connection problem.
+    match: /Release not found|No Phosphor service release/i,
+    cause: `No Phosphor service release for ${localMachineName()} yet.`,
+    fix: 'Nothing to fix on your side. Phosphor checks again later, and a Phosphor update may bring one.',
+    restart: false,
+  },
   {
     match: /env: [‘'"]?node[’'"]?: No such file|\bnode: (command )?not found|spawn node ENOENT/i,
     cause:
@@ -26,7 +35,7 @@ const CAUSES: readonly (InstallFailureCause & { match: RegExp })[] = [
   },
   {
     match:
-      /systemctl --user|Failed to connect to (the )?bus|DBUS_SESSION_BUS_ADDRESS|XDG_RUNTIME_DIR/i,
+      /systemd user service manager is unavailable|systemctl --user|Failed to connect to (the )?bus|DBUS_SESSION_BUS_ADDRESS|XDG_RUNTIME_DIR/i,
     cause:
       'Linux gave Phosphor no user session to run the service in (systemctl --user can’t reach your user manager).',
     fix: 'Run loginctl enable-linger $USER in a terminal, log out and back in, then restart Phosphor.',
@@ -51,6 +60,6 @@ const CAUSES: readonly (InstallFailureCause & { match: RegExp })[] = [
 
 /** The cause and fix for an installer message, or null when it is not one of the known causes. */
 export function installFailureCause(detail: string): InstallFailureCause | null {
-  const found = CAUSES.find((entry) => entry.match.test(detail))
+  const found = causes().find((entry) => entry.match.test(detail))
   return found ? { cause: found.cause, fix: found.fix, restart: found.restart } : null
 }

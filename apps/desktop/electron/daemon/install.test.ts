@@ -108,7 +108,7 @@ describe('attemptDaemonInstall', () => {
       rmSync(join(m.mirror.assets, name))
     expect(await attemptDaemonInstall(m.ports, signal())).toMatchObject({
       state: 'failed',
-      detail: 'Release not found: no Phosphor service release for this computer is published yet.',
+      detail: `Release not found: no Phosphor service release for ${m.roots.platform === 'darwin' ? 'this Mac' : 'this computer'} is published yet.`,
     })
   })
   it('adopts a release install that was set up, with the features, by running setup only', async () => {

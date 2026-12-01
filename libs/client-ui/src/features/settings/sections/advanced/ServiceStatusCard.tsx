@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import type { ReactNode } from 'react'
 import type { LocalMachineStatus } from '@phosphor/shared/ipc'
+import { compareVersions } from '@shared/version'
 import { TooltipSummary } from '@/components/Tooltip'
 import type { ServiceCardButton, ServiceCardPart, ServiceCardView } from './localServiceCard'
 
@@ -30,7 +31,8 @@ export function serviceVersions(
   const newest = install?.latest ?? latest
   const service =
     status.serviceVersion ?? installed ?? (status.mode === 'daemon' ? 'Unknown' : undefined)
-  return { desktop, service, latest: newest && newest !== service ? newest : undefined }
+  const newer = !!newest && !!service && compareVersions(newest, service) > 0
+  return { desktop, service, latest: newer ? newest : undefined }
 }
 
 function Versions({ versions }: { versions: ServiceVersions }) {
