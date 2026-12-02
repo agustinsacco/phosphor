@@ -703,7 +703,13 @@ says what it waits for. Nothing typed then could be sent, so no field takes inpu
   locked (dimmed, `aria-busy`) under the same note, and the lane header holds
   its control buttons. It is never shown as read-only.
 - Landing on a lane before its Host answers shows one loader that names the
-  machine (`Connecting to <machine>…`), not an empty screen.
+  machine (`Connecting to <machine>…`), not an empty screen. That includes a
+  machine the directory lists but the Host snapshot does not have yet: a lane
+  says it is unavailable only after a completed read, the directory's without
+  its machine or its Host's without the lane.
+- A Host read that fails after one succeeded (the phone app's broker answers
+  none in the background) keeps the last-known list; only a first read that
+  fails says the Hosts could not be read.
 - The start screen locks its field under the same note, and its model chip reads
   `Connecting…`. It does not ask to connect a machine that is on its way back.
 

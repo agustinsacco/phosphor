@@ -3,6 +3,7 @@ import { useLayoutStore } from '@/stores/layout'
 import { TooltipButton } from '@/components/Tooltip'
 import { lazy, Suspense, useLayoutEffect, useMemo, useState } from 'react'
 import { useSessionsStore } from '@/stores/sessions'
+import { useMachinesStore } from '@/stores/machines'
 import { releaseHostLaneNav, useHostLaneOpenInFlight } from '@/stores/hostLaneOpen'
 import { WaitingPane } from '@/components/Waiting'
 import {
@@ -76,6 +77,10 @@ export function CompactLane({
   const navigationReady = filter === hostId && page === null
   const ready = host?.state === 'ready' && !!lane
   const inFlight = useHostLaneOpenInFlight(hostId, laneId)
+  // A machine is gone only once the directory was read without it.
+  const removed = useMachinesStore(
+    (s) => s.directoryLoaded && !s.machines.some((machine) => machine.id === hostId),
+  )
   useOpenRoutedLane(hostId, laneId, ready && navigationReady)
   if (snapshotStatus === 'idle' || snapshotStatus === 'loading')
     return <WaitingPane title="Connecting to your machines…" />
@@ -85,7 +90,9 @@ export function CompactLane({
         Could not read Host connections. Reconnect from Machines.
       </p>
     )
-  if (!host || (host.state === 'ready' && !lane))
+  // Unavailable only after a completed read: the directory lacks the machine, or its Host
+  // listed its lanes without this one. A listed machine the snapshot lacks is on its way.
+  if (host ? host.state === 'ready' && !lane : removed)
     return (
       <p role="alert" className="p-4">
         This Host or lane is unavailable. It may have been removed.
@@ -93,11 +100,11 @@ export function CompactLane({
     )
   // A lane already on screen stays there while its Host retries: a phone that
   // slept reconnects every time it wakes, and swapping the lane out lost its place.
-  const reconnecting = hostReconnecting(host.state)
-  if (reconnecting && !(lane && session))
+  const reconnecting = !host || hostReconnecting(host.state)
+  if (!host || (reconnecting && !(lane && session)))
     return (
       <WaitingPane
-        title={connectingTo(hostId, host.state)}
+        title={connectingTo(hostId, host?.state)}
         detail="This lane opens when it answers."
       />
     )
