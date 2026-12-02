@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import type { HostInspection } from '../commands/doctor'
 import type { StoredLane } from '../lanes/store'
 import type { FeatureContext, HostFeature } from './feature'
-import { createSkillsFeature } from './skills'
+import { createSkillsFeature, skillsWithFiles } from './skills'
 import { INSPECTION_DEADLINE_MS } from './machine'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -288,6 +288,19 @@ describe('createSkillsFeature', () => {
       ok: true,
       data: { binary: false, size: 7, content: 'project' },
     })
+  })
+  it('leaves file lists out once an answer would outgrow its budget, never cutting one short', async () => {
+    const located = (name: string) => ({
+      skill: { name, description: 'Example', scope: 'user' as const },
+      file: join(bundle, 'SKILL.md'),
+      root: bundle,
+    })
+    const files = [{ path: 'SKILL.md', size: 6 }]
+    const room = Buffer.byteLength(JSON.stringify(files))
+    expect(await skillsWithFiles([located('a'), located('b')], room)).toEqual([
+      { ...located('a').skill, files },
+      located('b').skill,
+    ])
   })
   it('lists every file Export copies, with sizes, and a loose skill as its one file', async () => {
     await mkdir(join(bundle, 'references', 'deep'), { recursive: true })

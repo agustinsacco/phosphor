@@ -44,7 +44,7 @@ export interface ResolvedSkill {
   borrowed: boolean
   /** `disable-model-invocation: true` — hidden from the system prompt. */
   draft: boolean
-  /** What Export copies, SKILL.md first. Empty when the machine cannot list it (an older Host). */
+  /** What Export copies, SKILL.md first. Empty when a Host did not send it. */
   files: SkillFileEntry[]
   totalSize: number
   provenance?: SkillProvenance

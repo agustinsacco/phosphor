@@ -39,7 +39,8 @@ export function SkillFileTree({
   if (files.length === 0)
     return (
       <p className="text-text-tertiary text-sm">
-        This machine does not list skill files. Update its Phosphor Host to see them.
+        This machine did not send this skill's file list. Older Phosphor Hosts never do, and a Host
+        leaves lists out once they pass 4 MiB in one answer.
       </p>
     )
   return (

@@ -37,7 +37,7 @@ export interface MachineSkill {
   name: string
   description: string
   scope: 'user' | 'project'
-  /** What Export copies, relative to the skill folder. Hosts before 0.2.128 omit it. */
+  /** What Export copies, relative to the skill folder. Older Hosts omit it. */
   files?: SkillFileEntry[]
 }
 export type SkillReadResult =
