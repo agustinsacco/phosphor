@@ -174,6 +174,15 @@ function validateOptions(spec: CatalogSpec, args: Record<string, unknown>, optio
   fail(`arguments: expected no more than ${OPS_LIMITS.argsBytes} UTF-8 bytes.`)
 }
 
+/** A lane selector left empty, or quoted as in a shell (`""`): its key, else undefined. */
+function laneSelector(spec: CatalogSpec, args: Record<string, unknown>): string | undefined {
+  const keys = spec.laneArg ? [spec.laneArg] : ['ref', 'lane']
+  return keys.find((key) => {
+    const value = args[key]
+    return typeof value === 'string' && /^\s*(""|'')?\s*$/.test(value)
+  })
+}
+
 /** Parse CLI argv (without the executable) or a lane tool's argv and separate content/reason. */
 export function parseOpArgv(
   argv: readonly string[],
@@ -192,6 +201,8 @@ export function parseOpArgv(
     const { args, options } = readTokens(normalized.slice(consumed), spec, tool)
     if (spec.name === 'routine.create' && tool.content !== undefined)
       mergeRoutineInstructions(args, tool.content)
+    const selector = laneSelector(spec, args)
+    if (selector) fail(`${selector}: expected a lane ref, not an empty value.`)
     const invalid = validateOpArgs(spec, args)
     if (invalid) fail(invalid)
     validateOptions(spec, args, options)

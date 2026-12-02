@@ -106,8 +106,14 @@ export function laneRefArg(spec: Pick<CatalogSpec, 'laneArg'>, args: OpArgs): st
   return typeof named === 'string' ? named : undefined
 }
 
+/** Names the machine checked; a lane elsewhere needs its qualified ref or `--host`. */
+function noLaneText(ref: string, machineId: string | null): string {
+  const here = machineId ? `this machine (${machineId})` : 'this machine'
+  return `No lane ${ref} on ${here}. For a lane on another machine, use its qualified ref host:<machine>/lane:<id> or add --host <machine>; phosphor lane list --host <machine> lists its lanes.`
+}
+
 export function resolveTarget(
-  binding: Pick<OpsBinding, 'lanes'>,
+  binding: Pick<OpsBinding, 'lanes' | 'machineId'>,
   principal: OpPrincipal,
   spec: CatalogSpec,
   args: OpArgs,
@@ -122,7 +128,7 @@ export function resolveTarget(
   }
   if (ref === undefined) return { self: false }
   const lane = binding.lanes.resolve(ref) ?? discovered
-  if (!lane) return { code: 'bad-request', text: `No lane ${ref} on this machine.` }
+  if (!lane) return { code: 'bad-request', text: noLaneText(ref, binding.machineId) }
   const self =
     lane.ref === authenticatedLane(principal) ||
     (principal.kind === 'agent' &&
