@@ -27,6 +27,24 @@ it('keeps credential affinity for explicit Claude resumes while bypassing native
   expect(owner.packages).not.toHaveBeenCalled()
 })
 
+it('honors an explicit Claude start but refuses resume, native and stub requests', async () => {
+  const owner = runtime()
+  const options = { workspacePath: '/repo', provider: 'pi-claude-cli', claudeAccountId: 'private' }
+  await expect(prepareProviderAccount(options, false, owner)).resolves.toMatchObject({ id: 'private' })
+  expect(owner.account).toHaveBeenCalledExactlyOnceWith({ claudeAccountId: 'private' })
+  owner.account.mockClear()
+  for (const invalid of [
+    { ...options, provider: 'native' },
+    { ...options, sessionPath: '/saved' },
+    { ...options, forkFrom: '/saved' },
+  ])
+    await expect(prepareProviderAccount(invalid, false, owner)).rejects.toThrow()
+  await expect(prepareProviderAccount(options, true, owner)).rejects.toThrow()
+  expect(owner.account).not.toHaveBeenCalled()
+  owner.account.mockRejectedValue(new Error('account unavailable'))
+  await expect(prepareProviderAccount(options, false, owner)).rejects.toThrow('account unavailable')
+})
+
 it('retains best-effort Desktop selection but fails closed for a strict Host', async () => {
   const owner = runtime()
   owner.account.mockRejectedValue(new Error('private metadata unavailable'))
