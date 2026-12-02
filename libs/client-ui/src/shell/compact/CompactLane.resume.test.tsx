@@ -5,7 +5,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { MOCK_HOST_ID, mockRemoteHosts, mockRemoteInfo } from '@/dev/mockRemoteLanes'
 import { useMachinesStore } from '@/stores/machines'
 import { useRemoteLanesStore } from '@/stores/remoteLanes'
-import { useSessionsStore } from '@/stores/sessions'
 import { CompactLane } from './CompactLane'
 
 vi.mock('@/features/chat/ChatView', () => ({
