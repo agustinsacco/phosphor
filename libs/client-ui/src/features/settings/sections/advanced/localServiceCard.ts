@@ -96,7 +96,8 @@ function installView(install: LocalServiceInstall | undefined, locked: boolean):
       return failedInstallView(install.detail ?? 'unknown error', locked)
     case 'blocked':
       // Only a set-up release too old to take the lanes names both versions (`needs-update`).
-      if (install.version && install.latest) return mustUpdateView(install.version, install.latest)
+      if (install.version && install.latest)
+        return mustUpdateView(install.version, install.latest, locked)
       return install.detail ? waitingInstallView(install.detail, locked) : null
     case 'waiting':
       return install.detail ? waitingInstallView(install.detail, locked) : null
@@ -139,11 +140,11 @@ function waitingInstallView(detail: string, locked: boolean): View {
 }
 
 /** Desktop never updates a service that was set up, and stops checking until the next launch. */
-function mustUpdateView(version: string, latest: string): View {
+function mustUpdateView(version: string, latest: string, locked: boolean): View {
   return view('attention', 'The Phosphor service must update first', {
     why: [
       `Phosphor service ${version} is installed but too old to run ${localMachineName()}’s lanes; ${latest} can. Phosphor doesn’t update a service that was already set up.`,
-      inDesktop(),
+      ...(locked ? [] : [inDesktop()]),
     ],
     fix: 'Run phosphor update in a terminal, then restart Phosphor.',
     buttons: [RESTART],
@@ -165,7 +166,8 @@ function lockedView(status: LocalMachineStatus): View {
     fix: install?.details
       ? `${install.fix} Or press Retry to try again now.`
       : (install?.fix ?? 'Press Retry if setup seems stuck.'),
-    buttons: [RETRY],
+    // A restart is the fix for some setups (a service updated by hand); Retry stays beside it.
+    buttons: install?.buttons.some((b) => b.kind === 'restart') ? [RESTART, RETRY] : [RETRY],
     ...(install?.details ? { details: install.details } : {}),
   })
 }

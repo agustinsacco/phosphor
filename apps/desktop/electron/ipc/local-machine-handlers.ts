@@ -163,9 +163,20 @@ async function action(current: LocalMachineGate, name: LocalMachineAction): Prom
   return refused('This action is not available now.')
 }
 
+/**
+ * Restart for a card whose fix is a restart, never while the service pauses lanes for an update
+ * or applies it: read live, whichever client started it. A failed read restarts as before.
+ */
+async function relaunch(): Promise<Answer> {
+  const live = await Promise.resolve(status()).catch(() => snapshot())
+  if (live.pause && live.pause.kind !== 'none')
+    return refused('The Phosphor service is updating. Restart Phosphor once the update finishes.')
+  return restartToFinish()
+}
+
 export function registerLocalMachineHandlers(): void {
   handle('app:localMachine', status)
-  handle('app:relaunch', () => restartToFinish())
+  handle('app:relaunch', relaunch)
   handle('app:localMachineAction', (_event, name) =>
     gate
       ? action(gate, name).catch((error: unknown) => refused(errorText(error)))
