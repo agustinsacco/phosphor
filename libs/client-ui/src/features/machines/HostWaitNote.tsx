@@ -4,6 +4,7 @@ import { PhosphorLoader } from '@/components/PhosphorLoader'
 import { startingMachine } from '@/stores/hostReadiness'
 import { retryMachineStart, useHostPhase } from '@/stores/machineStartLimit'
 import { Button } from '@/components/form'
+import { useCompactPresentation } from '@/platform/Platform'
 import { useMachinesStore } from '@/stores/machines'
 import {
   canControlSession,
@@ -33,6 +34,8 @@ export function HostWaitNote({
   const state = host?.state
   const phase = useHostPhase(hostId)
   useMachinesStore((s) => s.machines)
+  // The compact shell says it once, under its header (CompactReconnecting).
+  const compact = useCompactPresentation()
   if (!hostId || phase === 'ready') return null
   if (phase === 'starting')
     return (
@@ -45,7 +48,9 @@ export function HostWaitNote({
       </p>
     )
   if (phase === 'connecting')
-    return <WaitingNote className={className}>{connectingTo(hostId, state)}</WaitingNote>
+    return compact ? null : (
+      <WaitingNote className={className}>{connectingTo(hostId, state)}</WaitingNote>
+    )
   // Still `ready` here only when This Mac's boot window ran out: offer a fresh one.
   return (
     <p role="status" className={clsx('flex items-center gap-2 text-sm', className)}>

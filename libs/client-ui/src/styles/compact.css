@@ -384,3 +384,36 @@ html[data-form-factor='compact'] {
   border-top: 0;
   background: transparent;
 }
+
+/* ── Reconnecting ───────────────────────────────────────────────────────── */
+/* One slim status under the header (CompactReconnecting). It floats, so nothing below moves,
+   and shows after a beat, so a wake whose Hosts answer at once never flashes it. */
+.compact-reconnecting {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--px-border);
+  border-radius: 9999px;
+  background: var(--px-surface-raised);
+  color: var(--px-text-secondary);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: compact-reconnecting-in 160ms ease-out 400ms both;
+}
+@keyframes compact-reconnecting-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .compact-reconnecting {
+    animation-duration: 1ms;
+  }
+}

@@ -718,6 +718,16 @@ and the machine chip alike (`connectingTo` and `connectionLabel` in
 `stores/remoteLanes.ts`). Only a Host that is down replaces
 these with an instruction.
 
+The compact shell (a phone browser, a narrow PWA, the phone app) says it once.
+A slim pill floats under the header while a Host in view (the lane's, the
+listed machine's, or any on Home and the pages) is on its way back, naming it
+(`Reconnecting to <machine>…`, or `… to 2 machines…`), and is gone once it is
+(`CompactReconnecting.tsx`). It appears after a 400 ms beat, so a wake whose
+Hosts answer at once never flashes it, and it moves nothing below it. There the lane composer's note and the
+machine list's note give way to it; the lane header's machine line still reads
+`Reconnecting`. A lane that is not open yet and the start page keep their own
+waiting screens. A wide browser and Desktop keep the notes.
+
 ## Build and deployment
 
 `npm run web:build` produces `apps/web/dist`; `npm run typecheck:web` checks the

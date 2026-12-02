@@ -9,6 +9,7 @@ import { NavigationProvider } from '@/navigation/Navigation'
 import type { Location } from '@/navigation/location'
 import { useRemoteLanesStore } from '@/stores/remoteLanes'
 import { useSessionsStore } from '@/stores/sessions'
+import { useMachinesStore } from '@/stores/machines'
 import { HostWaitNote } from '@/features/machines/HostWaitNote'
 import { BrowserShell } from './BrowserShell'
 
@@ -36,6 +37,7 @@ afterEach(() => {
 })
 
 function setHost(state: HostConnectionView['state']) {
+  useMachinesStore.setState({ machines: [{ id: MOCK_HOST_ID, label: 'Studio' }] as never })
   useRemoteLanesStore.setState({
     hosts: { [MOCK_HOST_ID]: { ...mockRemoteHosts[MOCK_HOST_ID]!, state } },
     snapshotStatus: 'ready',
@@ -72,7 +74,7 @@ it('says once, under the header, that a shown lane’s Host is reconnecting, the
   const el = await render(LANE)
   expect(status(el)).toHaveLength(1)
   expect(status(el)[0]!.getAttribute('role')).toBe('status')
-  expect(status(el)[0]!.textContent).toBe('Reconnecting…')
+  expect(status(el)[0]!.textContent).toBe('Reconnecting to Studio…')
   await act(async () => setHost('ready'))
   expect(status(el)).toHaveLength(0)
 })
@@ -80,7 +82,7 @@ it('says once, under the header, that a shown lane’s Host is reconnecting, the
 it('covers every machine on Home, and says Connecting for a first attempt', async () => {
   setHost('connecting')
   const el = await render(HOME)
-  expect(status(el)[0]!.textContent).toBe('Connecting…')
+  expect(status(el)[0]!.textContent).toBe('Connecting to Studio…')
   await act(async () => setHost('down'))
   // A Host that is down needs the user: its screens say so, not a status that resolves.
   expect(status(el)).toHaveLength(0)
@@ -120,4 +122,17 @@ it('is the one reconnect status: the lane composer’s note gives way to it', as
   }
   expect(await note(COMPACT_PLATFORM)).toBe('')
   expect(await note(WIDE_BROWSER_PLATFORM)).toContain('Reconnecting to')
+})
+
+it('counts the machines when several are on their way back', async () => {
+  const other = '00000000-0000-4000-8000-000000000077'
+  const host = mockRemoteHosts[MOCK_HOST_ID]!
+  useRemoteLanesStore.setState({
+    hosts: {
+      [MOCK_HOST_ID]: { ...host, state: 'connecting' },
+      [other]: { ...host, state: 'reconnecting' },
+    },
+    snapshotStatus: 'ready',
+  })
+  expect(status(await render(HOME))[0]!.textContent).toBe('Reconnecting to 2 machines…')
 })

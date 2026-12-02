@@ -22,7 +22,9 @@ async function recordScreens(page: Page) {
       const parts = [
         text.includes('Scripted reply') && 'transcript',
         /unavailable/i.test(text) && 'unavailable',
-        /Connecting to|Could not read/.test(text) && 'waiting',
+        (document.querySelector('main [role="status"][aria-busy="true"]') ||
+          /Could not read/.test(text)) &&
+          'waiting',
         document.querySelector('[data-testid="opening-lane"]') && 'opening',
         document.querySelector('[data-testid="startup-screen"]') && 'startup',
         document.querySelector('[data-testid="compact-reconnecting"]') && 'reconnect-status',

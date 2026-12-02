@@ -23,6 +23,7 @@ import { CompactLaneHeader } from './CompactLaneHeader'
 import { CompactHome } from './CompactHome'
 import { CompactLanes } from './CompactLanes'
 import { CompactNew } from './CompactNew'
+import { CompactReconnecting } from './CompactReconnecting'
 import { CompactSettings } from './CompactSettings'
 import { BottomTabs } from './BottomTabs'
 import { isLibraryPage, useBrowserMemory } from './browserMemory'
@@ -50,6 +51,7 @@ export function BrowserShell({ pending }: { pending: boolean }): React.JSX.Eleme
           (!compact || location.to === 'new') && <BrowserHeader machine={machine} />
         )}
         <div className="browser-screen-frame" data-home={home || undefined}>
+          {compact && <CompactReconnecting />}
           <main className="compact-main" data-route={location.to}>
             <PageHeaderActions.Provider value={compact ? <ShellActions /> : null}>
               <BrowserScreen machine={machine} pending={pending} />
