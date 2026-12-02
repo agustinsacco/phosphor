@@ -12,6 +12,7 @@ import type { DaemonHandlerDeps } from './index'
 import {
   commitAll,
   mergeBranch,
+  isRenameBranchName,
   renameBranch,
 } from '@phosphor/session-runtime/git/checkout-mutations'
 import {
@@ -286,9 +287,23 @@ export function gitMutationHandlers(deps: DaemonHandlerDeps) {
           'bad-request',
           'Only the branch checked out in the target lane can be renamed.',
         )
-      const result = await renameBranch(cwd, from, branchName(to), run)
-      if (!result.renamed && from !== to)
-        throw new OpRefusal('bad-request', 'Git could not rename the branch: that name is taken.')
+      if (!isRenameBranchName(branchName(to)))
+        throw new OpRefusal(
+          'bad-request',
+          'A renamed branch name must start with a letter or digit and use letters, digits, ., _, / and -.',
+        )
+      const result = await renameBranch(cwd, from, to, run)
+      if (!result.renamed && from !== to) {
+        const taken = await run(cwd, ['rev-parse', '--verify', '--quiet', `refs/heads/${to}`], {
+          allowFail: true,
+        })
+        throw new OpRefusal(
+          'bad-request',
+          taken
+            ? 'Git could not rename the branch: that name is taken.'
+            : 'Git could not rename the branch.',
+        )
+      }
       if (result.renamed) await refreshBranch(deps, cwd)
       return result
     }),

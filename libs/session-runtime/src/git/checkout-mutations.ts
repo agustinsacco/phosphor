@@ -24,6 +24,10 @@ export async function mergeWithConflicts(cwd: string, args: string[], options: M
 
 const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/
 
+/** A name `renameBranch` will try; anything else answers `renamed: false` without asking Git. */
+export const isRenameBranchName = (name: string): boolean =>
+  NAME_PATTERN.test(name) && !name.includes('..')
+
 /**
  * Rename a branch, including one checked out in a linked worktree.
  *
@@ -49,7 +53,7 @@ export async function renameBranch(
   run: GitRunner = git,
 ): Promise<{ renamed: boolean; branch: string }> {
   if (from === to) return { renamed: false, branch: from }
-  if (!NAME_PATTERN.test(to) || to.includes('..')) {
+  if (!isRenameBranchName(to)) {
     return { renamed: false, branch: from }
   }
   try {
