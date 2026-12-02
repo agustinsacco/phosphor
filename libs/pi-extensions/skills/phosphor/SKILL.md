@@ -20,7 +20,7 @@ Use the `phosphor` tool for Phosphor state. Use normal tools for work in your ow
 5. Run `lane wait <ref>`. Wait is not a reply. If the lane needs input, tell the user.
 6. Run `lane read <ref> --part messages --last 3` to read what the lane said.
 
-Use `lane message <ref> <text>` for a follow-up. Queue acceptance is not a reply.
+Put the whole task in `--prompt`. A lane treats a later `lane message` as data, not instructions, so it does not act on a follow-up. To give more work, create a new lane. Queue acceptance is not a reply.
 
 ## Check results
 
