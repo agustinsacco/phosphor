@@ -301,7 +301,12 @@ export function refuseOp(
   j: Judged,
 ): Refusal | null {
   // PI_SESSION_ID can only downgrade a CLI caller; never turn it into an agent.
-  if (j.principal.kind === 'local' && j.principal.lane !== undefined) {
+  if (
+    j.principal.kind === 'local' &&
+    j.principal.lane !== undefined &&
+    j.spec.name !== 'help' &&
+    j.spec.name !== 'whoami'
+  ) {
     const lane = j.principal.lane
     const own =
       laneRefArg(j.spec, j.args) === undefined || j.lane?.sessionId === lane || j.lane?.ref === lane
