@@ -79,6 +79,15 @@ it('answers a Host refusal in band and needs a lane', async () => {
   ).rejects.toMatchObject({ code: 'bad-request' })
 })
 
+it('says what a refused write needs instead of a bare code', async () => {
+  const h = harness()
+  h.execute.mockResolvedValueOnce({ ok: false, code: 'bad-request' } as never)
+  await expect(h.files['files.rename']!({ from: 'f', to: 'g' }, ctx())).rejects.toMatchObject({
+    code: 'bad-request',
+    message: expect.stringMatching(/inside the lane.*must exist/s),
+  })
+})
+
 it('reads git and PR status through the Host’s git and GitHub features', async () => {
   const h = harness()
   expect((await h.git['git.info']!({}, ctx())).data).toEqual({
