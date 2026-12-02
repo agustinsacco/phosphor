@@ -30,6 +30,23 @@ export function principalKey(principal: OpPrincipal): string {
 }
 
 /**
+ * The key a background job is filed under. Each command-line invocation is a
+ * fresh local client, so local jobs share one owner key per lane attribution
+ * (none for a plain terminal). Confirmations stay bound to `principalKey`.
+ */
+export function jobOwner(principal: OpPrincipal): string {
+  if (principal.kind !== 'local') return principalKey(principal)
+  return principal.lane === undefined ? 'local-cli' : `local-cli:${principal.lane}`
+}
+
+/** Keys whose jobs a principal reads: its job owner, and its exact key for jobs filed before. */
+export function jobReaders(principal: OpPrincipal): readonly string[] {
+  const owner = jobOwner(principal)
+  const exact = principalKey(principal)
+  return owner === exact ? [owner] : [owner, exact]
+}
+
+/**
  * A machine principal is judged as another machine's agent whatever `actor`
  * says; a surface that sends `actor` is judged as that agent; an actor never
  * lifts an agent, machine or local principal to a surface.

@@ -33,7 +33,7 @@ import {
 } from './judge'
 import { LANE_CREATING_OPS, type OpLimits } from './limits'
 import { policyVerdict } from './policy'
-import { askingSession, confirmOrigin, isUnattended } from './principals'
+import { askingSession, confirmOrigin, isUnattended, jobOwner } from './principals'
 import { laneHostConflict, routeOp, routeRefusal, routeSelection, routeTargets } from './route'
 import { clipBytes } from './route-result'
 import { createRouteBatches, type RouteBatches } from './route-batch'
@@ -223,7 +223,7 @@ async function perform(
       const auditId = await audit(env, j, decision, 'Started.')
       if (LANE_CREATING_OPS.has(j.spec.name) && j.governed !== 'surface') env.limits.laneCreated()
       const job = await env.deps.jobs.start({
-        creator: j.key,
+        creator: jobOwner(j.principal),
         op: j.spec.name,
         run: (s) => handler(j.args, ctx(s)),
         completed: (out) => completed(env, j, auditId, out),
