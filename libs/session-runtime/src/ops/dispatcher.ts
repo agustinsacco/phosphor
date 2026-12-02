@@ -6,6 +6,7 @@
  * request is always answered: by its result, `timeout` at its deadline, or
  * `aborted` when the lane stops. Living contract: docs/agent-control.md.
  */
+import { errorText } from '@phosphor/shared/errors'
 import { isOpName, type OpsRunRequest, type OpsRunResult } from '@phosphor/shared/host-protocol-ops'
 import {
   LANE_WAIT_DEADLINE_MS,
@@ -158,6 +159,17 @@ function track(
   }
 }
 
+/** A thrown value's name, message and first frames for the service log; never the op's args. */
+function thrown(error: unknown): { error: string; message: string; stack?: string[] } {
+  if (!(error instanceof Error)) return { error: typeof error, message: errorText(error) }
+  const stack = (error.stack ?? '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('at '))
+    .slice(0, 5)
+  return { error: error.name, message: error.message, ...(stack.length ? { stack } : {}) }
+}
+
 /** Queued per principal and class; a request aborted while queued never runs. */
 function execute(
   core: DispatcherCore,
@@ -182,8 +194,8 @@ function execute(
         deadlineAt,
         now: core.now,
       })
-    } catch {
-      core.deps.log('ops', 'op failed', { op: request.op, phase: 'dispatch' })
+    } catch (error) {
+      core.deps.log('ops', 'op failed', { op: request.op, phase: 'dispatch', ...thrown(error) })
       return {
         result: {
           status: 'denied',
