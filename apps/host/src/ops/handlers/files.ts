@@ -70,6 +70,8 @@ export function fileHandlers(deps: DaemonHandlerDeps): Readonly<Record<string, O
       const read = (await laneCall(deps.lanes, 'files.read', { laneId, path })) as FileRead
       const result = dataResult(read)
       if (read.binary) return { ...result, text: `${path} is binary (${read.size} bytes).` }
+      // The Host answers a missing file as empty with no revision; app callers rely on that.
+      if (read.revision === null) return { ...result, text: `${path} does not exist.` }
       return { ...result, text: read.content === '' ? `${path} is empty.` : read.content }
     }),
     'files.write': op<Path & { content?: string; expected: string | null }>(
