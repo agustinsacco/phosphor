@@ -30,7 +30,9 @@ it('keeps credential affinity for explicit Claude resumes while bypassing native
 it('honors an explicit Claude start but refuses resume, native and stub requests', async () => {
   const owner = runtime()
   const options = { workspacePath: '/repo', provider: 'pi-claude-cli', claudeAccountId: 'private' }
-  await expect(prepareProviderAccount(options, false, owner)).resolves.toMatchObject({ id: 'private' })
+  await expect(prepareProviderAccount(options, false, owner)).resolves.toMatchObject({
+    id: 'private',
+  })
   expect(owner.account).toHaveBeenCalledExactlyOnceWith({ claudeAccountId: 'private' })
   owner.account.mockClear()
   for (const invalid of [
