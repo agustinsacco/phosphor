@@ -551,7 +551,9 @@ title, message, items, expiresAt}` and runs nothing; the run submission carries
 each share as `batch: {id, index, size}`. `OpsRunResult` is `ok`, `confirm` or
 `denied`. Refusals the dispatcher decides travel in band as `{status: 'denied',
 code, text, data?}` on both paths; frame-level refusal stays for malformed frames.
-Job-backed ops answer `ok` with `data: {jobId}`.
+Job-backed ops answer `ok` with `data: {jobId}`. The completed `lane.create` job
+result has the bare `laneId` and an optional qualified `ref` in `result.data`;
+older owners return just the bare ID.
 
 A routed batch uses the same v1 result envelope, with `data: {summary: {total,
 ok, failed}, hosts: [...]}` on success or denial. Rows preserve Host order and

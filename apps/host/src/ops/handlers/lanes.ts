@@ -119,7 +119,8 @@ async function create(deps: DaemonHandlerDeps, a: Create, c: OpHandlerContext) {
     if (c.principal.kind !== 'surface')
       await laneCommand(deps, client, { type: 'control.release' }, target)
   }
-  return laneChange(deps, id, `Created ${id}.`, { ref: id })
+  const ref = laneRefFor(deps.selfIds(), id)
+  return { ...laneChange(deps, id, `Created ${ref}.`, { ref: id }), data: { laneId: id, ref } }
 }
 
 async function lifecycle(
