@@ -13,6 +13,7 @@ import { MODEL_HINT } from './lane-folder'
 let f: CommandsFixture
 let service: OpsService
 const cli = { kind: 'local', clientId: 'cli' } as const
+const hostId = '22222222-2222-4222-8222-222222222222'
 
 beforeEach(async () => {
   f = await createCommandsFixture()
@@ -23,8 +24,8 @@ beforeEach(async () => {
   service = await createOpsService({
     stateDirectory: join(f.root, 'state'),
     uid: process.getuid?.(),
-    enrolledId: () => null,
-    selfIds: () => [],
+    enrolledId: () => hostId,
+    selfIds: () => [hostId],
     store: f.store,
     editing: {} as never,
     lanes: { commands: f.service, calls: {} } as unknown as LaneService,
@@ -63,12 +64,15 @@ const repo = () => f.store.listRepositories().find((r) => r.id === f.lane.reposi
 
 it('creates in a folder named by its folder-list name', async () => {
   const { started, status } = await create({ folder: repo().name })
-  // The summary's usage notes stay in help, out of the Started line.
   expect(started.text).toBe(
-    `Started: Start a lane, optionally with an initial prompt. Check it with: phosphor job status ${(started.data as { jobId: string }).jobId}`,
+    `Started lane creation. Check it with: phosphor job status ${(started.data as { jobId: string }).jobId}`,
   )
-  expect(status.data).toMatchObject({ state: 'done' })
-  expect(status.text).toContain('Created ')
+  const job = status.data as { result: { data: { laneId: string } } }
+  const laneId = job.result.data.laneId
+  const ref = `host:${hostId}/lane:${laneId}`
+  expect(status.data).toMatchObject({ state: 'done', result: { data: { laneId, ref } } })
+  expect(f.store.getLane(laneId)).not.toBeNull()
+  expect(status.text).toContain(`Created ${ref}.`)
 })
 
 it('names the registered folders, not --fresh, when the folder is unknown', async () => {
