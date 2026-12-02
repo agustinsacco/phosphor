@@ -50,10 +50,15 @@ export function metaHandlers(
     whoami: op((_a, c) => {
       const principal = shown(c.principal)
       const laneRef = c.principal.kind === 'agent' ? c.principal.laneRef : undefined
+      const note =
+        c.principal.kind === 'local' && c.principal.lane !== undefined
+          ? 'This shell is a local caller. Use the phosphor tool to act with the lane’s authority.'
+          : undefined
       return dataResult({
         machine: owner.machine,
         principal,
         ...(laneRef !== undefined ? { laneRef } : {}),
+        ...(note !== undefined ? { note } : {}),
       })
     }),
     'audit.list': auditInventory(audit),

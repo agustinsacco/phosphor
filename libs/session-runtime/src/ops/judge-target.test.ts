@@ -1,9 +1,17 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { OP_CATALOG } from '@phosphor/shared/ops-catalog'
 import { parseOpArgv } from '@phosphor/shared/ops-cli'
 import { createOpsDispatcher } from './dispatcher'
+import { argsSummary } from './redact'
 
-import { agent, createHarness, OTHER, OWN, surface } from './__fixtures__/dispatcher-harness'
+import {
+  agent,
+  createHarness,
+  machine,
+  OTHER,
+  OWN,
+  surface,
+} from './__fixtures__/dispatcher-harness'
 
 const write = (target: string) => ({
   op: 'files.write',
@@ -91,6 +99,71 @@ it.each([
       ctx: { lane: { ref: OTHER } },
     })
   }
+})
+
+it.each([
+  [['files', 'read', 'test.txt'], { target: OWN, path: 'test.txt' }],
+  [['git', 'show', 'HEAD', 'test.txt'], { target: OWN, ref: 'HEAD' }],
+  [['pr', 'list'], { target: OWN }],
+  [['pr', 'status', '--refs', '42'], { target: OWN, refs: ['42'] }],
+  [['pr', 'detail', '42'], { target: OWN, ref: '42' }],
+  [['lane', 'read'], { ref: OWN }],
+  [['lane', 'tree'], { ref: OWN }],
+  [['lane', 'export'], { ref: OWN }],
+] as const)('defaults %j only for a local agent lane', async (argv, args) => {
+  const run = vi.fn(async () => ({
+    status: 'ok' as const,
+    applies: 'now' as const,
+    text: 'routed',
+  }))
+  const h = createHarness({ remote: { run } })
+  const dispatcher = createOpsDispatcher(h.binding, {
+    ...h.deps,
+    parseArgv: (argv) => parseOpArgv(argv),
+  })
+  const op = `${argv[0]}.${argv[1]}`
+  const { target: _target, ...withoutTarget } = args as Record<string, unknown>
+  if (argv[0] === 'lane') delete withoutTarget.ref
+  const request = { v: 1 as const, id: 'self', argv, deadlineMs: 30_000 }
+  expect(await dispatcher.runFromTool('s1', request)).toMatchObject({ status: 'ok' })
+  expect(h.calls.handled[0]).toMatchObject({ args, ctx: { lane: { ref: OWN } } })
+  expect(await dispatcher.runFromCli({ kind: 'local', clientId: 'cli' }, request)).toMatchObject({
+    code: 'bad-request',
+  })
+  expect(await dispatcher.run(machine(), { op, args: withoutTarget })).toMatchObject({
+    code: 'bad-request',
+  })
+  expect(await dispatcher.run(surface(), { op, args: withoutTarget })).toMatchObject({
+    code: 'bad-request',
+  })
+  expect(
+    await dispatcher.runFromTool('s1', { ...request, argv: [...argv, '--host', 'other'] }),
+  ).toMatchObject({ code: 'bad-request' })
+  expect(run).not.toHaveBeenCalled()
+  expect(h.calls.handled).toHaveLength(1)
+})
+
+it('binds a defaulted write to the resolved lane through approval, audit and Undo', async () => {
+  const h = createHarness({ policy: { ops: { 'files.rename': 'ask' } } })
+  const dispatcher = createOpsDispatcher(h.binding, { ...h.deps, redact: argsSummary })
+  const request = { op: 'files.rename', args: { from: 'old.txt', to: 'new.txt' }, reason: 'fix' }
+  const confirm = await dispatcher.run(agent(), request)
+  expect(confirm.status).toBe('confirm')
+  if (confirm.status !== 'confirm') return
+  const args = { ...request.args, target: OWN }
+  expect(h.calls.created[0]).toMatchObject({ args, lane: { ref: OWN } })
+  h.approve(confirm.confirmId)
+  expect(await dispatcher.run(agent(), { ...request, confirm })).toMatchObject({ status: 'ok' })
+  expect(h.calls.consumed[0]).toMatchObject({ args })
+  expect(h.calls.audit[0]).toMatchObject({
+    target: OWN,
+    scope: 'self',
+    argsSummary: expect.stringContaining(OWN),
+    undoRecord: {
+      forward: args,
+      inverse: { op: 'files.rename', args: { target: OWN, from: 'new.txt', to: 'old.txt' } },
+    },
+  })
 })
 
 it('can inspect a busy, controlled lane under read-only policy', async () => {

@@ -103,6 +103,70 @@ describe('create', () => {
     expect(quoted && JSON.parse(quoted)).toBe(path)
   })
 
+  it('shows every file path too long for a wire id in full, quoted, besides its lane', () => {
+    const path = `notes/${'deep/'.repeat(25)}file.md`
+    expect(path.length).toBeGreaterThan(128)
+    const c = setup().create({
+      creator: machine,
+      origin: { kind: 'machine', label: 'stark' },
+      op: 'files.rename',
+      summary: 'Rename a workspace path.',
+      args: { target: 'host:h/lane:l', from: path, to: 'short.md' },
+      targets: [
+        {
+          hostId: null,
+          op: 'files.rename',
+          ids: ['host:h/lane:l', 'short.md'],
+          labels: ['L', 'short.md'],
+        },
+      ],
+    })
+    const quoted = /Exact from: ("[^\n]+")/.exec(c.message)?.[1]
+    expect(quoted && JSON.parse(quoted)).toBe(path)
+    expect(c.message).toContain('• L (host:h/lane:l)\n• short.md\n')
+  })
+
+  it('quotes and escapes a path or name that could forge a line of the review', () => {
+    const from = 'a.md\n• host:h/lane:mine — approved\u202e'
+    const c = setup().create({
+      op: 'files.rename',
+      summary: 'Rename a workspace path.',
+      args: { target: 'host:h/lane:l', from, to: 'b c.md' },
+      targets: [
+        {
+          hostId: null,
+          op: 'files.rename',
+          ids: ['host:h/lane:l', from, 'b c.md'],
+          labels: ['L', from, 'b c.md'],
+        },
+      ],
+    })
+    const lines = c.message.split('\n')
+    expect(lines).toContain(`• ${JSON.stringify(from).replace('\u202e', '\\u202e')}`)
+    expect(lines).toContain('• "b c.md"')
+    expect(lines.some((line) => line.startsWith('• host:h/lane:mine'))).toBe(false)
+    expect(c.message).not.toContain('\u202e')
+  })
+
+  it('quotes a path made only of whitespace or controls instead of showing it raw', () => {
+    const from = '\n\u202e\n'
+    const c = setup().create({
+      op: 'files.rename',
+      summary: 'Rename a workspace path.',
+      args: { target: 'host:h/lane:l', from, to: 'b.md' },
+      targets: [
+        {
+          hostId: null,
+          op: 'files.rename',
+          ids: ['host:h/lane:l', from, 'b.md'],
+          labels: ['L', from, 'b.md'],
+        },
+      ],
+    })
+    expect(c.message).not.toContain('\u202e')
+    expect(c.message.split('\n')).toContain('• "\\n\\u202e\\n"')
+  })
+
   it('names the client controlling a target lane, and lists every id of a batch per machine', () => {
     const c = setup().create({
       batchId: '22222222-2222-4222-8222-222222222222',

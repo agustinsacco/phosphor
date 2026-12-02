@@ -23,6 +23,21 @@ function under(files: readonly string[], path: string): string[] {
     : files.filter((f) => f === folder || f.startsWith(`${folder}/`))
 }
 
+/** The Host answers every refused path, missing entry or filesystem error as `bad-request`. */
+const WRITE_REFUSED =
+  'Phosphor refused that path. It must be relative, inside the lane’s folder and through real folders (no symlinks); the file to change, or the new entry’s parent folder, must exist. Check it with phosphor files list.'
+
+const readFile = (deps: DaemonHandlerDeps): OpHandler =>
+  op<Path>(async ({ path }, ctx) => {
+    const { laneId } = targetLane(ctx)
+    const read = (await laneCall(deps.lanes, 'files.read', { laneId, path })) as FileRead
+    const result = dataResult(read)
+    if (read.binary) return { ...result, text: `${path} is binary (${read.size} bytes).` }
+    // The Host answers a missing file as empty with no revision; app callers rely on that.
+    if (read.revision === null) return { ...result, text: `${path} does not exist.` }
+    return { ...result, text: read.content === '' ? `${path} is empty.` : read.content }
+  })
+
 /**
  * Files in a lane's folder, read and changed through the Host's own file
  * feature and writes, so the same path guards and size limits apply.
@@ -33,7 +48,8 @@ export function fileHandlers(deps: DaemonHandlerDeps): Readonly<Record<string, O
   const write = async (laneId: string, change: FileWriteOp, done: string) => {
     if (!deps.writes) throw new OpRefusal('unavailable', 'This machine does not change files yet.')
     const outcome = await deps.writes.execute(laneId, change)
-    if (!outcome.ok) throw refusal(outcome.code)
+    if (!outcome.ok)
+      throw refusal(outcome.code, outcome.code === 'bad-request' ? WRITE_REFUSED : undefined)
     return { text: done, ...(outcome.data !== undefined ? { data: outcome.data } : {}) }
   }
   return {
@@ -60,13 +76,7 @@ export function fileHandlers(deps: DaemonHandlerDeps): Readonly<Record<string, O
         ? { ...page, text: page.text + '\nSearch capped at 2,000 matches.' }
         : page
     }),
-    'files.read': op<Path>(async ({ path }, ctx) => {
-      const { laneId } = targetLane(ctx)
-      const read = (await laneCall(deps.lanes, 'files.read', { laneId, path })) as FileRead
-      const result = dataResult(read)
-      if (read.binary) return { ...result, text: `${path} is binary (${read.size} bytes).` }
-      return { ...result, text: read.content === '' ? `${path} is empty.` : read.content }
-    }),
+    'files.read': readFile(deps),
     'files.write': op<Path & { content?: string; expected: string | null }>(
       ({ path, content, expected }, ctx) =>
         write(

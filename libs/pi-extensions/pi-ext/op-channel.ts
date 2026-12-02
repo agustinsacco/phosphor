@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { isPageCursor } from './op-output'
 import type { LaneEffect, OpReplyEnvelope, OpRequestEnvelope } from '@phosphor/shared/ops'
 
 /** Only types come from the app. pi loads this file with its shipped siblings. */
@@ -38,6 +39,13 @@ function validEffect(e: LaneEffect): boolean {
     default:
       return false
   }
+}
+
+/** `next` is a page cursor; an older Host put a command there after a fork, so drop it, keep the reply. */
+function withCursor(r: Extract<OpReplyEnvelope, { status: 'ok' }>): OpReplyEnvelope {
+  if (r.next === undefined || isPageCursor(r.next)) return r
+  const { next: _command, ...rest } = r
+  return rest
 }
 
 function decode(raw: string | undefined, id: string): OpReplyEnvelope {
@@ -82,9 +90,8 @@ function decode(raw: string | undefined, id: string): OpReplyEnvelope {
         (r.untrusted === undefined || r.untrusted === true) &&
         (r.terminate === undefined || r.terminate === true) &&
         (r.auditId === undefined || typeof r.auditId === 'string') &&
-        (r.next === undefined ||
-          (typeof r.next === 'string' && /^[A-Za-z0-9_-]{1,256}$/.test(r.next)))
-        ? r
+        (r.next === undefined || typeof r.next === 'string')
+        ? withCursor(r)
         : invalid
     default:
       return invalid

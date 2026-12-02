@@ -217,6 +217,34 @@ it.each([
   expect(read).not.toHaveBeenCalled()
 })
 
+it('returns the newest message window in order without changing the default page', async () => {
+  const messages = ['system', 'user', 'assistant'].map((role) => ({
+    role,
+    content: `${role} text`,
+  }))
+  read.mockResolvedValue({ ok: true, data: { messages } })
+  const args = { ref: f.lane.laneId, part: 'messages', messages: 1 }
+  const request = { op: 'lane.read', args }
+  expect(await service.dispatcher.run(cli, request)).toMatchObject({
+    status: 'ok',
+    data: [messages[0]],
+    next: '1',
+  })
+  for (const principal of [cli, owner, { ...owner, via: 'grant' as const, label: 'Web' }]) {
+    expect(
+      await service.dispatcher.run(principal, { ...request, args: { ...args, last: 2 } }),
+    ).toMatchObject({
+      status: 'ok',
+      data: messages.slice(1),
+    })
+  }
+  const tail = { ...request, args: { ...args, last: 2 }, limit: 1 }
+  expect(await service.dispatcher.run(cli, tail)).toMatchObject({ data: [messages[1]], next: '1' })
+  const final = await service.dispatcher.run(cli, { ...tail, page: '1' })
+  expect(final).toMatchObject({ data: [messages[2]] })
+  expect(final).not.toHaveProperty('next')
+})
+
 it('offers recovery advice on an oversized lane.read messages refusal', async () => {
   read.mockResolvedValueOnce({
     ok: false,

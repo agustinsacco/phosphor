@@ -26,6 +26,27 @@ it.each([
   expect(result).toMatchObject({ status: 'denied', text: 'Use the phosphor tool for this lane.' })
 })
 
+it("lets a lane's shell discover commands and identifies it only as local", async () => {
+  const h = createHarness()
+  const handlers = metaHandlers(h.binding.audit, createConfirmStore(), () => {}, {
+    gaps: h.binding.gaps,
+    machine: 'Test',
+  })
+  const dispatcher = createOpsDispatcher({ ...h.binding, handlers }, h.deps)
+  const principal = { kind: 'local', clientId: 'cli', lane: 's1' } as const
+  expect(await dispatcher.run(principal, { op: 'help', args: { topic: 'whoami' } })).toMatchObject({
+    status: 'ok',
+    text: expect.stringContaining('Identify the caller and its machine.'),
+  })
+  const identity = await dispatcher.run(principal, { op: 'whoami', args: {} })
+  expect(identity).toMatchObject({ status: 'ok', text: expect.stringContaining('phosphor tool') })
+  expect(identity).toHaveProperty('data', {
+    machine: 'Test',
+    principal,
+    note: expect.stringContaining('phosphor tool'),
+  })
+})
+
 it('keeps parser usage for CLI and tool callers', async () => {
   const h = createHarness()
   const dispatcher = createOpsDispatcher(h.binding, {

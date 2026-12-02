@@ -168,15 +168,47 @@ it.each(['git.merge', 'git.updateFromMain'])(
     git(f.root, 'checkout', 'main')
     f.write('a.txt', 'main\n')
     git(f.root, 'commit', '-am', 'main')
-    expect(await f.run(name, { branch: 'side', mainBranch: 'side' })).toMatchObject({
-      text: expect.stringContaining('left in Git’s conflict state'),
-      data: { reason: 'conflict', conflicts: ['a.txt'] },
+    // A conflict is not a success: it refuses (exit 1, no `Done.`) and names the paths.
+    await expect(f.run(name, { branch: 'side', mainBranch: 'side' })).rejects.toMatchObject({
+      code: 'bad-request',
+      message: expect.stringMatching(/left in Git’s conflict state.*a\.txt/s),
     })
     expect(git(f.root, 'rev-parse', '--verify', 'MERGE_HEAD')).toBe(
       git(f.root, 'rev-parse', 'side'),
     )
   },
 )
+
+it('says why a branch rename did nothing: a name Phosphor refuses, or one that is taken', async () => {
+  const f = fixture()
+  await expect(f.run('git.renameBranch', { from: 'main', to: '_topic' })).rejects.toMatchObject({
+    code: 'bad-request',
+    message: expect.stringContaining('start with a letter or digit'),
+  })
+  git(f.root, 'branch', 'other')
+  await expect(f.run('git.renameBranch', { from: 'main', to: 'other' })).rejects.toMatchObject({
+    message: expect.stringContaining('that name is taken'),
+  })
+  expect(git(f.root, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('main')
+})
+
+it('refuses a checkout over uncommitted changes instead of reporting success', async () => {
+  const f = fixture()
+  git(f.root, 'branch', 'side')
+  f.write('a.txt', 'uncommitted\n')
+  await expect(f.run('git.checkout', { branch: 'side' })).rejects.toMatchObject({
+    code: 'bad-request',
+    message: expect.stringContaining('1 uncommitted change'),
+  })
+  expect(git(f.root, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('main')
+})
+
+it('refuses a pull on a branch with no upstream', async () => {
+  const f = fixture()
+  await expect(f.run('git.pull')).rejects.toMatchObject({
+    message: expect.stringContaining('no upstream'),
+  })
+})
 
 it.each(['working', 'needs-input'])('refuses changes when the target is %s', async (activity) => {
   const f = fixture()

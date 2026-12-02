@@ -19,11 +19,11 @@ import {
   workspaceWrite,
 } from './spec'
 
-const target = ref
+const target = optional(ref)
 const at = object({ target })
 const file = object({ target, path })
 const atRevision = object({ target, ref: id, path })
-const laneTarget = { laneArg: 'target' } as const
+const laneTarget = { laneArg: 'target', selfDefault: 'target' } as const
 const read = domain(laneScope, caps('workspaces.read'), { ...untrusted, ...laneTarget })
 const write = domain(laneScope, workspaceWrite, laneTarget)
 const positionalPath = { positional: ['path'] } as const

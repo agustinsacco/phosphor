@@ -13,7 +13,7 @@ import { opCommand } from '@phosphor/shared/ops-cli'
 import type { RuntimeLog } from '../file-log'
 import { OpRefusal } from './builtins'
 import type { OpsJobPort } from './ports'
-import { principalKey } from './principals'
+import { jobReaders } from './principals'
 import { jobInventory } from './meta-inventory'
 import { dataResult, op } from './results'
 
@@ -121,18 +121,22 @@ export function createJobStore(db: DatabaseSync, ports: JobStorePorts) {
   }
   return {
     port,
-    /** Null unless `creator` (a principal key) started it. */
-    get(jobId: string, creator: string): AgentJob | null {
+    /** Null unless one of `creators` (job owner keys, see `jobReaders`) started it. */
+    get(jobId: string, creators: string | readonly string[]): AgentJob | null {
+      const keys = typeof creators === 'string' ? [creators] : creators
       return jobFrom(
-        db.prepare('SELECT * FROM agent_jobs WHERE id=? AND principal=?').get(jobId, creator),
+        db
+          .prepare(`SELECT * FROM agent_jobs WHERE id=? AND principal IN (${marks(keys)})`)
+          .get(jobId, ...keys),
       )
     },
-    list(creator: string, offset = 0, limit = LIST_LIMIT): AgentJob[] {
+    list(creators: string | readonly string[], offset = 0, limit = LIST_LIMIT): AgentJob[] {
+      const keys = typeof creators === 'string' ? [creators] : creators
       return db
         .prepare(
-          'SELECT * FROM agent_jobs WHERE principal=? ORDER BY created_at DESC, id LIMIT ? OFFSET ?',
+          `SELECT * FROM agent_jobs WHERE principal IN (${marks(keys)}) ORDER BY created_at DESC, id LIMIT ? OFFSET ?`,
         )
-        .all(creator, limit, offset)
+        .all(...keys, limit, offset)
         .flatMap((row) => jobFrom(row) ?? [])
     },
     /** Owner shutdown: running jobs are aborted and read `interrupted` on the next open. */
@@ -143,6 +147,8 @@ export function createJobStore(db: DatabaseSync, ports: JobStorePorts) {
 }
 
 export type JobStore = ReturnType<typeof createJobStore>
+
+const marks = (keys: readonly string[]) => keys.map(() => '?').join(',')
 
 function continuation(job: AgentJob): string {
   const next = job.result?.next
@@ -158,12 +164,13 @@ function continuation(job: AgentJob): string {
 export function jobHandlers(jobs: Pick<JobStore, 'get' | 'list'>) {
   return {
     'job.status': op<{ jobId: string }>(({ jobId }, ctx) => {
-      const job = jobs.get(jobId, principalKey(ctx.principal))
+      const job = jobs.get(jobId, jobReaders(ctx.principal))
       if (!job) throw new OpRefusal('forbidden', `No job ${jobId} that you started.`)
       const done = job.state === 'done' && job.result
+      const failure = job.state === 'failed' && job.result ? `\n${job.result.text}` : ''
       return {
         ...dataResult(job),
-        text: `Job ${jobId}: ${job.state}.${done ? `${continuation(job)}\n${done.text}` : ''}`,
+        text: `Job ${jobId}: ${job.state}.${done ? `${continuation(job)}\n${done.text}` : failure}`,
       }
     }),
     'job.list': jobInventory(jobs),

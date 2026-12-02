@@ -134,16 +134,18 @@ const fork = (deps: DaemonHandlerDeps, kind: LaneForkKind) =>
       }),
     )
     const ref = siblingRef(facts, forked.lane.laneId)
+    // `next` is reserved for a page cursor; the resume hint travels in text and data.
+    const resume = `phosphor lane resume ${ref}`
     return {
-      text: `${FORKED[kind]} lane ${facts.title} into a new lane ${ref}; the original is unchanged.`,
+      text: `${FORKED[kind]} lane ${facts.title} into a new lane ${ref}; the original is unchanged. Resume it with: ${resume}`,
       data: {
         lane: ref,
+        resume,
         ...(forked.prefill !== undefined ? { prefill: forked.prefill } : {}),
         ...(forked.ledgerForked !== undefined ? { ledgerForked: forked.ledgerForked } : {}),
       },
       // A rewind's new lane replaces the source; archiving it is not the inverse a user means.
       ...(kind === 'rewind' ? {} : { before: { ref } }),
-      next: `lane.resume ${ref}`,
     }
   })
 

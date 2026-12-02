@@ -10,6 +10,7 @@ import {
 import { canonicalFlag, helpArgv, kebab, resolveOp, suggestion, unknownOperation } from './aliases'
 import { constraint, validateOpArgs } from './constraints'
 import { record } from '../host-protocol/primitives'
+import { parseRemoteLaneKey } from '../remote-host'
 import type { CatalogSpec } from './domains/spec'
 import { opUsage } from './help'
 import { OP_CATALOG } from './index'
@@ -90,6 +91,28 @@ function setArg(args: Record<string, unknown>, spec: CatalogSpec, key: string, r
   }
 }
 
+function bindPositionals(spec: CatalogSpec, args: Record<string, unknown>, tokens: string[]) {
+  const first = tokens[0]
+  const valueKey = spec.positional?.[0]
+  // A lone token can already be the new name, even if it looks like a lane ref.
+  if (
+    spec.qualifiedRefPositional &&
+    !Object.hasOwn(args, 'ref') &&
+    valueKey &&
+    (tokens.length > 1 || Object.hasOwn(args, valueKey)) &&
+    first &&
+    parseRemoteLaneKey(first)
+  ) {
+    setArg(args, spec, 'ref', first)
+    tokens.shift()
+  }
+  for (const [index, token] of tokens.entries()) {
+    const key = spec.positional?.[index]
+    if (!key) fail('Unexpected positional argument.')
+    setArg(args, spec, key, token)
+  }
+}
+
 /** Tokenize only options, never shell text. Quoting and whitespace inside an argv item are data. */
 function readTokens(tokens: readonly string[], spec: CatalogSpec, tool: ToolFields) {
   const args: Record<string, unknown> = {}
@@ -101,7 +124,7 @@ function readTokens(tokens: readonly string[], spec: CatalogSpec, tool: ToolFiel
     setArg(args, spec, 'content', tool.content)
   }
   let flags = true
-  let position = 0
+  const positionals: string[] = []
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i]!
     if (flags && token === '--') {
@@ -109,9 +132,7 @@ function readTokens(tokens: readonly string[], spec: CatalogSpec, tool: ToolFiel
       continue
     }
     if (!flags || !token.startsWith('--')) {
-      const key = spec.positional?.[position++]
-      if (!key) fail('Unexpected positional argument.')
-      setArg(args, spec, key, token)
+      positionals.push(token)
       continue
     }
     const equals = token.indexOf('=')
@@ -153,6 +174,7 @@ function readTokens(tokens: readonly string[], spec: CatalogSpec, tool: ToolFiel
       options[key] = value
     } else setArg(args, spec, key, value)
   }
+  bindPositionals(spec, args, positionals)
   return { args, options }
 }
 
@@ -174,6 +196,15 @@ function validateOptions(spec: CatalogSpec, args: Record<string, unknown>, optio
   fail(`arguments: expected no more than ${OPS_LIMITS.argsBytes} UTF-8 bytes.`)
 }
 
+/** A lane selector left empty, or quoted as in a shell (`""`): its key, else undefined. */
+function laneSelector(spec: CatalogSpec, args: Record<string, unknown>): string | undefined {
+  const keys = spec.laneArg ? [spec.laneArg] : ['ref', 'lane']
+  return keys.find((key) => {
+    const value = args[key]
+    return typeof value === 'string' && /^\s*(""|'')?\s*$/.test(value)
+  })
+}
+
 /** Parse CLI argv (without the executable) or a lane tool's argv and separate content/reason. */
 export function parseOpArgv(
   argv: readonly string[],
@@ -192,6 +223,8 @@ export function parseOpArgv(
     const { args, options } = readTokens(normalized.slice(consumed), spec, tool)
     if (spec.name === 'routine.create' && tool.content !== undefined)
       mergeRoutineInstructions(args, tool.content)
+    const selector = laneSelector(spec, args)
+    if (selector) fail(`${selector}: expected a lane ref, not an empty value.`)
     const invalid = validateOpArgs(spec, args)
     if (invalid) fail(invalid)
     validateOptions(spec, args, options)

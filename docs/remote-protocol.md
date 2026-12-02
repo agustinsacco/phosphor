@@ -542,13 +542,28 @@ The request is `{op, args, reason?, actor?, confirm?, batch?, page?, limit?}` wi
 keys. `op` is one to three dot-separated camelCase words, at most 64 characters.
 `page` is an opaque cursor; `limit`, when supplied, is an integer in 1–100.
 `actor: {kind: 'agent', lane?, title?}` is attribution and only ever a downgrade.
+A local lane tool can omit the supported self selectors; the owner resolves them
+before execution. `ops.run` over Host connections still requires the explicit
+selectors for those operations. No attribution field supplies a default.
+For `lane.read` with `args.part: 'messages'`, optional `args.last` selects the
+newest 1–50 messages before paging. Omit it for owners without tail support.
 The first submission of an asked op answers `{status: 'confirm', confirmId, digest,
 title, message, items, expiresAt}` and runs nothing; the run submission carries
 `confirm: {confirmId, digest}`. A batch the origin fans out to several Hosts names
 each share as `batch: {id, index, size}`. `OpsRunResult` is `ok`, `confirm` or
 `denied`. Refusals the dispatcher decides travel in band as `{status: 'denied',
 code, text, data?}` on both paths; frame-level refusal stays for malformed frames.
-Job-backed ops answer `ok` with `data: {jobId}`.
+Job-backed ops answer `ok` with `data: {jobId}`. An `ok` result's `next` is only
+a page cursor: `lane.fork`, `lane.clone` and `lane.rewind` put the new lane's
+resume command in `text` and the optional `data.resume`. Hosts before this put
+`lane.resume <ref>` in `next`; the lane tool drops a `next` that is not a cursor
+and keeps the result. The completed `lane.create` job result has the bare
+`laneId` and an optional qualified `ref` in `result.data`; older owners return
+just the bare ID.
+
+`machine.telemetry` keeps the same sample shape; on Linux `mem.used` is total
+less available bytes. A reader derives `used` from total, free and cache if an
+older sample omits it. The catalog readout's CPU rates are null when unknown.
 
 A routed batch uses the same v1 result envelope, with `data: {summary: {total,
 ok, failed}, hosts: [...]}` on success or denial. Rows preserve Host order and

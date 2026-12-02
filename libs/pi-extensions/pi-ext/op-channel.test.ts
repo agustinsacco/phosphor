@@ -91,3 +91,21 @@ it('mirrors the owner limits it cannot import at runtime', () => {
     PREFILL_BYTES: OP_CHANNEL_LIMITS.prefillBytes,
   })
 })
+
+it('keeps an older Host’s success whose next names a command, without offering it as a page', async () => {
+  const reply = { status: 'ok', text: 'Forked lane x into a new lane.', applies: 'now' }
+  const ctx = {
+    ui: {
+      editor: async (_title: string, prefill: string) =>
+        JSON.stringify({
+          v: 1,
+          id: parseOpChannelRequest(prefill)!.id,
+          ...reply,
+          next: 'lane.resume host:a/lane:b',
+        }),
+    },
+  }
+  const result = await sendOp(ctx, request)
+  expect(result).toMatchObject(reply)
+  expect(result).not.toHaveProperty('next')
+})

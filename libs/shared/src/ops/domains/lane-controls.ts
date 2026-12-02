@@ -27,7 +27,7 @@ const conversation = domain((a, c) => (ownLane(a, c) ? 'self' : 'other-lane'), c
   routable: false,
 })
 const ownOrNever = (a: OpArgs, c: OpContext) => (ownLane(a, c) ? 'lane' : 'never')
-const marks = domain(laneScope, control)
+const marks = domain(laneScope, control, { qualifiedRefPositional: true })
 const target = optional(ref)
 const pr = object({ url: text(2048) })
 const after = { applies: 'after-run' } as const

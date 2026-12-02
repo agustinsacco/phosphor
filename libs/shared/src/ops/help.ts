@@ -127,9 +127,21 @@ export function renderHelp(
   const example = examples[spec.name]
   return [
     opUsage(spec),
+    ...(spec.qualifiedRefPositional
+      ? [
+          `Also: phosphor ${opCommand(spec.name)} host:<id>/lane:<id> ${fieldUsage(spec, spec.positional![0]!)}`,
+        ]
+      : []),
     spec.summary + (tierNotes ? note(spec) : ''),
     `Options: ${options(spec)}`,
-    ...(spec.name === 'lane.read' ? ['Defaults: --part summary, --messages 20.'] : []),
+    ...(spec.selfDefault
+      ? ['Only a local lane tool can omit the lane selector to use its own lane.']
+      : []),
+    ...(spec.name === 'lane.read'
+      ? [
+          'Defaults: --part summary, --messages 20. Use --part messages --last <1–50> for the newest messages.',
+        ]
+      : []),
     ...(spec.name === 'service.update'
       ? ['Also: phosphor service.update. Top-level phosphor update is the installer.']
       : []),

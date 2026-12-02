@@ -12,6 +12,13 @@ it('resolves a lane ref only for this machine, and passes a bare id through', ()
   expect(laneIdOf(ID, ['me'])).toBe(ID)
 })
 
+it('never passes a path, a name or a malformed ref through as a lane id', () => {
+  expect(laneIdOf('notes.md', ['me'])).toBeNull()
+  expect(laneIdOf('general/bugbash-cli.txt', ['me'])).toBeNull()
+  expect(laneIdOf(`lane:${ID}`, ['me'])).toBeNull()
+  expect(laneIdOf('host:me/lane:not-a-uuid', ['me'])).toBeNull()
+})
+
 it('reads the lane id of a resolved ref, a bare id as itself', () => {
   expect(laneIdInRef(`host:me/lane:${ID}`)).toBe(ID)
   expect(laneIdInRef(ID)).toBe(ID)

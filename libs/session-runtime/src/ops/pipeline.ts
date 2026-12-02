@@ -20,7 +20,6 @@ import type { UndoRecord } from './audit'
 import type { LaneDeferredQueue } from './deferred'
 import { askingLanePending, placeDeferred, reloadPlan } from './pipeline-deferred'
 import {
-  argsError,
   availability,
   judgeOp,
   laneRefArg,
@@ -33,12 +32,22 @@ import {
 } from './judge'
 import { LANE_CREATING_OPS, type OpLimits } from './limits'
 import { policyVerdict } from './policy'
-import { askingSession, confirmOrigin, isUnattended } from './principals'
-import { laneHostConflict, routeOp, routeRefusal, routeSelection, routeTargets } from './route'
+import { askingSession, confirmOrigin, isUnattended, jobOwner } from './principals'
+import {
+  laneHostConflict,
+  loneSelf,
+  routeOp,
+  routeRefusal,
+  routeSelection,
+  routeTargets,
+} from './route'
 import { clipBytes } from './route-result'
 import { createRouteBatches, type RouteBatches } from './route-batch'
 import { builtinHandlers, confirmItems, OpRefusal } from './builtins'
 import { REDEMPTION } from './confirm-message'
+import { selectDestructiveTargets } from './destructive-targets'
+import { jobStartedText } from './job-start'
+import { explicitLaneRequired, validateLocalLaneArgs } from './self-default'
 import type { OpRunContext, OpsDispatcherDeps } from './ports'
 import type { OpHandler, OpHandlerResult, OpPrincipal, OpsBinding, OpDeadline } from './types'
 
@@ -223,16 +232,12 @@ async function perform(
       const auditId = await audit(env, j, decision, 'Started.')
       if (LANE_CREATING_OPS.has(j.spec.name) && j.governed !== 'surface') env.limits.laneCreated()
       const job = await env.deps.jobs.start({
-        creator: j.key,
+        creator: jobOwner(j.principal),
         op: j.spec.name,
         run: (s) => handler(j.args, ctx(s)),
         completed: (out) => completed(env, j, auditId, out),
       })
-      // The first sentence names the op; later ones are usage notes for help.
-      const summary = j.spec.summary.split('. ')[0]!.replace(/\.$/, '')
-      // A routed job lives on this machine, so the caller must repeat its --host.
-      const where = j.principal.kind === 'machine' ? ' (with the same --host)' : ''
-      const text = `Started: ${summary}. Check it with: phosphor job status ${job.jobId}${where}`
+      const text = jobStartedText(j, job.jobId)
       return await finish(env, j, decision, { text, data: job, undo: false }, { auditId })
     }
     const out = await handler(j.args, ctx(signal))
@@ -260,7 +265,10 @@ async function executeRouted(
 ): Promise<OpOutcome | null> {
   const j = judgeOp(env.binding, { ...input, target: { self: false }, routed: true })
   const refusal = routeRefusal(env.binding, env.limits, j)
-  if (refusal) return refuse(env, j, refusal)
+  if (refusal) {
+    const self = await loneSelf(env.deps, selection, budget) // It runs here, judged as local.
+    return self === 'here' ? null : refuse(env, j, self ?? refusal)
+  }
   const confirm = j.request.confirm
   // A pending batch already holds the approved machines. A qualified ref still
   // has to agree with an explicitly named host before we redeem the approval.
@@ -274,6 +282,8 @@ async function executeRouted(
     if (resolved === 'self') return null
     if ('code' in resolved) return refuse(env, j, resolved)
   }
+  const missing = explicitLaneRequired(j.spec, j.request)
+  if (missing) return denied('bad-request', missing)
   const blocked = confirm ? await redeem(env, j, confirm) : null
   if (blocked) return blocked
   const routed = await routeOp(
@@ -304,7 +314,7 @@ async function execute(
 ): Promise<OpOutcome> {
   const spec = env.specs.get(request.op)
   if (!spec) return denied('unsupported', `Unknown operation ${request.op}. Run phosphor help.`)
-  const invalid = argsError(spec, request.args)
+  const invalid = validateLocalLaneArgs(spec, request, principal)
   if (invalid) return denied('bad-request', `${spec.name}: ${invalid}`)
   const { policy } = await env.binding.policy.read()
   const selection = routeSelection(
@@ -353,24 +363,6 @@ async function execute(
     if (pending) return pending
   }
   return perform(env, j, verdict.kind === 'ask' ? 'approved' : 'allowed', extras.signal)
-}
-
-async function selectDestructiveTargets(deps: OpsDispatcherDeps, j: Judged, signal?: AbortSignal) {
-  if (j.spec.name === 'archive.purge' && j.args.all === true && deps.archiveIds) {
-    const { all: _all, ...rest } = j.args
-    return { ...j, args: { ...rest, ids: await deps.archiveIds() } }
-  }
-  if (
-    j.spec.name === 'maintenance.run' &&
-    typeof j.args.plan === 'string' &&
-    deps.maintenanceTargets
-  ) {
-    return {
-      ...j,
-      args: { ...j.args, targets: await deps.maintenanceTargets(j.args.plan, signal) },
-    }
-  }
-  return j
 }
 
 export function createOpPipeline(

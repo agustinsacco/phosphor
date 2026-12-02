@@ -8,7 +8,6 @@
  * unreadable rather than as zero.
  */
 import {
-  censusCpuSec,
   censusProcs,
   censusRss,
   counterDeltaPct,
@@ -29,18 +28,8 @@ const TELEMETRY_WINDOW_MS = 250
 export const machineTelemetryOp = (deps: DaemonHandlerDeps) =>
   op(async () => {
     const [first, sample] = await awaitPair(deps)
-    const cores = Math.max(1, sample.cpu.perCore.length)
-    const cpuPct = counterDeltaPct(sumCounters(first.cpu.perCore), sumCounters(sample.cpu.perCore))
-    const phosphorPct =
-      first.census && sample.census
-        ? procDeltaPct(
-            censusCpuSec(first.census),
-            censusCpuSec(sample.census),
-            TELEMETRY_WINDOW_MS / 1000,
-            cores,
-          )
-        : null
-    return { text: telemetryReadout(first, sample), data: { cores, cpuPct, phosphorPct, sample } }
+    const rates = cpuRates(first, sample)
+    return { text: telemetryText(sample, rates), data: { ...rates, sample } }
   })
 
 /** Two samples a window apart, because the machine's percent is a difference. */
@@ -56,29 +45,56 @@ async function awaitPair(deps: DaemonHandlerDeps): Promise<[MachineTelemetry, Ma
   return [first, sample]
 }
 
-/**
- * The op's readout: what the machine is doing, and what Phosphor is doing in it.
- * Exported because the arithmetic and the wording are the op's whole result.
- */
-export function telemetryReadout(first: MachineTelemetry, sample: MachineTelemetry): string {
+function phosphorCpuPct(first: MachineTelemetry, sample: MachineTelemetry, cores: number) {
+  const elapsed = (sample.at - first.at) / 1000
+  if (!first.census || !sample.census || elapsed <= 0) return null
+  const previous = new Map(first.census.procs.map((row) => [row.pid, row]))
+  let used: number | null = null
+  for (const row of sample.census.procs) {
+    const prior = previous.get(row.pid)
+    // Report only deltas from the same process. ps elapsed times are rounded to seconds.
+    if (
+      !prior ||
+      prior.label !== row.label ||
+      prior.kind !== row.kind ||
+      prior.cpuSec > row.cpuSec ||
+      prior.uptimeSec > row.uptimeSec ||
+      Math.abs(row.uptimeSec - prior.uptimeSec - elapsed) > 1
+    )
+      continue
+    used = (used ?? 0) + (row.cpuSec - prior.cpuSec)
+  }
+  return used === null ? null : procDeltaPct(0, used, elapsed, cores)
+}
+
+function cpuRates(first: MachineTelemetry, sample: MachineTelemetry) {
   const cores = Math.max(1, sample.cpu.perCore.length)
-  const cpu = counterDeltaPct(sumCounters(first.cpu.perCore), sumCounters(sample.cpu.perCore))
+  const cpuPct =
+    first.cpu.perCore.length === sample.cpu.perCore.length
+      ? counterDeltaPct(sumCounters(first.cpu.perCore), sumCounters(sample.cpu.perCore))
+      : null
+  return { cores, cpuPct, phosphorPct: phosphorCpuPct(first, sample, cores) }
+}
+
+/** The same rates and wording the op uses for a pair of samples. */
+export function telemetryReadout(first: MachineTelemetry, sample: MachineTelemetry): string {
+  return telemetryText(sample, cpuRates(first, sample))
+}
+
+function telemetryText(
+  sample: MachineTelemetry,
+  { cores, cpuPct, phosphorPct }: ReturnType<typeof cpuRates>,
+) {
   const swap =
     sample.mem.swapTotal > 0
       ? ` · swap ${size(sample.mem.swapUsed)} of ${size(sample.mem.swapTotal)}`
       : ''
+  const usage = phosphorPct === null ? 'CPU unknown' : `${Math.round(phosphorPct)}% of one core`
   const phosphor = !sample.census
     ? "Phosphor's processes could not be read on this machine."
-    : `Phosphor ${censusProcs(sample.census)} processes, ${size(censusRss(sample.census))} resident, ${Math.round(
-        procDeltaPct(
-          censusCpuSec(first.census),
-          censusCpuSec(sample.census),
-          TELEMETRY_WINDOW_MS / 1000,
-          cores,
-        ) ?? 0,
-      )}% of one core — ${kinds(sample.census)}`
+    : `Phosphor ${censusProcs(sample.census)} processes, ${size(censusRss(sample.census))} resident, ${usage} — ${kinds(sample.census)}`
   return [
-    `CPU ${cpu === null ? 'measuring' : `${Math.round(cpu)}%`} across ${cores} cores · load ${sample.load
+    `CPU ${cpuPct === null ? 'unknown' : `${Math.round(cpuPct)}%`} across ${cores} cores · load ${sample.load
       .map((n) => n.toFixed(2))
       .join(' ')} · up ${ago(sample.uptimeSec)}`,
     `Memory ${size(sample.mem.used)} of ${size(sample.mem.total)} used${swap}`,

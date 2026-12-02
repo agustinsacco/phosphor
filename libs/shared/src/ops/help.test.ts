@@ -55,6 +55,16 @@ it('labels a non-paged limit as a catalog argument, not a paging option', () => 
   expect(options).not.toMatch(/--limit|--page/)
 })
 
+it.each([
+  ['rename', '<name>'],
+  ['pin', 'on|off'],
+  ['marker', '<marker>'],
+])('shows flag and qualified positional lane refs for %s', (verb, arg) => {
+  const text = renderHelp(OP_CATALOG, `lane ${verb}`)
+  expect(text).toContain(`Usage: phosphor lane ${verb} ${arg} [--ref <lane-ref>]`)
+  expect(text).toContain(`phosphor lane ${verb} host:<id>/lane:<id> ${arg}`)
+})
+
 it('shows both paging options on each paged catalog operation', () => {
   for (const spec of OP_CATALOG.filter((op) => op.paged)) {
     const help = renderHelp(OP_CATALOG, spec.name)

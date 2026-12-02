@@ -1,4 +1,4 @@
-import { mkdtemp, rm, stat } from 'node:fs/promises'
+import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -95,6 +95,28 @@ it('resolves exactly the non-gap desktop catalog', () => {
       .sort(),
   )
 })
+it('reads the latest saved messages from the local lane without a ref', async () => {
+  const messages = ['user', 'assistant', 'user'].map((role, i) => ({ role, content: `text ${i}` }))
+  const lines = [
+    { type: 'session', version: 3, id: 'disk-id', cwd: dir },
+    ...messages.map((message, i) => ({
+      type: 'message',
+      id: String(i),
+      parentId: i > 0 ? String(i - 1) : null,
+      message,
+    })),
+  ]
+  await writeFile(join(dir, 'mine.jsonl'), lines.map((line) => JSON.stringify(line)).join('\n'))
+  expect(await tool(['lane', 'read', '--part', 'messages', '--messages', '1'])).toMatchObject({
+    status: 'ok',
+    data: [messages[0]],
+  })
+  expect(await tool(['lane', 'read', '--part', 'messages', '--last', '2'])).toMatchObject({
+    status: 'ok',
+    data: messages.slice(1),
+  })
+})
+
 it('audits locally, applies model through the service only after settle, and never asks a routine', async () => {
   expect(await tool(['model', 'set', 'my-provider/model'])).toMatchObject({
     status: 'ok',

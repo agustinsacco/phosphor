@@ -47,6 +47,7 @@ const shippedFiles = [
   'main-checkout.ts',
   'message-ledger.ts',
   'op-channel.ts',
+  'op-output.ts',
   'optional/permission-gate.ts',
   'phosphor.ts',
   'pi-api.ts',

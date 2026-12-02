@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { agent, createHarness, OTHER, OWN, surface } from './__fixtures__/dispatcher-harness'
 import { OpRefusal } from './builtins'
-import type { OpHandler, OpHandlerResult } from './types'
+import type { OpHandler, OpHandlerResult, OpPrincipal } from './types'
 
 function gate() {
   let open: () => void = () => undefined
@@ -24,6 +24,21 @@ describe('long ops', () => {
     expect(job).toMatchObject({ creator: 'surface:c1', op: 'archive.purge' })
     await job.run(new AbortController().signal)
     expect(h.calls.handled.map((c) => c.op)).toEqual(['archive.purge'])
+  })
+
+  it('files a command-line job under the stable local owner, a lane shell’s under its lane', async () => {
+    const h = createHarness({ jobs: true })
+    const request = { op: 'archive.purge', args: { ids: ['a1'] } }
+    const ask = async (principal: OpPrincipal) => {
+      const asked = await h.run(principal, request)
+      if (asked.status !== 'confirm') throw new Error('expected a confirm')
+      h.approve(asked.confirmId)
+      const confirm = { confirmId: asked.confirmId, digest: asked.digest }
+      expect(await h.run(principal, { ...request, confirm })).toMatchObject({ status: 'ok' })
+    }
+    await ask({ kind: 'local', clientId: 'cli-1' })
+    await ask({ kind: 'local', clientId: 'cli-2', lane: 'host:m/lane:l' })
+    expect(h.calls.jobs.map((job) => job.creator)).toEqual(['local-cli', 'local-cli:host:m/lane:l'])
   })
 
   it('runs a job op inline when the owner has no job port', async () => {
@@ -98,6 +113,69 @@ describe('in-band answers', () => {
       text: 'git.diff is not available through the Phosphor service.',
     })
     expect(await run('lane.tree', { ref: OTHER })).toMatchObject({ code: 'unsupported' })
+  })
+
+  it('logs a dispatch failure’s safe cause and frames, never its message, args or paths', async () => {
+    const failing = createHarness().deps.confirms
+    const thrown = Object.assign(new TypeError('Not a lane id: /Users/me/secret/notes.md'), {
+      code: 'ERR_INVALID_ARG_TYPE',
+    })
+    thrown.stack = [
+      'TypeError: Not a lane id: /Users/me/secret/notes.md',
+      '    at getLane (/Users/me/secret/apps/host/src/lanes/store.ts:174:5)',
+      '    at /Users/me/secret/node_modules/x/index.js:9:1',
+      '    at Object.<anonymous> (file:///tmp/secret dir/a b.ts:3:2)',
+      '    at evil\nforged (/tmp/y.ts:1:1)',
+      '    at bell\u0007name (/tmp/z.ts:1:1)',
+    ].join('\n')
+    const h = createHarness({
+      confirms: {
+        ...failing,
+        create: async () => {
+          throw thrown
+        },
+      },
+    })
+    const result = await h.tool({ op: 'archive.purge', args: { ids: ['secret-archive'] } })
+    expect(result).toMatchObject({ status: 'denied', code: 'unavailable' })
+    const entry = h.calls.log.find((l) => l.message === 'op failed')
+    expect(entry?.data).toEqual({
+      op: 'archive.purge',
+      phase: 'dispatch',
+      error: 'TypeError',
+      code: 'ERR_INVALID_ARG_TYPE',
+      frames: [
+        'getLane store.ts:174',
+        'index.js:9',
+        'Object.<anonymous> a b.ts:3',
+        'bellname z.ts:1',
+      ],
+    })
+    const logged = JSON.stringify(entry?.data)
+    for (const leak of ['secret', 'Not a lane', '/Users', 'forged'])
+      expect(logged).not.toContain(leak)
+  })
+
+  it('never logs a multiline message line that looks like a frame', async () => {
+    const failing = createHarness().deps.confirms
+    const thrown = new Error('first\n    at leak (/Users/me/secret.ts:1:1)')
+    thrown.stack = [
+      'Error: first',
+      '    at leak (/Users/me/secret.ts:1:1)',
+      '    at getLane (/x/store.ts:174:5)',
+    ].join('\n')
+    const h = createHarness({
+      confirms: {
+        ...failing,
+        create: async () => {
+          throw thrown
+        },
+      },
+    })
+    await h.tool({ op: 'archive.purge', args: { ids: ['secret-archive'] } })
+    const entry = h.calls.log.find((l) => l.message === 'op failed')
+    expect(entry?.data).toMatchObject({ error: 'Error', frames: ['getLane store.ts:174'] })
+    expect(JSON.stringify(entry?.data)).not.toContain('leak')
   })
 
   it('lets the never tier win over a gap', async () => {

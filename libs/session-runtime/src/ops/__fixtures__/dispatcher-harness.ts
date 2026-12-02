@@ -94,7 +94,7 @@ function newCalls() {
     jobs: [] as Parameters<OpsJobPort['start']>[0][],
     notified: [] as Omit<OpsChangedEvent, 'machine'>[],
     voided: [] as string[],
-    log: [] as { scope: string; message: string }[],
+    log: [] as { scope: string; message: string; data?: unknown }[],
   }
 }
 type Calls = ReturnType<typeof newCalls>
@@ -228,7 +228,7 @@ function fakeDeps(
         }
       : {}),
     ...(options.hosts ? { hosts: options.hosts } : {}),
-    log: (scope, message) => calls.log.push({ scope, message }),
+    log: (scope, message, data) => calls.log.push({ scope, message, data }),
     now: () => clock.now,
   }
 }

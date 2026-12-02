@@ -154,7 +154,10 @@ it('forks and rewinds into a new lane the result names, and refuses a bad entry'
   const forked = ok(await run(surface, 'lane.fork', { ref: refOf(lane.laneId), at: 'a1' }))
   const { lane: forkRef } = forked.data as { lane: string }
   expect(forkRef).toMatch(new RegExp(`^host:${MACHINE}/lane:`))
-  expect(forked.next).toBe(`lane.resume ${forkRef}`)
+  // `next` is a page cursor only; the agent tool refuses a reply whose `next` is a command.
+  expect(forked.next).toBeUndefined()
+  expect(forked.text).toContain(`Resume it with: phosphor lane resume ${forkRef}`)
+  expect(forked.data).toMatchObject({ resume: `phosphor lane resume ${forkRef}` })
   expect(fx.store.getLane(forkRef.split('lane:')[1]!)?.removedAt).toBeNull()
 
   const rewound = ok(await run(surface, 'lane.rewind', { ref: refOf(lane.laneId), entry: 'u2' }))

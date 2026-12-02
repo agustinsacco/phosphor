@@ -254,7 +254,10 @@ describe('refusals before any confirmation lookup', () => {
     const args = { key: 'contextBudget', value: 100_000 }
     expect(await h.run(agent(), { op: 'settings.set', args })).toMatchObject({
       code: 'bad-request',
-      text: 'Add a short reason.',
+      text: 'Add a short reason in the phosphor tool’s reason field.',
+    })
+    expect(await h.run(machine(), { op: 'settings.set', args })).toMatchObject({
+      text: 'Add a short reason: the phosphor tool’s reason field, or --reason on the command line.',
     })
     expect((await h.run(local(), { op: 'settings.set', args })).status).toBe('ok')
   })
@@ -316,6 +319,18 @@ describe('other lanes', () => {
       code: 'bad-request',
     })
   })
+
+  it('names the machine it checked and how to reach a lane elsewhere', async () => {
+    const h = createHarness()
+    Object.assign(h.binding, { machineId: '2f37c131-681d-47d7-8c22-509722d8bf5e' })
+    const ref = 'lane:988316e3-54d3-40bc-b3af-3cfe6b8d9fcd'
+    const result = await h.tool({ op: 'lane.read', args: { ref } })
+    expect(result).toMatchObject({ status: 'denied', code: 'bad-request' })
+    const text = result.status === 'denied' ? result.text : ''
+    expect(text).toContain(`No lane ${ref} on this machine (2f37c131-681d-47d7-8c22-509722d8bf5e)`)
+    expect(text).toContain('host:<machine>/lane:<id>')
+    expect(text).toContain('--host')
+  })
 })
 
 describe('confirmations', () => {
@@ -338,6 +353,38 @@ describe('confirmations', () => {
     expect(await h.tool(request, { confirm })).toMatchObject({ code: 'confirm-mismatch' })
     expect(h.calls.handled.map((c) => c.op)).toEqual(['lane.delete'])
     expect(h.calls.audit.map((r) => r.decision)).toEqual(['approved', 'denied-policy'])
+  })
+
+  it('asks a machine writing into another lane’s checkout, naming the lane and the path', async () => {
+    const h = createHarness({ policy: { machineOps: 'all' } })
+    const resolve = h.binding.lanes.resolve
+    // Like the Host's store, resolving a path or a name as a lane id throws.
+    Object.assign(h.binding.lanes, {
+      resolve: (ref: string) => {
+        if (!ref.startsWith('local/session:')) throw new TypeError(`Not a lane id: ${ref}`)
+        return resolve(ref)
+      },
+    })
+    const asks = [
+      [
+        { op: 'files.create', args: { target: OTHER, path: 'notes.md', content: 'x' } },
+        ['notes.md'],
+      ],
+      [{ op: 'files.mkdir', args: { target: OTHER, path: 'docs' } }, ['docs']],
+      [{ op: 'files.rename', args: { target: OTHER, from: 'a.md', to: 'b.md' } }, ['a.md', 'b.md']],
+    ] as const
+    for (const [request, resource] of asks) {
+      const asked = await h.run(machine(), { ...request, reason: 'write notes' })
+      expect(asked).toMatchObject({ status: 'confirm' })
+      expect(h.calls.created.at(-1)?.items).toEqual([
+        {
+          hostId: null,
+          op: request.op,
+          ids: [OTHER, ...resource],
+          labels: ['Other', ...resource],
+        },
+      ])
+    }
   })
 
   it('serves confirm.status only to the principal that asked', async () => {

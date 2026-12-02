@@ -20,6 +20,8 @@ export interface ConfirmTarget extends ConfirmItem {
 
 export const CONFIRM_REASON_HEADING = 'The agent’s stated reason (written by the agent):'
 export const CONFIRM_TEXT_LIMITS = { titleUnits: 200, labelUnits: 200 } as const
+/** The wire's longest confirm item id (`parseOpsRunResult`). */
+export const ID_UNITS = 128
 
 type Rendered =
   | { readonly ok: true; title: string; message: string; items: ConfirmItem[] }
@@ -29,7 +31,8 @@ interface RenderInput {
   readonly origin: ConfirmInfo['origin']
   readonly summary: string
   readonly reason?: string
-  readonly exactPath?: string
+  /** Resources shown in full above the targets: those a wire id cannot hold. */
+  readonly exact?: readonly { readonly arg: string; readonly value: string }[]
   readonly targets: readonly ConfirmTarget[]
 }
 
@@ -42,9 +45,21 @@ export function oneLine(text: string): string {
   return text.replace(UNSAFE, ' ').replace(/\s+/g, ' ').trim()
 }
 
+/** Args that name what an op acts on inside its lane or machine; never looked up as lanes. */
+export const RESOURCE_ARGS = [
+  'key',
+  'id',
+  'name',
+  'path',
+  'from',
+  'to',
+  'source',
+  'directory',
+] as const
+
 /** Quote without losing repeated spaces, and escape characters that can forge a line. */
-function quotedPath(path: string) {
-  return JSON.stringify(path).replace(
+export function quotedText(text: string) {
+  return JSON.stringify(text).replace(
     UNSAFE,
     (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`,
   )
@@ -67,11 +82,29 @@ function originLine(origin: ConfirmInfo['origin'], summary: string): string {
   return `${label} asks to: ${summary}`
 }
 
+/** An id as shown: bare when only plain characters, else quoted and escaped. */
+const shownId = (id: string) => (/^[\w.:/@+-]+$/.test(id) ? id : quotedText(id))
+
+/**
+ * The resources an asked op shows in full: a worktree path always, and any
+ * resource arg longer than a wire id, which `confirmItems` leaves out of the ids.
+ */
+export function exactResources(op: string, args: Readonly<Record<string, unknown>>) {
+  const worktree = op === 'worktree.remove' || op === 'worktree.prune'
+  return RESOURCE_ARGS.flatMap((arg) => {
+    const value = args[arg]
+    if (typeof value !== 'string') return []
+    return (worktree ? arg === 'path' : value.length > ID_UNITS) ? [{ arg, value }] : []
+  })
+}
+
 function targetLines(target: ConfirmTarget, labels: boolean): string[] {
   const lines = [`On ${target.machineLabel ? oneLine(target.machineLabel) : 'this machine'}:`]
   target.ids.forEach((id, i) => {
     const label = target.labels[i]
-    const named = labels && label !== id ? `${label} (${id})` : id
+    // A label that only repeats its id (a path, a name) adds nothing.
+    const repeats = label === oneLine(id) || label === shownId(id)
+    const named = labels && !repeats ? `${label} (${shownId(id)})` : shownId(id)
     const controller = target.controlledBy?.[i]
     lines.push(`• ${named}${controller ? ` — controlled by ${oneLine(controller)}` : ''}`)
   })
@@ -96,7 +129,7 @@ export function renderConfirm(input: RenderInput, confirmId: string): Rendered {
   const shown: ConfirmTarget[] = targets.map((t) => ({
     ...t,
     labels: t.labels.map(
-      (l, i) => cut(oneLine(l), CONFIRM_TEXT_LIMITS.labelUnits) || (t.ids[i] ?? l),
+      (l, i) => cut(oneLine(l), CONFIRM_TEXT_LIMITS.labelUnits) || shownId(t.ids[i] ?? l),
     ),
   }))
   const items: ConfirmItem[] = shown.map((t) => ({
@@ -112,7 +145,7 @@ export function renderConfirm(input: RenderInput, confirmId: string): Rendered {
   const render = (labels: boolean) =>
     [
       originLine(input.origin, summary),
-      ...(input.exactPath === undefined ? [] : [`Exact path: ${quotedPath(input.exactPath)}`]),
+      ...(input.exact ?? []).map(({ arg, value }) => `Exact ${arg}: ${quotedText(value)}`),
       '',
       ...shown.flatMap((target) => [...targetLines(target, labels), '']),
       CONFIRM_REASON_HEADING,

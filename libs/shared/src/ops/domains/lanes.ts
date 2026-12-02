@@ -31,6 +31,8 @@ const read = domain('machine', caps('sessions.read'), untrusted)
 const lane = domain('other-lane', control)
 const target = object({ ref })
 const byRef = { positional: ['ref'] } as const
+const selfRead = { ...byRef, selfDefault: 'ref', scope: 'other-lane' } as const
+const selfReadTarget = object({ ref: optional(ref) })
 const editing = { flag: 'laneEditing' } as const
 const filter = { folder: optional(ref), state: optional(choice(...LANE_STATES)) }
 const archive = domain('machine', workspaceWrite)
@@ -56,17 +58,17 @@ export const lanes = [
     'Read a lane summary, messages, artifacts, pull requests or diagnostics.',
     'read',
     object({
-      ref,
+      ref: optional(ref),
       part: optional(choice('summary', 'messages', 'artifacts', 'prs', 'debug')),
       messages: optional(count(50)),
+      last: optional(count(50)),
     }),
-    { ...byRef, ...paged, scope: 'other-lane' },
+    { ...selfRead, ...paged },
   ),
-  read('lane.tree', 'Read the conversation tree for a lane.', 'read', target, {
-    ...byRef,
+  read('lane.tree', 'Read the conversation tree for a lane.', 'read', selfReadTarget, {
+    ...selfRead,
     ...editing,
     ...paged,
-    scope: 'other-lane',
   }),
   lane(
     'lane.create',
@@ -145,10 +147,9 @@ export const lanes = [
   lane('lane.move', 'Move a lane to another machine.', 'create', object({ ref, to: id }), {
     positional: ['ref', 'to'],
   }),
-  read('lane.export', 'Export a lane conversation.', 'read', target, {
+  read('lane.export', 'Export a lane conversation.', 'read', selfReadTarget, {
+    ...selfRead,
     ...paged,
-    ...byRef,
-    scope: 'other-lane',
   }),
   lane(
     'lane.message',

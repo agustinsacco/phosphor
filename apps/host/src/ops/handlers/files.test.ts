@@ -37,6 +37,20 @@ it('lists only the files under the path, and reads a file’s text', async () =>
   })
 })
 
+it('says a missing file does not exist, keeping the app’s missing-file sentinel', async () => {
+  const h = harness()
+  const missing = { binary: false, size: 0, content: '', revision: null }
+  h.call.mockResolvedValueOnce({ ok: true, data: missing } as never)
+  expect(await h.files['files.read']!({ path: 'gone.md' }, ctx())).toEqual({
+    text: 'gone.md does not exist.',
+    data: missing,
+  })
+  h.call.mockResolvedValueOnce({ ok: true, data: { ...missing, revision: 'r0' } } as never)
+  expect((await h.files['files.read']!({ path: 'blank.md' }, ctx())).text).toBe(
+    'blank.md is empty.',
+  )
+})
+
 it('maps each write to the Host’s own file op on the target lane', async () => {
   const h = harness()
   await h.files['files.write']!({ path: 'a', content: 'x', expected: 'r1' }, ctx())
@@ -79,6 +93,15 @@ it('answers a Host refusal in band and needs a lane', async () => {
   ).rejects.toMatchObject({ code: 'bad-request' })
 })
 
+it('says what a refused write needs instead of a bare code', async () => {
+  const h = harness()
+  h.execute.mockResolvedValueOnce({ ok: false, code: 'bad-request' } as never)
+  await expect(h.files['files.rename']!({ from: 'f', to: 'g' }, ctx())).rejects.toMatchObject({
+    code: 'bad-request',
+    message: expect.stringMatching(/inside the lane.*must exist/s),
+  })
+})
+
 it('reads git and PR status through the Host’s git and GitHub features', async () => {
   const h = harness()
   expect((await h.git['git.info']!({}, ctx())).data).toEqual({
@@ -104,6 +127,19 @@ it('reads git and PR status through the Host’s git and GitHub features', async
   await expect(h.git['pr.detail']!({ ref: 'seven' }, ctx())).rejects.toMatchObject({
     code: 'bad-request',
   })
+})
+
+it('never answers pr.list with null: unavailable is a refusal, none found is said', async () => {
+  const h = harness()
+  h.call.mockResolvedValueOnce({ ok: true, data: null } as never)
+  await expect(h.git['pr.list']!({}, ctx())).rejects.toMatchObject({
+    code: 'unavailable',
+    message: expect.stringContaining('Pull requests are unavailable:'),
+  })
+  h.call.mockResolvedValueOnce({ ok: true, data: { byBranch: {}, complete: true } } as never)
+  const none = await h.git['pr.list']!({}, ctx())
+  expect(none).toMatchObject({ text: 'No open pull requests for this checkout’s branches.' })
+  expect(none.data).toEqual({ byBranch: {}, complete: true })
 })
 
 it('pages literal workspace search through the lane file owner', async () => {

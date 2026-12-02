@@ -1,7 +1,7 @@
 import type { AuditLog } from './audit'
 import type { AgentJob, JobStore } from './jobs'
 import { requestPage } from './ports'
-import { principalKey } from './principals'
+import { jobReaders } from './principals'
 import {
   compactRowField,
   dataResult,
@@ -52,7 +52,7 @@ const jobColumns = {
 
 export function jobInventory(jobs: Pick<JobStore, 'list'>) {
   return op((_, ctx) => {
-    const creator = principalKey(ctx.principal)
+    const creator = jobReaders(ctx.principal)
     // Surfaces historically received the latest jobs in full, without a continuation.
     if (surfaceInventory(ctx)) return dataResult(jobs.list(creator))
     const limit = pageLimit(ctx)

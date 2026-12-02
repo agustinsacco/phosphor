@@ -68,7 +68,17 @@ describe('--host refusals on this machine', () => {
     const settings = { op: 'settings.set', args: { key: 'contextBudget', value: 1 } }
     expect(
       await harness(r.remote).tool({ ...settings, hosts: ['bee1'] }, { reason: undefined }),
-    ).toMatchObject({ text: 'Add a short reason.' })
+    ).toMatchObject({ text: 'Add a short reason in the phosphor tool’s reason field.' })
+    const cli = harness(r.remote).dispatcher.runFromCli(
+      { kind: 'local', clientId: 'cli' },
+      {
+        v: 1,
+        id: 'c1',
+        argv: [JSON.stringify({ ...settings, hosts: ['bee1'] })],
+        deadlineMs: 30_000,
+      },
+    )
+    expect(await cli).toMatchObject({ text: 'Add a short reason with --reason "<why>".' })
     expect(r.sent).toEqual([])
   })
 })

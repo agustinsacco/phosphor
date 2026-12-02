@@ -1,5 +1,6 @@
 import { parsePrUrl, PR_SUMMARY_BATCH_SIZE } from '@phosphor/shared/github-pr-refs'
-import type { GhPrRef } from '@phosphor/shared/models'
+import type { GhPrRef, GhRepoPullRequests } from '@phosphor/shared/models'
+import { gitTracking } from '@phosphor/session-runtime/git/git-tracking'
 import { OpRefusal } from '@phosphor/session-runtime/ops/builtins'
 import { dataResult, fields, op, pageInventory } from '@phosphor/session-runtime/ops/results'
 import type { OpHandler, OpHandlerContext } from '@phosphor/session-runtime/ops/types'
@@ -9,12 +10,52 @@ import { listWorktreeMetadata } from '@phosphor/session-runtime/git/worktree-met
 import { laneRoot } from '../../features/files'
 import { gitMutationHandlers, gitRefusal, ownerGit } from './git-checkout'
 import { worktreeHandlers } from './worktrees'
+import { checkoutRefusal } from './git-cause'
 import { laneCall, requireRuntime, targetLane } from './lane-target'
 
 function prRef(text: string): GhPrRef {
   const ref = parsePrUrl(text.trim())
   if (!ref) throw new OpRefusal('bad-request', `Name the pull request by its URL: ${text}`)
   return ref
+}
+
+const NO_PRS = 'No open pull requests for this checkout’s branches.'
+
+/** The Host's PR reader answers null when GitHub could not be read; name what we can. */
+async function prsUnavailable(cwd: string): Promise<OpRefusal> {
+  const tracked = await gitTracking(cwd).catch(() => null)
+  return new OpRefusal(
+    'unavailable',
+    tracked === false
+      ? 'Pull requests are unavailable: this lane’s folder is not a Git checkout.'
+      : 'Pull requests are unavailable: GitHub could not be read for this checkout (no GitHub remote, gh missing or signed out, rate limited, or timed out). Retry later.',
+  )
+}
+
+/** The Host's git feature keeps Git's output private; name a folder outside any checkout. */
+function checkoutCaller(deps: DaemonHandlerDeps) {
+  return async (laneId: string, method: string, params: object, signal?: AbortSignal) => {
+    try {
+      return await laneCall(deps.lanes, method, { laneId, ...params }, signal)
+    } catch (error) {
+      if (!(error instanceof OpRefusal) || error.code !== 'unavailable') throw error
+      const cwd = await laneRoot(deps, laneId).catch(() => null)
+      return cwd === null ? Promise.reject(error) : checkoutRefusal(cwd, error)
+    }
+  }
+}
+
+async function listPrs(deps: DaemonHandlerDeps, lane: { cwd: string; repositoryId: string }) {
+  const prs = (await laneCall(deps.lanes, 'github.prs', {
+    repositoryId: lane.repositoryId,
+  })) as GhRepoPullRequests | null
+  if (prs === null) throw await prsUnavailable(lane.cwd)
+  const result = dataResult(prs)
+  if (typeof prs.byBranch !== 'object' || Object.keys(prs.byBranch).length > 0) return result
+  return {
+    ...result,
+    text: prs.complete ? NO_PRS : `${NO_PRS} Some branches could not be checked.`,
+  }
 }
 
 /**
@@ -30,17 +71,15 @@ export function gitHandlers(deps: DaemonHandlerDeps): Readonly<Record<string, Op
   }
   const call = async (method: string, params: unknown) =>
     dataResult(await laneCall(deps.lanes, method, params))
+  const checkoutCall = checkoutCaller(deps)
   return {
     ...gitMutationHandlers(deps),
     ...worktreeHandlers(deps),
     'git.diff': op<{ path?: string }>(async ({ path }, ctx) => {
-      const { diff } = (await laneCall(
-        deps.lanes,
+      const { diff } = (await checkoutCall(
+        targetLane(ctx).laneId,
         'git.diff',
-        {
-          laneId: targetLane(ctx).laneId,
-          ...(path ? { path } : {}),
-        },
+        path ? { path } : {},
         ctx.signal,
       )) as { diff: string }
       // Limit by code points so a page never shortens a chunk or splits a surrogate pair.
@@ -53,7 +92,9 @@ export function gitHandlers(deps: DaemonHandlerDeps): Readonly<Record<string, Op
     }),
     'git.branches': op(async (_a, ctx) => {
       const cwd = await laneRoot(deps, targetLane(ctx).laneId).catch(gitRefusal)
-      const { branches } = await listBranches(cwd, ownerGit(ctx.signal), true).catch(gitRefusal)
+      const { branches } = await listBranches(cwd, ownerGit(ctx.signal), true).catch(
+        (error: unknown) => checkoutRefusal(cwd, error).catch(gitRefusal),
+      )
       const rows = branches.map(({ name, isCurrent, worktreePath }) => ({
         ref: name,
         current: isCurrent,
@@ -63,7 +104,9 @@ export function gitHandlers(deps: DaemonHandlerDeps): Readonly<Record<string, Op
     }),
     'git.worktrees': op(async (_a, ctx) => {
       const cwd = await laneRoot(deps, targetLane(ctx).laneId).catch(gitRefusal)
-      const trees = await listWorktreeMetadata(cwd, ownerGit(ctx.signal)).catch(gitRefusal)
+      const trees = await listWorktreeMetadata(cwd, ownerGit(ctx.signal)).catch((error: unknown) =>
+        checkoutRefusal(cwd, error).catch(gitRefusal),
+      )
       const rows = trees.map(({ path, branch, isMain, locked, prunable }) => ({
         ref: path,
         branch,
@@ -75,11 +118,13 @@ export function gitHandlers(deps: DaemonHandlerDeps): Readonly<Record<string, Op
       const { cwd, branch, worktree, repositoryId } = summary(ctx)
       return dataResult({ cwd, branch, worktree, repositoryId })
     }),
-    'git.status': op((_a, ctx) => call('git.status', { laneId: targetLane(ctx).laneId })),
-    'git.show': op<{ ref: string; path: string }>(({ ref, path }, ctx) =>
-      call('git.show', { laneId: targetLane(ctx).laneId, path, ref }),
+    'git.status': op(async (_a, ctx) =>
+      dataResult(await checkoutCall(targetLane(ctx).laneId, 'git.status', {})),
     ),
-    'pr.list': op((_a, ctx) => call('github.prs', { repositoryId: summary(ctx).repositoryId })),
+    'git.show': op<{ ref: string; path: string }>(async ({ ref, path }, ctx) =>
+      dataResult(await checkoutCall(targetLane(ctx).laneId, 'git.show', { path, ref })),
+    ),
+    'pr.list': op((_a, ctx) => listPrs(deps, summary(ctx))),
     'pr.status': op<{ refs: string[] }>(({ refs }, ctx) => {
       targetLane(ctx)
       if (refs.length > PR_SUMMARY_BATCH_SIZE)

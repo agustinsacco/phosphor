@@ -22,7 +22,14 @@ import { mapLimit } from '../map-limit'
 import { effectiveLimits, type OpLimits } from './limits'
 import type { CatalogSpec } from '@phosphor/shared/ops-catalog'
 import { gateVerdict, policyVerdict } from './policy'
-import { laneRefArg, messageSenderRefusal, policyCheck, type Judged, type Refusal } from './judge'
+import {
+  laneRefArg,
+  messageSenderRefusal,
+  policyCheck,
+  reasonNeeded,
+  type Judged,
+  type Refusal,
+} from './judge'
 import type { OpsDispatcherDeps, RoutedHost } from './ports'
 import {
   askBatch,
@@ -58,7 +65,7 @@ export function routeRefusal(
       text: `Reaching other machines is ${reach === 'off' ? 'off' : 'read-only'} on this machine.`,
     }
   if (j.governed !== 'surface' && j.tier !== 'read' && !j.request.reason?.trim())
-    return { code: 'bad-request', text: 'Add a short reason.' }
+    return { code: 'bad-request', text: reasonNeeded(j.principal) }
   const verdict = policyVerdict(policyCheck(j))
   if (verdict.kind === 'deny')
     return { code: verdict.code, text: verdict.text, decision: verdict.decision }
@@ -128,6 +135,17 @@ export async function routeTargets(
   if (resolved.hosts.length > OPS_LIMITS.hostsPerBatch)
     return bad(`At most ${OPS_LIMITS.hostsPerBatch} machines per operation.`)
   return resolved.hosts
+}
+
+/** After a remote refusal: `here` when a lone `--host` names this machine, a lane-host conflict, or null. */
+export async function loneSelf(
+  deps: Pick<OpsDispatcherDeps, 'hosts'>,
+  selection: { hosts: readonly string[] | 'all'; laneHost?: string; local?: boolean },
+  budget: OpDeadline,
+): Promise<'here' | Refusal | null> {
+  if (selection.hosts === 'all' || selection.hosts.length !== 1) return null
+  if ((await routeTargets(deps, selection.hosts, budget)) !== 'self') return null
+  return laneHostConflict(selection.laneHost, 'self', selection.local) ?? 'here'
 }
 
 /** The request each target receives: attribution only, never authority, and never the caller's confirm. */

@@ -187,3 +187,41 @@ it('returns the next package update cursor through job.status', async () => {
   })
   expect(status.text).toContain('More: phosphor package check-updates --page next-page')
 })
+
+it('lets a later command-line invocation read a local job, but not another lane’s shell or an agent', async () => {
+  const jobs = createJobStore(db, ports)
+  const { jobId } = await jobs.port.start({
+    creator: 'local-cli',
+    op: 'lane.create',
+    run: async () => ({ text: 'Created host:m/lane:l.' }),
+  })
+  await new Promise((r) => setTimeout(r, 0))
+  const handlers = jobHandlers(jobs)
+  for (const later of ['b', 'c'])
+    expect((await handlers['job.status']!({ jobId }, ctx(later))).text).toBe(
+      `Job ${jobId}: done.\nCreated host:m/lane:l.`,
+    )
+  expect((await handlers['job.list']!({}, ctx('d'))).data).toMatchObject([{ jobId }])
+  for (const principal of [
+    { kind: 'local', clientId: 'e', lane: 'host:m/lane:other' },
+    { kind: 'agent', laneRef: 'lane-a', sessionId: 's', unattended: false, lineage: 0 },
+  ] satisfies OpPrincipal[])
+    await expect(handlers['job.status']!({ jobId }, context(principal))).rejects.toMatchObject({
+      code: 'forbidden',
+    })
+})
+
+it('shows a failed job’s recorded failure in job.status text', async () => {
+  const jobs = createJobStore(db, ports)
+  const { jobId } = await jobs.port.start({
+    creator: 'local:a',
+    op: 'lane.create',
+    run: async () => {
+      throw new Error('Created lane L, but initialization failed: model unavailable.')
+    },
+  })
+  await new Promise((r) => setTimeout(r, 0))
+  expect((await jobHandlers(jobs)['job.status']!({ jobId }, ctx('a'))).text).toBe(
+    `Job ${jobId}: failed.\nCreated lane L, but initialization failed: model unavailable.`,
+  )
+})

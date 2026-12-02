@@ -84,5 +84,15 @@ function invalid(schema: TSchema, value: unknown, field: string): string | null 
   return `${field || 'arguments'}: expected ${constraint(schema)}.`
 }
 
-export const validateOpArgs = (spec: CatalogSpec, args: unknown): string | null =>
-  invalid(spec.args, args, '')
+export function validateOpArgs(spec: CatalogSpec, args: unknown): string | null {
+  const error = invalid(spec.args, args, '')
+  if (error) return error
+  if (
+    spec.name === 'lane.read' &&
+    record(args) &&
+    args.last !== undefined &&
+    args.part !== 'messages'
+  )
+    return '--last requires --part messages.'
+  return null
+}

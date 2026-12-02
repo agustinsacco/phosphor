@@ -5,7 +5,6 @@
  * lookup. Pure over the binding's reads; no handler runs here.
  * Living contract: docs/agent-control.md ("Policy and confirmations").
  */
-export { validateOpArgs as argsError } from '@phosphor/shared/ops-cli'
 import type { OpsDenyCode, OpsRunRequest } from '@phosphor/shared/host-protocol-ops'
 import type { CatalogSpec } from '@phosphor/shared/ops-catalog'
 import type {
@@ -28,6 +27,7 @@ import {
   type GovernedAs,
 } from './principals'
 import type { OpsDispatcherDeps } from './ports'
+import { withSelfDefault } from './self-default'
 import type { LaneFacts, OpPrincipal, OpsBinding } from './types'
 
 /** An op the pipeline has resolved and may still refuse. */
@@ -106,8 +106,21 @@ export function laneRefArg(spec: Pick<CatalogSpec, 'laneArg'>, args: OpArgs): st
   return typeof named === 'string' ? named : undefined
 }
 
+/** Where the asker puts its reason: the tool's field, the CLI's flag, or either for another machine. */
+export function reasonNeeded(principal: OpPrincipal): string {
+  if (principal.kind === 'agent') return 'Add a short reason in the phosphor tool’s reason field.'
+  if (principal.kind === 'local') return 'Add a short reason with --reason "<why>".'
+  return 'Add a short reason: the phosphor tool’s reason field, or --reason on the command line.'
+}
+
+/** Names the machine checked; a lane elsewhere needs its qualified ref or `--host`. */
+function noLaneText(ref: string, machineId: string | null): string {
+  const here = machineId ? `this machine (${machineId})` : 'this machine'
+  return `No lane ${ref} on ${here}. For a lane on another machine, use its qualified ref host:<machine>/lane:<id> or add --host <machine>; phosphor lane list --host <machine> lists its lanes.`
+}
+
 export function resolveTarget(
-  binding: Pick<OpsBinding, 'lanes'>,
+  binding: Pick<OpsBinding, 'lanes' | 'machineId'>,
   principal: OpPrincipal,
   spec: CatalogSpec,
   args: OpArgs,
@@ -118,11 +131,16 @@ export function resolveTarget(
   const withFacts = (lane: LaneFacts) => (facts ? { ...lane, facts } : lane)
   if (principal.kind === 'agent' && ref === undefined) {
     const own = binding.lanes.resolve(principal.laneRef)
+    if (!own && spec.selfDefault)
+      return {
+        code: 'bad-request',
+        text: 'Cannot resolve the asking lane; name a lane explicitly.',
+      }
     return own ? { self: true, lane: withFacts(own) } : { self: true }
   }
   if (ref === undefined) return { self: false }
   const lane = binding.lanes.resolve(ref) ?? discovered
-  if (!lane) return { code: 'bad-request', text: `No lane ${ref} on this machine.` }
+  if (!lane) return { code: 'bad-request', text: noLaneText(ref, binding.machineId) }
   const self =
     lane.ref === authenticatedLane(principal) ||
     (principal.kind === 'agent' &&
@@ -142,7 +160,9 @@ export function judgeOp(
     readonly routed?: boolean
   },
 ): Judged {
-  const { principal, request, spec, target, policy } = input
+  const { principal, spec, target, policy } = input
+  const request =
+    principal.kind === 'agent' ? withSelfDefault(spec, input.request, target.lane) : input.request
   const asking = askingLane(principal, request)
   const sender = spec.name === 'lane.message' ? authenticatedLane(principal) : undefined
   const context = {
@@ -301,7 +321,12 @@ export function refuseOp(
   j: Judged,
 ): Refusal | null {
   // PI_SESSION_ID can only downgrade a CLI caller; never turn it into an agent.
-  if (j.principal.kind === 'local' && j.principal.lane !== undefined) {
+  if (
+    j.principal.kind === 'local' &&
+    j.principal.lane !== undefined &&
+    j.spec.name !== 'help' &&
+    j.spec.name !== 'whoami'
+  ) {
     const lane = j.principal.lane
     const own =
       laneRefArg(j.spec, j.args) === undefined || j.lane?.sessionId === lane || j.lane?.ref === lane
@@ -322,7 +347,7 @@ export function refuseOp(
     }
   const needsReason = j.governed === 'agent' || j.governed === 'machine'
   if (needsReason && j.tier !== 'read' && !j.request.reason?.trim())
-    return { code: 'bad-request', text: 'Add a short reason.' }
+    return { code: 'bad-request', text: reasonNeeded(j.principal) }
   const early = userOffRefusal(j) ?? busyRefusal(j)
   if (early) return early
   if (j.governed === 'surface') return null
