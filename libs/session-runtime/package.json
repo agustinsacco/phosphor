@@ -628,6 +628,10 @@
       "types": "./src/ops/deferred.ts",
       "default": "./src/ops/deferred.ts"
     },
+    "./ops/destructive-targets": {
+      "types": "./src/ops/destructive-targets.ts",
+      "default": "./src/ops/destructive-targets.ts"
+    },
     "./ops/dispatcher": {
       "types": "./src/ops/dispatcher.ts",
       "default": "./src/ops/dispatcher.ts"

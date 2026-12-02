@@ -41,7 +41,7 @@ it('returns a Desktop briefing to the pi tool through the daemon dispatcher, the
   onTestFinished(() => store.close())
   const appServices = createAppServices(stateDirectory, uid)
   const lane = {
-    laneId: 'lane',
+    laneId: '11111111-1111-4111-8111-111111111111', // The Host's lane ids are UUIDs.
     cwd: dir,
     title: 'Owner lane',
     activity: 'idle',
