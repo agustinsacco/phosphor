@@ -26,6 +26,26 @@ export interface FakeBrokerControl {
   breakSequence(): void
   /** Stream `count` stamped text deltas into the last opened lane, one every `intervalMs`. */
   stream(count: number, intervalMs: number): Promise<void>
+  /** Background past the broker's grace: only app and account rows run, then the pool suspends. */
+  suspend(): void
+  /**
+   * Foreground again: rows run and the directory is read before any dial. `late`: the OS froze
+   * the grace timer, so the pool suspends only now, after the foreground (`suspend.ts`).
+   */
+  resume(options?: { late?: boolean }): Promise<void>
+  /** Network latency of each later directory read and Host dial. */
+  latency(ms: number): void
+}
+
+/** What the test entry's trusted half does where the broker's suspension would act. */
+export interface FakeBrokerPorts {
+  /** The broker's suspension of its Host pool (`suspend.ts`). */
+  suspend(): void
+  /** The broker's fresh directory read on a late foreground. */
+  readDirectory(): Promise<unknown>
+  latency(ms: number): void
+  /** Extra page reads answered here, as `LOCAL` is. */
+  local?: Record<string, (args: unknown[]) => unknown>
 }
 
 /** Answered here, not by the fake Host, which serves no workspace reads: a lane's Changes. */
@@ -107,7 +127,7 @@ function watchLanes(api: PhosphorApi, emit: (topic: string, args: unknown[]) => 
  * the realm entry looks for. It forwards admitted invokes to the trusted remote adapter
  * and its events back over bridge v1, and records what it was asked.
  */
-export function installFakeBroker(api: PhosphorApi): FakeBrokerControl {
+export function installFakeBroker(api: PhosphorApi, ports: FakeBrokerPorts): FakeBrokerControl {
   const listeners = new Set<Listener>()
   const parts = createBridgeReassembler('to-native')
   const asked: string[] = []
@@ -116,6 +136,8 @@ export function installFakeBroker(api: PhosphorApi): FakeBrokerControl {
   let document = ''
   let epoch = 1
   let seq = 0
+  let active = true
+  const local = { ...LOCAL, ...ports.local }
 
   function send(body: Body): number {
     const envelope = { v: 1 as const, document, epoch, seq: seq + 1, ...body }
@@ -132,10 +154,15 @@ export function installFakeBroker(api: PhosphorApi): FakeBrokerControl {
   async function invoke(message: Extract<RealmToNative, { type: 'invoke' }>) {
     asked.push(message.channel)
     if (message.channel === 'pi:command') commands.push(String(Object(message.args[1]).type))
+    // The broker's router: only account and device-local rows run while backgrounded.
+    if (!active && !/^(app|account):/.test(message.channel)) {
+      send({ type: 'result', replyTo: message.seq, status: 'not-sent', message: 'Not sent.' })
+      return
+    }
     try {
-      const local = LOCAL[message.channel]
+      const read = local[message.channel]
       const call = api.invoke as (channel: string, ...args: unknown[]) => Promise<unknown>
-      const value = local ? local(message.args) : await call(message.channel, ...message.args)
+      const value = read ? await read(message.args) : await call(message.channel, ...message.args)
       lanes.adopt(value)
       send({ type: 'result', replyTo: message.seq, status: 'ok', value: json(value) as never })
     } catch (error) {
@@ -159,12 +186,24 @@ export function installFakeBroker(api: PhosphorApi): FakeBrokerControl {
     addEventListener: (_: 'message', listener: Listener) => listeners.add(listener),
     removeEventListener: (_: 'message', listener: Listener) => listeners.delete(listener),
   }
+  function lifecycle(state: 'foreground' | 'background' | 'offline') {
+    active = state === 'foreground'
+    epoch++
+    send({ type: 'lifecycle', state })
+  }
   return {
     back: () => new Promise((resolve) => backs.set(send({ type: 'back' }), resolve)),
-    lifecycle(state) {
-      epoch++
-      send({ type: 'lifecycle', state })
+    lifecycle,
+    suspend() {
+      lifecycle('background')
+      ports.suspend()
     },
+    async resume(options) {
+      lifecycle('foreground')
+      if (options?.late) ports.suspend()
+      await ports.readDirectory()
+    },
+    latency: (ms) => ports.latency(ms),
     invokes: () => [...asked],
     commands: () => [...commands],
     breakSequence() {
