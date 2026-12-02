@@ -39,6 +39,45 @@ it.each([
   expect(parseOpArgv(argv)).toMatchObject({ ok: true, args, json: false })
 })
 
+it('accepts --last only for the messages part, with a 1–50 range', () => {
+  expect(parseOpArgv(['lane', 'read', '--part', 'messages', '--last', '3'])).toMatchObject({
+    ok: true,
+    args: { part: 'messages', last: 3 },
+  })
+  for (const last of ['0', '51'])
+    expect(parseOpArgv(['lane', 'read', '--part', 'messages', '--last', last])).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('last: expected an integer 1–50'),
+    })
+  expect(parseOpArgv(['lane', 'read', '--last', '3'])).toMatchObject({
+    ok: false,
+    error: '--last requires --part messages.',
+  })
+})
+
+const qualifiedLane = 'host:machine/lane:lane-id'
+
+it.each([
+  [['lane', 'rename', qualifiedLane, 'New name'], { ref: qualifiedLane, name: 'New name' }],
+  [
+    ['lane', 'rename', '--name', 'New name', qualifiedLane],
+    { ref: qualifiedLane, name: 'New name' },
+  ],
+  [['lane', 'pin', qualifiedLane, 'off'], { ref: qualifiedLane, on: false }],
+  [['lane', 'marker', qualifiedLane, 'none'], { ref: qualifiedLane, marker: 'none' }],
+] as const)('accepts a qualified lane ref before the existing positional: %j', (argv, args) => {
+  expect(parseOpArgv(argv)).toMatchObject({ ok: true, args })
+})
+
+it.each([
+  [['lane', 'rename', qualifiedLane], { name: qualifiedLane }],
+  [['lane', 'rename', qualifiedLane, '--ref=lane-id'], { ref: 'lane-id', name: qualifiedLane }],
+  [['lane', 'pin', 'off', '--ref', 'lane-id'], { ref: 'lane-id', on: false }],
+  [['lane', 'marker', 'none', '--ref', 'lane-id'], { ref: 'lane-id', marker: 'none' }],
+] as const)('keeps existing lane mark positionals: %j', (argv, args) => {
+  expect(parseOpArgv(argv)).toMatchObject({ ok: true, args })
+})
+
 it('keeps routing, paging, reason and formatting outside the wire args', () => {
   expect(
     parseOpArgv(

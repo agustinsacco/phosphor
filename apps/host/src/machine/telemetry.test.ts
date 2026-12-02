@@ -45,6 +45,15 @@ describe('the ps census', () => {
     expect(parsePsRows('no numbers here')).toEqual([])
   })
 
+  it('reads BSD elapsed time alongside Linux elapsed seconds', () => {
+    expect(
+      parsePsRows('42 1 2048 00:01.02 1-02:03:04 /usr/local/bin/pi\n43 42 512 0:02.00 18:05 node'),
+    ).toMatchObject([
+      { pid: 42, elapsedSec: 93784 },
+      { pid: 43, elapsedSec: 1085 },
+    ])
+  })
+
   it('reads each ps time shape, including a run longer than a day', () => {
     expect(parseCpuTime('00:01.02')).toBeCloseTo(1.02, 6)
     expect(parseCpuTime('1:02:03')).toBe(3723)
@@ -120,18 +129,27 @@ describe('the ps census', () => {
 })
 
 describe('memory that Node does not report', () => {
-  it('takes the reclaimable pages and swap out of /proc/meminfo', () => {
-    expect(
-      parseMemInfo(['MemTotal: 16384 kB', 'Buffers: 100 kB', 'Cached: 200 kB'].join('\n')),
-    ).toEqual({ cache: 300 * 1024, swapTotal: 0, swapUsed: 0 })
-    expect(
-      parseMemInfo(
-        ['SwapTotal: 2048 kB', 'SwapFree: 512 kB', 'SReclaimable: 64 kB', 'MemTotal: 8 kB'].join(
-          '\n',
-        ),
-      ),
-    ).toEqual({ cache: 64 * 1024, swapTotal: 2048 * 1024, swapUsed: 1536 * 1024 })
-    expect(parseMemInfo('')).toEqual({ cache: 0, swapTotal: 0, swapUsed: 0 })
+  it('uses MemTotal minus MemAvailable without subtracting cache again', () => {
+    const input = [
+      'MemTotal: 16384 kB',
+      'MemAvailable: 14000 kB',
+      'MemFree: 2000 kB',
+      'Buffers: 100 kB',
+      'Cached: 12000 kB',
+      'SReclaimable: 64 kB',
+      'SwapTotal: 2048 kB',
+      'SwapFree: 512 kB',
+    ].join('\n')
+    expect(parseMemInfo(input)).toEqual({
+      ram: { total: 16384 * 1024, free: 2000 * 1024, used: 2384 * 1024, cache: 12000 * 1024 },
+      swapTotal: 2048 * 1024,
+      swapUsed: 1536 * 1024,
+    })
+    expect(parseMemInfo('MemTotal: 8 kB\nMemFree: 4 kB')).toEqual({
+      ram: null,
+      swapTotal: 0,
+      swapUsed: 0,
+    })
   })
 
   it('reads macOS swap', () => {
@@ -167,6 +185,22 @@ describe('sampleTelemetry', () => {
     expect(sample.at).toBe(1_700_000_000_000)
     expect(parseMachineTelemetry(sample)).not.toBeNull()
   })
+
+  it.skipIf(process.platform !== 'darwin')(
+    'takes a real census with the macOS ps columns',
+    async () => {
+      const sample = await sampleTelemetry({ home: process.cwd() })
+      expect(sample.census?.procs).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            pid: process.pid,
+            kind: 'host',
+            uptimeSec: expect.any(Number),
+          }),
+        ]),
+      )
+    },
+  )
 
   it('answers with a null census when ps fails, and still reports the machine', async () => {
     const sample = await sampleTelemetry({

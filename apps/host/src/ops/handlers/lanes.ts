@@ -5,9 +5,10 @@ import {
   op,
   dataResult,
   pageInventory,
-  pageLimit,
+  messageWindow,
   rowTime,
   surfaceInventory,
+  type LaneReadArgs,
 } from '@phosphor/session-runtime/ops/results'
 import type { OpHandlerContext, OpHandlerResult } from '@phosphor/session-runtime/ops/types'
 import { PAGED_LANES_LIMITS } from '@phosphor/shared/host-protocol-paged-lanes'
@@ -60,18 +61,16 @@ function listLanes(deps: DaemonHandlerDeps, { folder, state, q }: Filter, c: OpH
     },
   )
 }
-async function readLane(
-  deps: DaemonHandlerDeps,
-  { part, messages = 20 }: { part?: string; messages?: number },
-  c: OpHandlerContext,
-) {
+async function readLane(deps: DaemonHandlerDeps, args: LaneReadArgs, c: OpHandlerContext) {
   const id = laneId(deps, c)
+  const { part } = args
   if (part === 'artifacts') return artifactList(deps, id, c)
   if (part === 'messages') {
     const result = (await laneCall(deps, 'lane.messages', { laneId: id }, c)) as {
       messages: unknown[]
     }
-    return messagePage(result.messages, surfaceInventory(c) ? messages : pageLimit(c, messages), c)
+    const { rows, count, limit } = messageWindow(result.messages, args, c)
+    return messagePage(rows, surfaceInventory(c) ? count : limit, c)
   }
   if (part === 'debug') return dataResult(await laneCall(deps, 'lane.state', { laneId: id }, c))
   const summary = deps.daemonLanes.summary(id)
@@ -119,7 +118,8 @@ async function create(deps: DaemonHandlerDeps, a: Create, c: OpHandlerContext) {
     if (c.principal.kind !== 'surface')
       await laneCommand(deps, client, { type: 'control.release' }, target)
   }
-  return laneChange(deps, id, `Created ${id}.`, { ref: id })
+  const ref = laneRefFor(deps.selfIds(), id)
+  return { ...laneChange(deps, id, `Created ${ref}.`, { ref: id }), data: { laneId: id, ref } }
 }
 
 async function lifecycle(
@@ -191,7 +191,7 @@ export function laneHandlers(deps: DaemonHandlerDeps) {
   return {
     'lane.list': op<Filter>((a, c) => listLanes(deps, folderFilter(repos(), a), c)),
     'lane.search': op<Filter>((a, c) => listLanes(deps, folderFilter(repos(), a), c)),
-    'lane.read': op<{ part?: string; messages?: number }>((a, c) => readLane(deps, a, c)),
+    'lane.read': op<LaneReadArgs>((a, c) => readLane(deps, a, c)),
     'lane.export': op(async (_, c) => {
       const result = (await laneCall(deps, 'lane.exportHtml', { laneId: laneId(deps, c) }, c)) as {
         html: string

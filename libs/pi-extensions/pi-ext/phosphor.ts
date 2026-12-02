@@ -2,6 +2,7 @@ import { Type } from 'typebox'
 import type { OpReplyEnvelope } from '@phosphor/shared/ops'
 import { applyLaneEffect, laneControlFacts } from './lane-controls'
 import { laneOpsEnabled, MAX_DEADLINE, sendOpRequest } from './op-channel'
+import { continuationHint, optionsEnd } from './op-output'
 import type { ToolDefinition, SessionEntryApi } from './pi-api'
 
 type Ok = Extract<OpReplyEnvelope, { status: 'ok' }>
@@ -43,10 +44,6 @@ const limit = 16 * 1024
 const escapeBody = (text: string) =>
   text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 const escapeAttribute = (text: string) => escapeBody(text).replaceAll('"', '&quot;')
-const optionsEnd = (args: readonly string[]) => {
-  const end = args.indexOf('--')
-  return end < 0 ? args.length : end
-}
 
 function batchSummary(data: unknown): BatchSummary | undefined {
   if (!data || typeof data !== 'object') return
@@ -61,18 +58,6 @@ function batchSummary(data: unknown): BatchSummary | undefined {
     total === ok + failed
   )
     return { total, ok, failed }
-}
-
-function more(args: string[], next: string) {
-  const end = optionsEnd(args)
-  const flags = args.slice(0, end)
-  const previous = flags.findIndex((s) => s === '--page' || s.startsWith('--page='))
-  if (previous >= 0) flags.splice(previous, flags[previous] === '--page' ? 2 : 1)
-  const argv = [...flags, '--page', next, ...args.slice(end)]
-  const hint = argv.join(' ')
-  return argv.every((s) => /^[\w.,:/=-]+$/.test(s)) && Buffer.byteLength(hint) <= 2048
-    ? `\nMore: phosphor ${hint}`
-    : `\nMore: repeat the same arguments with --page ${next}`
 }
 
 function boundedBody(
@@ -107,14 +92,27 @@ function renderBody(body: string, heading: string, session?: string, hint = '', 
   return boundedBody(boundary ? escapeBody(body) : body, heading + boundary, suffix, hint, json)
 }
 
+/** Brain briefs already escape angle brackets for `brain_search`'s data frame. */
+function reframeBrainBriefing(op: string, text: string) {
+  return (op === 'brain.search' || op === 'brain.find') &&
+    text.startsWith('<background-data source="phosphor-brain" authority="none">\n') &&
+    text.endsWith('\n</background-data>')
+    ? text.replaceAll('&lt;', '<').replaceAll('&gt;', '>')
+    : text
+}
+
 function success(r: Ok, params: Params, op: string, session: string, wantsJson: boolean) {
   const json = wantsJson && r.data !== undefined
-  const body = json ? JSON.stringify(r.data) : r.text
+  const body = json
+    ? JSON.stringify(r.data)
+    : r.untrusted
+      ? reframeBrainBriefing(op, r.text)
+      : r.text
   const text = renderBody(
     body,
     r.read ? '' : `${when[r.applies]}\n`,
     r.untrusted ? session : undefined,
-    r.next ? more(params.args, r.next) : '',
+    r.next ? continuationHint(params.args, r.next) : '',
     json,
   )
   const batch = batchSummary(r.data)

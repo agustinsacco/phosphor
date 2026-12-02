@@ -39,6 +39,21 @@ export function pageLimit(ctx: OpHandlerContext, fallback = 20) {
   return limit
 }
 
+export type LaneReadArgs = { part?: string; messages?: number; last?: number }
+
+export function messageWindow<T>(
+  rows: T[],
+  { messages = 20, last }: LaneReadArgs,
+  ctx: OpHandlerContext,
+) {
+  const count = last ?? messages
+  return {
+    rows: last === undefined ? rows : rows.slice(-last),
+    count,
+    limit: pageLimit(ctx, count),
+  }
+}
+
 const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value) ?? 'null')
 
 function shortenStrings(value: unknown, max: number): unknown {

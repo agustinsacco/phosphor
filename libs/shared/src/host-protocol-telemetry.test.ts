@@ -55,13 +55,13 @@ describe('machine telemetry wire', () => {
     expect(parseMachineTelemetry(wire({ census: { kinds: [], procs: [] } }))).not.toBeNull()
   })
 
-  it('defaults the memory extras a Host may not report', () => {
-    const parsed = parseMachineTelemetry(wire({ mem: { total: 1000, free: 200 } }))
+  it('derives used memory when a legacy Host does not report it', () => {
+    const parsed = parseMachineTelemetry(wire({ mem: { total: 1000, free: 200, cache: 100 } }))
     expect(parsed?.mem).toEqual({
       total: 1000,
       free: 200,
-      used: 0,
-      cache: 0,
+      used: 700,
+      cache: 100,
       swapTotal: 0,
       swapUsed: 0,
     })

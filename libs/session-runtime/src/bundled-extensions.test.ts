@@ -39,6 +39,7 @@ describe('bundledExtensions', () => {
     const unloaded = new Set([
       'phosphor.ts',
       'op-channel.ts',
+      'op-output.ts',
       'lane-controls.ts',
       'directives.ts',
       'live-context.ts',

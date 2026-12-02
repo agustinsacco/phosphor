@@ -164,6 +164,63 @@ it('reserves the longer CLI backstop for the only catalog op over 600 seconds', 
   ).toEqual(['lane.wait'])
 })
 
+it('prints More with the original filters and replaces only the old page flag', async () => {
+  vi.mocked(openLocalClient).mockReturnValueOnce({
+    run: vi.fn(
+      async () => ({ status: 'ok', applies: 'now', text: 'One lane', next: 'new' }) as const,
+    ),
+    runBrain: vi.fn(),
+    close: vi.fn(),
+  })
+  expect(await cli(['lane', 'list', '--state', 'live', '--page=old', '--limit', '1'])).toEqual({
+    code: 0,
+    stdout: 'One lane\nMore: phosphor lane list --state live --limit 1 --page new\n',
+    stderr: '',
+  })
+})
+
+it.each([
+  ['artifact', 'read', 'note'],
+  ['lane', 'export', 'test-lane'],
+])('prints %s %s as a text chunk, or the original envelope as JSON', async (...args) => {
+  const result = {
+    status: 'ok' as const,
+    applies: 'now' as const,
+    text: 'Read 17 characters.',
+    data: { content: '<h1>Hello & bye</h1>' },
+    next: '17',
+  }
+  const client = { run: vi.fn(async () => result), runBrain: vi.fn(), close: vi.fn() }
+  vi.mocked(openLocalClient).mockReturnValueOnce(client)
+  expect(await cli(args)).toEqual({
+    code: 0,
+    stdout: `${result.data.content}\nMore: phosphor ${args.join(' ')} --page 17\n`,
+    stderr: '',
+  })
+  vi.mocked(openLocalClient).mockReturnValueOnce(client)
+  expect(await cli([...args, '--json'])).toMatchObject({ stdout: `${JSON.stringify(result)}\n` })
+})
+
+it('does not write an artifact’s terminal control bytes directly', async () => {
+  vi.mocked(openLocalClient).mockReturnValueOnce({
+    run: vi.fn(
+      async () =>
+        ({
+          status: 'ok',
+          applies: 'now',
+          text: 'Read 9 characters.',
+          data: { content: '\x1b[2JHello\n' },
+        }) as const,
+    ),
+    runBrain: vi.fn(),
+    close: vi.fn(),
+  })
+  expect(await cli(['artifact', 'read', 'note'])).toMatchObject({
+    code: 0,
+    stdout: '\\u001b[2JHello\n',
+  })
+})
+
 it('labels offline help as static and keeps an unknown domain error short', async () => {
   vi.mocked(openLocalClient).mockImplementation(() => {
     throw new Error('No local socket')

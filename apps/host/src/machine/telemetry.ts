@@ -72,7 +72,7 @@ export function parseCpuTime(value: string): number {
 }
 
 /**
- * `pid ppid rss time etimes args`. `comm` is deliberately not read: Linux lets
+ * `pid ppid rss time etimes|etime args`. `comm` is deliberately not read: Linux lets
  * it hold spaces (`Web Content`), which would shift every column after it and
  * silently drop that row and its whole subtree, and argv[0] says the same thing
  * truthfully. `args` is last and takes the rest of the line.
@@ -80,7 +80,7 @@ export function parseCpuTime(value: string): number {
 export function parsePsRows(out: string): PsRow[] {
   const rows: PsRow[] = []
   for (const line of out.split('\n')) {
-    const m = line.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\d+)\s+(.*)$/)
+    const m = line.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+([\d:-]+)\s+(.*)$/)
     if (!m?.[1]) continue
     const argv = (m[6] ?? '').split(' ').filter((part) => part !== '')
     rows.push({
@@ -88,7 +88,7 @@ export function parsePsRows(out: string): PsRow[] {
       ppid: Number(m[2] ?? 0),
       rss: Number(m[3] ?? 0) * 1024,
       cpuSec: parseCpuTime(m[4] ?? ''),
-      elapsedSec: Number(m[5] ?? 0),
+      elapsedSec: parseCpuTime(m[5] ?? ''),
       argv0: argv[0] ?? '',
       target: argv.slice(1).find((part) => !part.startsWith('-')) ?? '',
     })
@@ -122,23 +122,29 @@ const isMcp = (name: string): boolean =>
 const runsPi = (script: string): boolean =>
   script.split('/').some((part) => PI_NAMES.has(part.replace(/\.js$/, '')))
 
-/** `/proc/meminfo` fields we trust. An absent field reads 0 rather than a guess. */
-export function parseMemInfo(text: string): {
-  cache: number
-  swapTotal: number
-  swapUsed: number
-} {
-  const kb = (key: string): number =>
-    Number(text.match(new RegExp(`^${key}:\\s+(\\d+)`, 'm'))?.[1] ?? 0) * 1024
-  return {
-    cache: kb('Cached') + kb('Buffers') + kb('SReclaimable'),
-    swapTotal: kb('SwapTotal'),
-    swapUsed: Math.max(0, kb('SwapTotal') - kb('SwapFree')),
+type Memory = MachineTelemetry['mem']
+type Swap = Pick<Memory, 'swapTotal' | 'swapUsed'>
+type Ram = Omit<Memory, keyof Swap>
+
+/** Linux available memory already includes reclaimable pages. Use one sample for both totals. */
+export function parseMemInfo(text: string): Swap & { ram: Ram | null } {
+  const kb = (key: string) => {
+    const bytes = Number(text.match(new RegExp(`^${key}:[ \\t]+(\\d+)`, 'm'))?.[1]) * 1024
+    return Number.isSafeInteger(bytes) ? bytes : undefined
   }
+  const total = kb('MemTotal') ?? 0
+  const available = kb('MemAvailable')
+  const free = Math.min(kb('MemFree') ?? available ?? 0, available ?? 0)
+  const ram =
+    total > 0 && available !== undefined && available <= total
+      ? { total, free, used: total - available, cache: available - free }
+      : null
+  const swapTotal = kb('SwapTotal') ?? 0
+  return { ram, swapTotal, swapUsed: Math.max(0, swapTotal - (kb('SwapFree') ?? swapTotal)) }
 }
 
 /** macOS `sysctl -n vm.swapusage`: `total = 2048.00M  used = 312.25M  free = 1735.75M`. */
-export function parseSwapUsage(text: string): { swapTotal: number; swapUsed: number } {
+export function parseSwapUsage(text: string): Swap {
   const megas = (key: string): number =>
     Number(text.match(new RegExp(`${key}\\s*=\\s*([\\d.]+)M`, 'i'))?.[1] ?? 0) * 1024 * 1024
   return { swapTotal: megas('total'), swapUsed: megas('used') }
@@ -179,37 +185,32 @@ function timeout(ms: number): Promise<null> {
   })
 }
 
-/**
- * The memory Node does not report: reclaimable cache and swap. Linux gives both
- * in one `/proc/meminfo` read; macOS reports only swap, and its `vm_stat` cost
- * three processes per sample for a number that still disagrees with Activity
- * Monitor, so `cache` stays 0 there and `used` therefore includes file cache.
- */
-async function memoryExtras(platform: NodeJS.Platform): Promise<{
-  cache: number
-  swapTotal: number
-  swapUsed: number
-}> {
-  const none = { cache: 0, swapTotal: 0, swapUsed: 0 }
+/** Fall back to Node's totals when the platform has no usable available-memory breakdown. */
+async function readMemory(platform: NodeJS.Platform): Promise<Memory> {
+  let swap: Swap = { swapTotal: 0, swapUsed: 0 }
   try {
-    if (platform === 'linux') return parseMemInfo(await readFile('/proc/meminfo', 'utf8'))
+    if (platform === 'linux') {
+      const { ram, ...parsedSwap } = parseMemInfo(await readFile('/proc/meminfo', 'utf8'))
+      if (ram) return { ...ram, ...parsedSwap }
+      swap = parsedSwap
+    }
     if (platform === 'darwin')
-      return {
-        cache: 0,
-        ...parseSwapUsage(
-          (await run('sysctl', ['-n', 'vm.swapusage'], { timeout: READ_DEADLINE_MS })).stdout,
-        ),
-      }
+      swap = parseSwapUsage(
+        (await run('sysctl', ['-n', 'vm.swapusage'], { timeout: READ_DEADLINE_MS })).stdout,
+      )
   } catch {
-    /* Optional: `used` still comes from totalmem and freemem. */
+    /* The fallback does not estimate cache. */
   }
-  return none
+  const total = totalmem()
+  const free = Math.min(total, freemem())
+  return { total, free, used: total - free, cache: 0, ...swap }
 }
 
 /** One `ps` pass, or null when `ps` is missing, slow or bigger than we can hold. */
-async function psRows(): Promise<PsRow[] | null> {
+async function psRows(platform: NodeJS.Platform): Promise<PsRow[] | null> {
   try {
-    const { stdout } = await run('ps', ['-axo', 'pid=,ppid=,rss=,time=,etimes=,args='], {
+    const elapsed = platform === 'darwin' ? 'etime' : 'etimes'
+    const { stdout } = await run('ps', ['-axo', `pid=,ppid=,rss=,time=,${elapsed}=,args=`], {
       timeout: READ_DEADLINE_MS,
       maxBuffer: PS_MAX_BYTES,
     })
@@ -276,24 +277,14 @@ export async function sampleTelemetry(sample: TelemetrySample): Promise<MachineT
     .slice(0, TELEMETRY_LIMITS.cores)
     .map((core) => coreCounters(core.times))
   const machineUp = Math.round(uptime())
-  const free = freemem()
-  const whole = totalmem()
-  const extras = await memoryExtras(platform)
-  const rows = await (sample.rows ?? psRows)()
+  const [mem, rows] = await Promise.all([readMemory(platform), sample.rows?.() ?? psRows(platform)])
   const [one = 0, five = 0, fifteen = 0] = loadavg()
   return {
     at,
     uptimeSec: machineUp,
     load: [one, five, fifteen],
     cpu: { perCore },
-    mem: {
-      total: whole,
-      free,
-      used: Math.max(0, whole - free - extras.cache),
-      cache: extras.cache,
-      swapTotal: extras.swapTotal,
-      swapUsed: extras.swapUsed,
-    },
+    mem,
     disk: await readDisk(sample.home, at),
     census: rows === null ? null : census(rows, process.pid, machineUp),
   }

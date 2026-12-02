@@ -74,7 +74,7 @@ export interface MachineTelemetry {
   mem: {
     total: number
     free: number
-    /** Neither free nor reclaimable cache, so `used + cache + free ≈ total`. */
+    /** Linux excludes the kernel's available memory; fallbacks exclude only reported free bytes. */
     used: number
     cache: number
     swapTotal: number
@@ -121,9 +121,8 @@ function proc(v: unknown): TelemetryProc | null {
 
 /**
  * The whole answer, or null: an unparseable sample is an unsupported Host.
- * Absent is not the same as null here — `used`, `cache` and the swap fields
- * default to 0 because the Host always computes them, while `disk` and `census`
- * are null only when the Host knows it could not read them.
+ * A legacy sample without `used` derives it from total, free and cache.
+ * `disk` and `census` are null only when the Host knows it could not read them.
  */
 export function parseMachineTelemetry(v: unknown): MachineTelemetry | null {
   if (!record(v) || !integer(v.at, 0) || !seconds(v.uptimeSec)) return null
@@ -133,11 +132,12 @@ export function parseMachineTelemetry(v: unknown): MachineTelemetry | null {
   const perCore = list(v.cpu.perCore, TELEMETRY_LIMITS.cores, counters)
   if (!perCore) return null
   if (!record(v.mem) || !integer(v.mem.total, 1) || !integer(v.mem.free)) return null
+  const cache = integer(v.mem.cache) ? v.mem.cache : 0
   const mem = {
     total: v.mem.total,
     free: v.mem.free,
-    used: integer(v.mem.used) ? v.mem.used : 0,
-    cache: integer(v.mem.cache) ? v.mem.cache : 0,
+    used: integer(v.mem.used) ? v.mem.used : Math.max(0, v.mem.total - v.mem.free - cache),
+    cache,
     swapTotal: integer(v.mem.swapTotal) ? v.mem.swapTotal : 0,
     swapUsed: integer(v.mem.swapUsed) ? v.mem.swapUsed : 0,
   }

@@ -5,7 +5,6 @@
  * lookup. Pure over the binding's reads; no handler runs here.
  * Living contract: docs/agent-control.md ("Policy and confirmations").
  */
-export { validateOpArgs as argsError } from '@phosphor/shared/ops-cli'
 import type { OpsDenyCode, OpsRunRequest } from '@phosphor/shared/host-protocol-ops'
 import type { CatalogSpec } from '@phosphor/shared/ops-catalog'
 import type {
@@ -28,6 +27,7 @@ import {
   type GovernedAs,
 } from './principals'
 import type { OpsDispatcherDeps } from './ports'
+import { withSelfDefault } from './self-default'
 import type { LaneFacts, OpPrincipal, OpsBinding } from './types'
 
 /** An op the pipeline has resolved and may still refuse. */
@@ -131,6 +131,11 @@ export function resolveTarget(
   const withFacts = (lane: LaneFacts) => (facts ? { ...lane, facts } : lane)
   if (principal.kind === 'agent' && ref === undefined) {
     const own = binding.lanes.resolve(principal.laneRef)
+    if (!own && spec.selfDefault)
+      return {
+        code: 'bad-request',
+        text: 'Cannot resolve the asking lane; name a lane explicitly.',
+      }
     return own ? { self: true, lane: withFacts(own) } : { self: true }
   }
   if (ref === undefined) return { self: false }
@@ -155,7 +160,9 @@ export function judgeOp(
     readonly routed?: boolean
   },
 ): Judged {
-  const { principal, request, spec, target, policy } = input
+  const { principal, spec, target, policy } = input
+  const request =
+    principal.kind === 'agent' ? withSelfDefault(spec, input.request, target.lane) : input.request
   const asking = askingLane(principal, request)
   const sender = spec.name === 'lane.message' ? authenticatedLane(principal) : undefined
   const context = {
@@ -314,7 +321,12 @@ export function refuseOp(
   j: Judged,
 ): Refusal | null {
   // PI_SESSION_ID can only downgrade a CLI caller; never turn it into an agent.
-  if (j.principal.kind === 'local' && j.principal.lane !== undefined) {
+  if (
+    j.principal.kind === 'local' &&
+    j.principal.lane !== undefined &&
+    j.spec.name !== 'help' &&
+    j.spec.name !== 'whoami'
+  ) {
     const lane = j.principal.lane
     const own =
       laneRefArg(j.spec, j.args) === undefined || j.lane?.sessionId === lane || j.lane?.ref === lane
