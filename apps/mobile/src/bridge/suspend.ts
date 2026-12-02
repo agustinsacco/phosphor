@@ -4,7 +4,10 @@ export const SUSPEND_GRACE_MS = 10_000
 export interface SuspendPorts {
   /** Wall clock: the OS may freeze JS in the background, so the timer alone can't be trusted. */
   now(): number
-  /** Close every Host socket and void grant and dial flights and replay state. */
+  /**
+   * Close every Host socket and void grant and dial flights and replay state, keeping each
+   * Host's last-known view (reconnecting) for the realm (`hosts.suspend`).
+   */
   suspend(): void
   /** Probe the kept sockets now; a dead one goes straight to its reconnect path. */
   wake(): void

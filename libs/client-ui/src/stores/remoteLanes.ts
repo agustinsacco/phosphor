@@ -270,6 +270,9 @@ export async function openRemoteLane(hostId: string, laneId: string): Promise<bo
   return navigateToLane({ hostId, laneId })
 }
 
+const firstReadFailed = (s: { snapshotStatus: string }) =>
+  s.snapshotStatus === 'ready' ? {} : { snapshotStatus: 'error' as const }
+
 function acceptSnapshot(hosts: HostsSnapshot): void {
   useRemoteLanesStore.setState((s) => ({
     hosts,
@@ -330,8 +333,8 @@ export function attachRemoteLanesListener(): () => void {
         }
       }
     } catch {
-      if (active) useRemoteLanesStore.setState({ snapshotStatus: 'error' })
-      // Keep the last-known in-memory list during an IPC failure.
+      // A later failure (a phone app in the background) keeps the last-known list as it was.
+      if (active) useRemoteLanesStore.setState(firstReadFailed)
     } finally {
       fetching = false
     }

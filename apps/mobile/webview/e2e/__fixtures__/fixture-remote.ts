@@ -49,6 +49,9 @@ export async function createFixtureRemote() {
     readiness: null,
     lanes: null,
   }
+  // Each directory read and dial waits this long: a phone's Control and tailnet round trips.
+  let latency = 0
+  const network = () => new Promise((resolve) => setTimeout(resolve, latency))
   const host = createFakeHost({
     expectations: { iss: ISSUER, hostId: HOST, owner: OWNER, epoch: 1 },
     id: identity.randomUUID,
@@ -74,9 +77,10 @@ export async function createFixtureRemote() {
   })
   const remote = createRemoteApi({
     platform: 'linux',
-    control: (events) => fixtureControl(events, machine, encodeBase64url(publicKey)),
+    control: (events) => fixtureControl(events, machine, encodeBase64url(publicKey), network),
     socket: async (url) => {
       if (url !== `${ENDPOINT.replace('https', 'wss')}/v1/stream`) throw Error('Wrong endpoint')
+      await network()
       const pair = createLoopbackPair()
       host.attach(pair.server)
       return pair.client
@@ -87,14 +91,16 @@ export async function createFixtureRemote() {
     effects: { save: unsupported, openExternal: unsupported },
   })
   await remote.refresh()
-  return { remote, host }
+  return { remote, host, latency: (ms: number) => (latency = ms) }
 }
 
 function fixtureControl(
   events: Parameters<Parameters<typeof createRemoteApi>[0]['control']>[0],
   machine: MachineView,
   publicKey: string,
+  network: () => Promise<unknown>,
 ): RemoteControl {
+  let owner: string | undefined
   const view = {
     account: {
       status: 'signed-in' as const,
@@ -106,12 +112,21 @@ function fixtureControl(
     view: () => view,
     session: () => ({ clientId: CLIENT }),
     generation: () => 1,
-    refresh: async () => events.invalidate(OWNER),
+    // The first read adopts the owner; later reads keep it, as the native account does.
+    refresh: async () => {
+      if (owner) return
+      owner = OWNER
+      events.invalidate(OWNER)
+    },
     signIn: () => view,
     signOut: unsupported,
     invalidate: unsupported,
     dispose: () => {},
-    machines: async () => ({ ok: true, machines: [machine], serverTime: new Date().toISOString() }),
+    machines: async () => {
+      await network()
+      const serverTime = new Date().toISOString()
+      return { ok: true, machines: [{ ...machine, lastSeenAt: serverTime }], serverTime }
+    },
     lookup: unsupported,
     approve: unsupported,
     rename: unsupported,

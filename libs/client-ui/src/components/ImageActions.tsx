@@ -54,7 +54,7 @@ export function ImageLightboxFrame({
 }: ImageActions & { children: React.ReactNode }): React.JSX.Element {
   if (usePlatform().nativeImageClipboard) return <>{children}</>
   return (
-    <div className="flex h-[92dvh] w-[92vw] flex-col items-center gap-3 pb-[env(safe-area-inset-bottom)] [&>img]:min-h-0 [&>img]:flex-1">
+    <div className="flex h-[92dvh] w-[92vw] flex-col items-center gap-3 pb-[var(--px-safe-bottom)] [&>img]:min-h-0 [&>img]:flex-1">
       {children}
       <ImageLightboxActions onCopy={onCopy} onSave={onSave} />
     </div>

@@ -203,8 +203,10 @@ Changes, Artifacts, Subagents (with the active count and any attention or unknow
 status, as Desktop's Subagents button badges it) and Terminal, then the lane's Session options (the same
 list as Desktop's top bar, [chat](chat.md)), then its shared actions, the same
 list as every Host lane row's menu without Open (see below), then New lane on
-that Host. Beside the title, a lane with a PR shows the shared [PR status button](lanes.md#active-lane-header)
-(a 32px pill with a 44px hit-slop), which opens the PR inspector without opening
+that Host. A lane with a PR shows the shared [PR status button](lanes.md#active-lane-header)
+(a 32px pill with a 44px hit-slop) on a row of its own under the title, so the
+title truncates on its own width and nothing draws over it; a lane with no
+links has no such row. The pill opens the PR inspector without opening
 the lane menu: on a phone a full-height bottom sheet with segmented sections,
 Track and Hide in its overflow sheet and hand-offs that draft into the composer.
 Wide headers use the same control after the title, with Desktop's anchored
@@ -448,7 +450,12 @@ page itself, so nothing pans under the keyboard. A lane, the start page and the
 tab bar end above the home indicator (`--compact-safe-bottom`), and that inset
 gives way while a keyboard covers it (`--compact-keyboard`). A pinned transcript
 stays on its last message as the keyboard opens. Notices span the phone under
-the lane header, below the status bar.
+the lane header, below the status bar. Every rule reads the system insets through
+one token per side (`--px-safe-top`, `-right`, `-bottom`, `-left` in
+`styles/safe-area.css`, each its `env(safe-area-inset-*)`), never `env()` itself.
+The phone app's Android view already pads its WebView by the system bars and
+cutout, so its realm sets the tokens to `0px` and no inset counts twice
+([mobile README](../apps/mobile/README.md#packaged-realm-transport)).
 
 On a phone the composer is the shared card at touch spacing (`client-shell.css`):
 the field, one control row and the readout strip each keep clear space, no
@@ -696,7 +703,13 @@ says what it waits for. Nothing typed then could be sent, so no field takes inpu
   locked (dimmed, `aria-busy`) under the same note, and the lane header holds
   its control buttons. It is never shown as read-only.
 - Landing on a lane before its Host answers shows one loader that names the
-  machine (`Connecting to <machine>…`), not an empty screen.
+  machine (`Connecting to <machine>…`), not an empty screen. That includes a
+  machine the directory lists but the Host snapshot does not have yet: a lane
+  says it is unavailable only after a completed read, the directory's without
+  its machine or its Host's without the lane.
+- A Host read that fails after one succeeded (the phone app's broker answers
+  none in the background) keeps the last-known list; only a first read that
+  fails says the Hosts could not be read.
 - The start screen locks its field under the same note, and its model chip reads
   `Connecting…`. It does not ask to connect a machine that is on its way back.
 
@@ -704,6 +717,16 @@ The first attempt says `Connecting`, a retry `Reconnecting`, in the notes
 and the machine chip alike (`connectingTo` and `connectionLabel` in
 `stores/remoteLanes.ts`). Only a Host that is down replaces
 these with an instruction.
+
+The compact shell (a phone browser, a narrow PWA, the phone app) says it once.
+A slim pill floats under the header while a Host in view (the lane's, the
+listed machine's, or any on Home and the pages) is on its way back, naming it
+(`Reconnecting to <machine>…`, or `… to 2 machines…`), and is gone once it is
+(`CompactReconnecting.tsx`). It appears after a 400 ms beat, so a wake whose
+Hosts answer at once never flashes it, and it moves nothing below it. There the lane composer's note and the
+machine list's note give way to it; the lane header's machine line still reads
+`Reconnecting`. A lane that is not open yet and the start page keep their own
+waiting screens. A wide browser and Desktop keep the notes.
 
 ## Build and deployment
 

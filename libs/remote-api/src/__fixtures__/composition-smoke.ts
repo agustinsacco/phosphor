@@ -18,22 +18,32 @@ const unsupported = () => {
   throw new Error('Unused by this smoke fixture.')
 }
 
-/** No WebCrypto subtle or DOM. The transport, auth metadata and UUIDs are synthetic. */
-export async function compositionSmoke() {
+/**
+ * The neutral adapter over the in-memory fake Host. Dials wait for `dials.hold` while it is set,
+ * so a test can look at the pool between a directory read and the new connection's handshake.
+ */
+export async function fixtureAdapter() {
   let next = 0
   const identity = createNativeIdentity({
     getRandomValues: (bytes) => bytes.fill(++next),
     randomUUID: () => `00000000-0000-4000-8000-${String(++next).padStart(12, '0')}`,
   })
   const { host, machine, publicKey, now, serverTime } = await makeHost(identity)
+  const dials: { hold?: Promise<void>; count: number } = { count: 0 }
   const adapter = createRemoteApi({
     platform: 'linux',
     control(events): RemoteControl {
+      let owner: string | undefined
       return {
         view: () => ({ account: { status: 'signed-out' } }),
         session: () => ({ clientId: CLIENT }),
         generation: () => 1,
-        refresh: async () => events.invalidate(OWNER),
+        // The first read adopts the owner; later reads keep it, as the native account does.
+        refresh: async () => {
+          if (owner) return
+          owner = OWNER
+          events.invalidate(OWNER)
+        },
         signIn: unsupported,
         signOut: unsupported,
         invalidate: unsupported,
@@ -54,6 +64,8 @@ export async function compositionSmoke() {
     },
     socket: async (url) => {
       if (url !== 'wss://remote-api-fixture.tail.ts.net/v1/stream') throw Error('Wrong endpoint')
+      dials.count++
+      await dials.hold
       const pair = createLoopbackPair()
       host.attach(pair.server)
       return pair.client
@@ -63,6 +75,12 @@ export async function compositionSmoke() {
     notifications: { notify: async () => false, attention: async () => {} },
     effects: { save: unsupported, openExternal: unsupported },
   })
+  return { adapter, host, dials, hostId: HOST }
+}
+
+/** No WebCrypto subtle or DOM. The transport, auth metadata and UUIDs are synthetic. */
+export async function compositionSmoke() {
+  const { adapter, host } = await fixtureAdapter()
   try {
     await adapter.refresh()
     const state = await ready(adapter)
@@ -120,7 +138,8 @@ async function makeHost(identity: ReturnType<typeof createNativeIdentity>) {
   return { host, machine, publicKey, now, serverTime }
 }
 
-async function ready(adapter: ReturnType<typeof createRemoteApi>) {
+/** Resolves once the fixture Host's connection is ready. */
+export async function ready(adapter: ReturnType<typeof createRemoteApi>) {
   const deadline = Date.now() + 2000
   while (Date.now() < deadline) {
     const snapshot = (await adapter.api.invoke('hosts:snapshot'))[HOST]

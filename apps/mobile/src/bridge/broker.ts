@@ -137,7 +137,7 @@ function createAuthorityLoop(deps: BrokerDeps, slot: Slot, composed: Composed | 
   }
   const suspension = createSuspension({
     now: deps.now ?? Date.now,
-    suspend: () => composed?.remote.hosts.clear(),
+    suspend: () => composed?.remote.hosts.suspend(),
     wake: () => composed?.remote.hosts.wake(),
     readDirectory,
   })

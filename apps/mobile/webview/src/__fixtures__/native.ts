@@ -21,6 +21,7 @@ export function createNativeEnd(epoch = 1) {
   /** Realm seqs that did not follow the previous one: the broker would refuse everything after. */
   const gaps: number[] = []
   const relay: NativeRelay = {
+    nativeInsets: true,
     post(text) {
       const decoded = decodeRealmMessage(text)
       if (!decoded.ok) throw new Error(`Realm sent an invalid message: ${decoded.reason}`)

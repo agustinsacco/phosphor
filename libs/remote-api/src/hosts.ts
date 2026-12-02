@@ -100,14 +100,50 @@ function refusedDirectory() {
   }
 }
 
+interface Entry {
+  machine: MachineView
+  connection?: Connection
+  cached: HostConnectionSnapshot
+  /** The view a suspension kept, shown until the next connection has answered. */
+  resume?: HostConnectionSnapshot
+}
+
+const answering = (state: HostConnectionSnapshot['state']) =>
+  state === 'connecting' || state === 'reconnecting'
+
+/**
+ * A Host's view: its connection's, except that after a suspension the last-known view (marked
+ * reconnecting) stays until the new connection has answered, so its lanes never read as gone.
+ */
+function hostView(entry: Entry): HostConnectionSnapshot {
+  const live = entry.connection?.snapshot()
+  if (live && entry.resume && !answering(live.state)) entry.resume = undefined
+  if (live && !entry.resume) return live
+  return structuredClone(entry.resume ?? entry.cached)
+}
+
+/** Every socket closes; each Host keeps its last-known view, reconnecting. */
+function keepLastKnown(entries: Map<string, Entry>) {
+  for (const entry of entries.values()) {
+    const last = hostView(entry)
+    entry.connection?.close()
+    entry.connection = undefined
+    entry.cached = entry.resume = { ...last, state: 'reconnecting' }
+  }
+}
+
+/** Every socket closes and every Host is forgotten: another owner, or none. */
+function forgetHosts(entries: Map<string, Entry>, brainRights: Map<string, unknown>) {
+  for (const entry of entries.values()) entry.connection?.close()
+  entries.clear()
+  brainRights.clear()
+}
+
 /** Directory, grants and connections belong to exactly one in-memory cookie generation. */
 export function createBrowserHosts(ports: HostPorts) {
   const { identity, hash } = ports
   const now = ports.now ?? Date.now
-  const entries = new Map<
-    string,
-    { machine: MachineView; connection?: Connection; cached: HostConnectionSnapshot }
-  >()
+  const entries = new Map<string, Entry>()
   const brainRights = new Map<string, readonly BrainAccess[]>()
   const grants = new Map<string, GrantIssueResponse>()
   const flights = new Map<string, { promise: Promise<GrantIssueResponse>; token: object }>()
@@ -116,17 +152,19 @@ export function createBrowserHosts(ports: HostPorts) {
     offset = 0,
     stopped = false
   let directoryReady = false,
-    directoryAt = 0
+    directoryAt = 0,
+    suspended = false
   const changed = () =>
     queueMicrotask(() => {
       if (!stopped) ports.changed()
     })
-  function clear() {
+  /** Voids every socket, grant and dial flight. A suspension keeps each Host's last view. */
+  function clear(suspend = false) {
     generation++
     sequence++
-    for (const entry of entries.values()) entry.connection?.close()
-    entries.clear()
-    brainRights.clear()
+    suspended = suspend
+    if (suspend) keepLastKnown(entries)
+    else forgetHosts(entries, brainRights)
     directoryReady = false
     grants.clear()
     flights.clear()
@@ -135,7 +173,7 @@ export function createBrowserHosts(ports: HostPorts) {
   function drop(hostId: string) {
     const entry = entries.get(hostId)
     entry?.connection?.close()
-    if (entry) entry.connection = undefined
+    if (entry) entry.connection = entry.resume = undefined
     forgetGrant(hostId)
   }
   function forgetGrant(hostId: string) {
@@ -183,7 +221,8 @@ export function createBrowserHosts(ports: HostPorts) {
     return promise
   }
   function reconcile() {
-    if (stopped || !ports.control.session()) return
+    // Suspended: no dial, and no heartbeat read before the sleep marks a Host down.
+    if (stopped || suspended || !ports.control.session()) return
     for (const [hostId, entry] of entries) {
       if (entry.connection && now() - directoryAt > 2 * DIRECTORY_POLL_MS) continue
       const up = machineStatus(entry.machine, now(), offset) === 'up'
@@ -231,6 +270,7 @@ export function createBrowserHosts(ports: HostPorts) {
       return refusedDirectory()
     }
     directoryReady = true
+    suspended = false
     directoryAt = now()
     for (const id of entries.keys())
       if (!result.machines.some((m) => m.id === id)) {
@@ -274,7 +314,13 @@ export function createBrowserHosts(ports: HostPorts) {
     refresh,
     directoryReady: () => directoryReady,
     reconcile,
-    clear,
+    clear: () => clear(),
+    /**
+     * The app went to the background (the phone broker, after its grace): `clear`, except that
+     * each Host keeps its last-known view, reconnecting, until a fresh directory read and its
+     * new connection's answer. The same owner's lanes stay listed and open lanes stay adopted.
+     */
+    suspend: () => clear(true),
     connection: (id: string) => entries.get(id)?.connection,
     grantFor(id: string): Promise<GrantIssueResponse> {
       const entry = entries.get(id)
@@ -309,12 +355,7 @@ export function createBrowserHosts(ports: HostPorts) {
     },
     snapshot(): HostsSnapshot {
       const clientId = ports.control.session()?.clientId
-      return Object.fromEntries(
-        [...entries].map(([id, e]) => [
-          id,
-          project(e.connection?.snapshot() ?? structuredClone(e.cached), clientId),
-        ]),
-      )
+      return Object.fromEntries([...entries].map(([id, e]) => [id, project(hostView(e), clientId)]))
     },
     dispose() {
       stopped = true

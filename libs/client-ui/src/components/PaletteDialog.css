@@ -58,8 +58,8 @@
   flex-direction: column;
   border: none;
   border-radius: 0;
-  padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-top: var(--px-safe-top);
+  padding-bottom: var(--px-safe-bottom);
 }
 .palette-overlay[data-compact-sheet] .palette-results {
   flex: 1;

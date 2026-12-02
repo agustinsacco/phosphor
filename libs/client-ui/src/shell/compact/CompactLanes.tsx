@@ -138,6 +138,7 @@ function MachineLaneList({
     (host.state === 'ready' || hostReconnecting(host.state)) &&
     host.capabilities.includes('sessions.read')
   const lanes = readable ? host.lanes : []
+  const compact = usePlatform().formFactor === 'compact'
   // Before the first snapshot the Host is unknown, not down: skeletons, as in the sidebar.
   const firstLoad = useRemoteLanesStore((s) => !host && s.snapshotStatus === 'loading')
   return (
@@ -145,7 +146,8 @@ function MachineLaneList({
       <h2 className="font-semibold">
         {machine.label} · {connectionLabel(host?.state)}
       </h2>
-      {hostReconnecting(host?.state) && (
+      {/* A phone says it once, under its header (CompactReconnecting). */}
+      {hostReconnecting(host?.state) && !compact && (
         <WaitingNote>{connectingTo(machine.id, host?.state)}</WaitingNote>
       )}
       {firstLoad ? (

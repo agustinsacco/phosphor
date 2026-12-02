@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import { MOBILE_BRIDGE_UPDATE } from '@phosphor/shared/mobile-bridge'
 import { realmBack } from './src/back'
+import { leaveInsetsToNative } from './src/insets'
 import { reportRealmTheme } from './src/realm-theme'
 import { nativeRelay } from './src/relay'
 import { createRealmStub } from './src/stub'
@@ -26,6 +27,7 @@ function forgetOwner() {
 async function boot(): Promise<void> {
   const relay = nativeRelay()
   if (!relay) throw new Error('No native relay')
+  if (relay.nativeInsets) leaveInsetsToNative()
   const stub = createRealmStub(connectRealmWire(relay), {
     back: () => realmBack(() => dismissTopLayer()),
     authorityChanged: forgetOwner,

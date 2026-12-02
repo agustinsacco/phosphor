@@ -2,6 +2,8 @@
 export interface NativeRelay {
   post(text: string): void
   onMessage(listener: (text: string) => void): () => void
+  /** The native view pads the WebView by the system insets (Android); iOS's is edge to edge. */
+  nativeInsets: boolean
 }
 
 type AndroidRelay = {
@@ -23,6 +25,7 @@ export function nativeRelay(page: RelayWindow = window): NativeRelay | null {
   const android = page.PhosphorRealm
   if (android) {
     return {
+      nativeInsets: true,
       post: (text) => android.postMessage(text),
       onMessage(listener) {
         const receive = (event: { data: unknown }) => {
@@ -36,6 +39,7 @@ export function nativeRelay(page: RelayWindow = window): NativeRelay | null {
   const ios = page.webkit?.messageHandlers?.PhosphorRealm
   if (!ios) return null
   return {
+    nativeInsets: false,
     post: (text) => ios.postMessage(text),
     onMessage(listener) {
       const receive = (event: Event) => {
