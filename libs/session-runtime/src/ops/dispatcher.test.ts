@@ -340,6 +340,38 @@ describe('confirmations', () => {
     expect(h.calls.audit.map((r) => r.decision)).toEqual(['approved', 'denied-policy'])
   })
 
+  it('asks a machine writing into another lane’s checkout, naming the lane and the path', async () => {
+    const h = createHarness({ policy: { machineOps: 'all' } })
+    const resolve = h.binding.lanes.resolve
+    // Like the Host's store, resolving a path or a name as a lane id throws.
+    Object.assign(h.binding.lanes, {
+      resolve: (ref: string) => {
+        if (!ref.startsWith('local/session:')) throw new TypeError(`Not a lane id: ${ref}`)
+        return resolve(ref)
+      },
+    })
+    const asks = [
+      [
+        { op: 'files.create', args: { target: OTHER, path: 'notes.md', content: 'x' } },
+        ['notes.md'],
+      ],
+      [{ op: 'files.mkdir', args: { target: OTHER, path: 'docs' } }, ['docs']],
+      [{ op: 'files.rename', args: { target: OTHER, from: 'a.md', to: 'b.md' } }, ['a.md', 'b.md']],
+    ] as const
+    for (const [request, resource] of asks) {
+      const asked = await h.run(machine(), { ...request, reason: 'write notes' })
+      expect(asked).toMatchObject({ status: 'confirm' })
+      expect(h.calls.created.at(-1)?.items).toEqual([
+        {
+          hostId: null,
+          op: request.op,
+          ids: [OTHER, ...resource],
+          labels: ['Other', ...resource],
+        },
+      ])
+    }
+  })
+
   it('serves confirm.status only to the principal that asked', async () => {
     const h = createHarness()
     const asked = await h.run(local(), { op: 'archive.purge', args: { ids: ['a'] } })
