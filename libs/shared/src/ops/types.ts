@@ -51,6 +51,8 @@ export interface OpSpec<A extends OpArgs = OpArgs, S = unknown> {
   readonly positional?: readonly (keyof A & string)[]
   /** Which argument identifies the lane (instead of the legacy ref/lane fallback). */
   readonly laneArg?: 'target' | 'ref' | 'lane'
+  /** The lane selector is required unless the local agent defaults it to its own lane. */
+  readonly selfDefault?: 'target' | 'ref'
   readonly tier: OpTier | ((a: A, c: OpContext) => OpTier)
   readonly scope: OpScope | ((a: A, c: OpContext) => OpScope)
   readonly applies: OpApplies

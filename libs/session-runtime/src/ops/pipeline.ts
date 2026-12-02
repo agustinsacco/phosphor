@@ -20,7 +20,6 @@ import type { UndoRecord } from './audit'
 import type { LaneDeferredQueue } from './deferred'
 import { askingLanePending, placeDeferred, reloadPlan } from './pipeline-deferred'
 import {
-  argsError,
   availability,
   judgeOp,
   laneRefArg,
@@ -39,6 +38,7 @@ import { clipBytes } from './route-result'
 import { createRouteBatches, type RouteBatches } from './route-batch'
 import { builtinHandlers, confirmItems, OpRefusal } from './builtins'
 import { REDEMPTION } from './confirm-message'
+import { explicitLaneRequired, validateLocalLaneArgs } from './self-default'
 import type { OpRunContext, OpsDispatcherDeps } from './ports'
 import type { OpHandler, OpHandlerResult, OpPrincipal, OpsBinding, OpDeadline } from './types'
 
@@ -274,6 +274,8 @@ async function executeRouted(
     if (resolved === 'self') return null
     if ('code' in resolved) return refuse(env, j, resolved)
   }
+  const missing = explicitLaneRequired(j.spec, j.request)
+  if (missing) return denied('bad-request', missing)
   const blocked = confirm ? await redeem(env, j, confirm) : null
   if (blocked) return blocked
   const routed = await routeOp(
@@ -304,7 +306,7 @@ async function execute(
 ): Promise<OpOutcome> {
   const spec = env.specs.get(request.op)
   if (!spec) return denied('unsupported', `Unknown operation ${request.op}. Run phosphor help.`)
-  const invalid = argsError(spec, request.args)
+  const invalid = validateLocalLaneArgs(spec, request, principal)
   if (invalid) return denied('bad-request', `${spec.name}: ${invalid}`)
   const { policy } = await env.binding.policy.read()
   const selection = routeSelection(

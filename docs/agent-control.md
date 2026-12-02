@@ -66,7 +66,7 @@ Waits don't block the control queue. The owner accepts one active wait per askin
 
 ## Git and worktrees
 
-Host workspace ops use `--target <lane-ref>` for the checkout. A Git revision or a pull-request `ref` is not a lane selector. For example, `git show HEAD README.md --target <lane-ref>` reads a file at a revision; `git diff --target <lane-ref> --path README.md` reads a paged working-tree diff for one file. `git.branches` and `git.worktrees` also page; use `git.status` to inspect changes before a write.
+Host workspace ops use `--target <lane-ref>` for the checkout. An authenticated local lane tool can omit it for `files.*`, `git.*` and `pr.list/status/detail` to use its own lane. It can also omit the lane ref for `lane read`, `lane tree` and `lane export`. The terminal and remote calls require an explicit selector. The owner binds a defaulted write and any approval or Undo to the resolved lane. A Git revision or a pull-request `ref` is not a lane selector. For example, `git show HEAD README.md --target <lane-ref>` reads a file at a revision; `git diff --target <lane-ref> --path README.md` reads a paged working-tree diff for one file. `git.branches` and `git.worktrees` also page; use `git.status` to inspect changes before a write.
 
 `files.search <query> --target <lane-ref>` is a literal search inside that lane's root under the file guards. It returns paged, untrusted `path | line | snippet` rows.
 

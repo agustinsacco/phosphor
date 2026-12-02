@@ -542,6 +542,9 @@ The request is `{op, args, reason?, actor?, confirm?, batch?, page?, limit?}` wi
 keys. `op` is one to three dot-separated camelCase words, at most 64 characters.
 `page` is an opaque cursor; `limit`, when supplied, is an integer in 1–100.
 `actor: {kind: 'agent', lane?, title?}` is attribution and only ever a downgrade.
+A local lane tool can omit the supported self selectors; the owner resolves them
+before execution. `ops.run` over Host connections still requires the explicit
+selectors for those operations. No attribution field supplies a default.
 The first submission of an asked op answers `{status: 'confirm', confirmId, digest,
 title, message, items, expiresAt}` and runs nothing; the run submission carries
 `confirm: {confirmId, digest}`. A batch the origin fans out to several Hosts names

@@ -129,6 +129,9 @@ export function renderHelp(
     opUsage(spec),
     spec.summary + (tierNotes ? note(spec) : ''),
     `Options: ${options(spec)}`,
+    ...(spec.selfDefault
+      ? ['Only a local lane tool can omit the lane selector to use its own lane.']
+      : []),
     ...(spec.name === 'lane.read' ? ['Defaults: --part summary, --messages 20.'] : []),
     ...(spec.name === 'service.update'
       ? ['Also: phosphor service.update. Top-level phosphor update is the installer.']
