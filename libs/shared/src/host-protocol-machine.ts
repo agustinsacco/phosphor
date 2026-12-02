@@ -2,6 +2,7 @@ import type { ClaudeUsageSnapshotResult, ClaudeUsageWindow } from './models'
 import type { ThinkingLevelMap } from './rpc'
 import { parseModelCost, parseModelThinkingLevelMap } from './host-protocol-machine/model-fields'
 import { repositoryId as isRepositoryId } from './machine-settings-fields'
+import { SKILL_FILES_LIMIT, type SkillFileEntry } from './skills'
 import {
   parseMachineModelDefaults,
   type MachineModelDefaults,
@@ -36,6 +37,8 @@ export interface MachineSkill {
   name: string
   description: string
   scope: 'user' | 'project'
+  /** What Export copies, relative to the skill folder. Hosts before 0.2.128 omit it. */
+  files?: SkillFileEntry[]
 }
 export type SkillReadResult =
   { binary: true; size: number } | { binary: false; size: number; content: string }
@@ -210,7 +213,18 @@ export function parseMachineSkills(v: unknown): MachineSkill[] | null {
       (s.scope !== 'user' && s.scope !== 'project')
     )
       return null
-    out.push({ name: s.name, description: s.description, scope: s.scope })
+    const files = s.files === undefined ? undefined : parseSkillFiles(s.files)
+    if (files === null) return null
+    out.push({ name: s.name, description: s.description, scope: s.scope, ...(files && { files }) })
+  }
+  return out
+}
+function parseSkillFiles(v: unknown): SkillFileEntry[] | null {
+  if (!Array.isArray(v) || v.length > SKILL_FILES_LIMIT) return null
+  const out: SkillFileEntry[] = []
+  for (const f of v) {
+    if (!machineRecord(f) || !isSkillFile(f.path) || !size(f.size)) return null
+    out.push({ path: f.path, size: f.size })
   }
   return out
 }

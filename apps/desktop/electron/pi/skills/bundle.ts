@@ -1,18 +1,15 @@
 /** Shared bundle access policy and the single known-directory registry. */
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import { piAgentDir } from '../pi-paths'
 import { writeZipStore, type ZipEntry } from '@phosphor/session-runtime/skills/zip'
 import type { SkillFileEntry, SkillProvenance } from '@shared/skills'
-import {
-  isSkippedSkillFolder,
-  LEGACY_SKILL_SIDECAR,
-  SKILL_SIDECAR,
-} from '@shared/host-protocol-skill-share'
+import { LEGACY_SKILL_SIDECAR, SKILL_SIDECAR } from '@shared/host-protocol-skill-share'
 
 export { LEGACY_SKILL_SIDECAR, SKILL_SIDECAR }
 
-import { MAX_BUNDLE_FILES, MAX_TEXT_FILE_BYTES } from '@phosphor/session-runtime/skills/limits'
+import { listSkillFiles } from '@phosphor/session-runtime/skills/bundle-files'
+import { MAX_TEXT_FILE_BYTES } from '@phosphor/session-runtime/skills/limits'
 
 /**
  * Dirs the last resolution produced. Every read/write/delete checks its
@@ -86,41 +83,6 @@ export async function readSidecar(dir: string): Promise<SkillProvenance | undefi
   return undefined
 }
 
-export async function walkBundle(
-  dir: string,
-  prefix = '',
-  budget = { left: MAX_BUNDLE_FILES },
-): Promise<SkillFileEntry[]> {
-  let entries
-  try {
-    entries = await readdir(join(dir, prefix), { withFileTypes: true })
-  } catch {
-    return []
-  }
-  const files: SkillFileEntry[] = []
-  const sorted = entries.sort((a, b) => a.name.localeCompare(b.name))
-  // Files before subdirectories, so SKILL.md leads its bundle in the UI.
-  for (const entry of sorted) {
-    if (budget.left <= 0) break
-    if (!entry.isFile() || entry.name === SKILL_SIDECAR || entry.name === LEGACY_SKILL_SIDECAR)
-      continue
-    const rel = prefix ? `${prefix}/${entry.name}` : entry.name
-    budget.left -= 1
-    try {
-      files.push({ path: rel, size: (await stat(join(dir, rel))).size })
-    } catch {
-      // raced away
-    }
-  }
-  for (const entry of sorted) {
-    if (budget.left <= 0) break
-    if (!entry.isDirectory() || isSkippedSkillFolder(entry.name)) continue
-    const rel = prefix ? `${prefix}/${entry.name}` : entry.name
-    files.push(...(await walkBundle(dir, rel, budget)))
-  }
-  return files
-}
-
 /** Read one file of a known skill bundle for display/editing. */
 export async function readSkillFileEntry(
   dir: string,
@@ -144,7 +106,7 @@ export function requireKnownPath(dir: string, rel: string): string {
 /** Zip a bundle for export. The provenance sidecar stays behind. */
 export async function buildSkillZip(dir: string): Promise<{ fileName: string; data: Buffer }> {
   const base = requireKnownSkillDir(dir)
-  const files = await walkBundle(base)
+  const files = await listSkillFiles(base)
   const name = basename(base)
   const entries: ZipEntry[] = []
   for (const file of files) {

@@ -752,6 +752,10 @@
       "types": "./src/host-local/repository-id.ts",
       "default": "./src/host-local/repository-id.ts"
     },
+    "./skills/bundle-files": {
+      "types": "./src/skills/bundle-files.ts",
+      "default": "./src/skills/bundle-files.ts"
+    },
     "./skills/catalog": {
       "types": "./src/skills/catalog.ts",
       "default": "./src/skills/catalog.ts"
