@@ -23,6 +23,10 @@ function under(files: readonly string[], path: string): string[] {
     : files.filter((f) => f === folder || f.startsWith(`${folder}/`))
 }
 
+/** The Host answers every refused path, missing entry or filesystem error as `bad-request`. */
+const WRITE_REFUSED =
+  'Phosphor refused that path. It must be relative, inside the lane’s folder and through real folders (no symlinks); the file to change, or the new entry’s parent folder, must exist. Check it with phosphor files list.'
+
 /**
  * Files in a lane's folder, read and changed through the Host's own file
  * feature and writes, so the same path guards and size limits apply.
@@ -33,7 +37,8 @@ export function fileHandlers(deps: DaemonHandlerDeps): Readonly<Record<string, O
   const write = async (laneId: string, change: FileWriteOp, done: string) => {
     if (!deps.writes) throw new OpRefusal('unavailable', 'This machine does not change files yet.')
     const outcome = await deps.writes.execute(laneId, change)
-    if (!outcome.ok) throw refusal(outcome.code)
+    if (!outcome.ok)
+      throw refusal(outcome.code, outcome.code === 'bad-request' ? WRITE_REFUSED : undefined)
     return { text: done, ...(outcome.data !== undefined ? { data: outcome.data } : {}) }
   }
   return {
