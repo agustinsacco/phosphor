@@ -179,6 +179,19 @@ it.each(['git.merge', 'git.updateFromMain'])(
   },
 )
 
+it('says why a branch rename did nothing: a name Phosphor refuses, or one that is taken', async () => {
+  const f = fixture()
+  await expect(f.run('git.renameBranch', { from: 'main', to: '_topic' })).rejects.toMatchObject({
+    code: 'bad-request',
+    message: expect.stringContaining('start with a letter or digit'),
+  })
+  git(f.root, 'branch', 'other')
+  await expect(f.run('git.renameBranch', { from: 'main', to: 'other' })).rejects.toMatchObject({
+    message: expect.stringContaining('that name is taken'),
+  })
+  expect(git(f.root, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('main')
+})
+
 it('refuses a checkout over uncommitted changes instead of reporting success', async () => {
   const f = fixture()
   git(f.root, 'branch', 'side')
