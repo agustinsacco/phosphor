@@ -54,6 +54,8 @@ Agents must not access credentials, sign in, or change agent policy or routine t
 
 ## Lane coordination
 
+The bundled [Phosphor skill](../libs/pi-extensions/skills/phosphor/SKILL.md) gives the delegation recipe: `hosts`, `folder list --host X`, `lane create` with a prompt and reason, `job status` on that Host, and `lane wait` followed by `lane read --part messages --last 3` on the returned ref. Wait is an activity check, not a reply.
+
 Use `lane message <ref> <text>` (or pass the text in the tool's separate `content` field) to queue a prompt on a running Host lane. `--mode` defaults to `follow-up`; `steer` goes through the same prompt queue. The destination accepts an authenticated local agent lane or a remote machine naming a lane on that same authenticated machine. Plain CLI and app surface callers cannot use it; people send normal prompts. The recorded creator lane can message at lane tier; any other sender is destructive-tier and asks. The destination refuses a held lane, a lane needing input, or a changed control fence. It never takes control, resumes a stopped lane for you or answers a dialog. The recipient sees escaped `<phosphor-agent-message from="host:…/lane:…" authority="none">` text. Acceptance means queued, not answered.
 
 `lane wait <ref>` is a read subject to normal admission, not to the target's controller or creator. Neither command targets the asking lane. The wait follows activity events and returns `state`, `reason` and `summary` (an untrusted last assistant excerpt of up to 768 UTF-8 bytes, or `null`). The excerpt is not tied to a sent message.
