@@ -71,6 +71,22 @@ describe('broker lifecycle: fences and background suspension', () => {
     expect(world.sockets.length).toBe(dialed + 1)
   })
 
+  it('a suspension keeps the last-known Host for the realm, reconnecting, until it is back', async () => {
+    const { world, realm } = await connected()
+    const gate = deferred<void>()
+    world.control.gate = gate.promise
+    world.setActive(false)
+    world.clock.now += SUSPEND_GRACE_MS + 1000
+    world.setActive(true)
+    // The directory read is still on its way: the realm keeps what it showed, marked stale.
+    const kept = await realm.invoke('hosts:snapshot')
+    expect(kept.type === 'result' && kept.status === 'ok' && kept.value).toMatchObject({
+      [world.t.machine.id]: { state: 'reconnecting' },
+    })
+    gate.resolve()
+    await readyHost(world, realm)
+  })
+
   it('a socket that died in the grace is not redialed in the background, then reconnects', async () => {
     const { world, realm } = await connected()
     const dialed = world.sockets.length
