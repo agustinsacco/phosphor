@@ -61,6 +61,7 @@ export const lanes = [
       ref: optional(ref),
       part: optional(choice('summary', 'messages', 'artifacts', 'prs', 'debug')),
       messages: optional(count(50)),
+      last: optional(count(50)),
     }),
     { ...selfRead, ...paged },
   ),

@@ -6,8 +6,9 @@ import {
   pageInventory,
   dataResult,
   pageOffset,
-  pageLimit,
+  messageWindow,
   rowTime,
+  type LaneReadArgs,
 } from '@phosphor/session-runtime/ops/results'
 
 import { matchesLaneState, type LaneActivity } from '@phosphor/shared/host-protocol'
@@ -53,15 +54,19 @@ export const conversationHandlers = {
     })
   }),
   'folder.list': op(async (_, c) => pageInventory(await projectFolders(), c, { path: (p) => p })),
-  'lane.read': op<{ part?: string; messages?: number }>(async ({ part, messages = 20 }, c) => {
+  'lane.read': op<LaneReadArgs>(async (args, c) => {
     const l = targetLane(c)
-    if (part === 'messages')
-      return pageInventory(
-        await (await import('../pi/session-scanner')).readSavedTranscript(lanePath(c)),
-        c,
-        fields('role', 'content'),
-        { limit: pageLimit(c, messages), surface: { limit: messages, shrink: true } },
-      )
+    const { part } = args
+    if (part === 'messages') {
+      const messages = await (
+        await import('../pi/session-scanner')
+      ).readSavedTranscript(lanePath(c))
+      const { rows, count, limit } = messageWindow(messages, args, c)
+      return pageInventory(rows, c, fields('role', 'content'), {
+        limit,
+        surface: { limit: count, shrink: true },
+      })
+    }
     if (part === 'artifacts')
       return pageInventory(
         (await listings()).filter((a) => a.sessionFile === lanePath(c)),

@@ -137,7 +137,11 @@ export function renderHelp(
     ...(spec.selfDefault
       ? ['Only a local lane tool can omit the lane selector to use its own lane.']
       : []),
-    ...(spec.name === 'lane.read' ? ['Defaults: --part summary, --messages 20.'] : []),
+    ...(spec.name === 'lane.read'
+      ? [
+          'Defaults: --part summary, --messages 20. Use --part messages --last <1–50> for the newest messages.',
+        ]
+      : []),
     ...(spec.name === 'service.update'
       ? ['Also: phosphor service.update. Top-level phosphor update is the installer.']
       : []),

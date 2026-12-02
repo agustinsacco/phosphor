@@ -545,6 +545,8 @@ keys. `op` is one to three dot-separated camelCase words, at most 64 characters.
 A local lane tool can omit the supported self selectors; the owner resolves them
 before execution. `ops.run` over Host connections still requires the explicit
 selectors for those operations. No attribution field supplies a default.
+For `lane.read` with `args.part: 'messages'`, optional `args.last` selects the
+newest 1–50 messages before paging. Omit it for owners without tail support.
 The first submission of an asked op answers `{status: 'confirm', confirmId, digest,
 title, message, items, expiresAt}` and runs nothing; the run submission carries
 `confirm: {confirmId, digest}`. A batch the origin fans out to several Hosts names
