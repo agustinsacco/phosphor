@@ -34,11 +34,19 @@ import {
 import { LANE_CREATING_OPS, type OpLimits } from './limits'
 import { policyVerdict } from './policy'
 import { askingSession, confirmOrigin, isUnattended, jobOwner } from './principals'
-import { laneHostConflict, routeOp, routeRefusal, routeSelection, routeTargets } from './route'
+import {
+  laneHostConflict,
+  loneSelf,
+  routeOp,
+  routeRefusal,
+  routeSelection,
+  routeTargets,
+} from './route'
 import { clipBytes } from './route-result'
 import { createRouteBatches, type RouteBatches } from './route-batch'
 import { builtinHandlers, confirmItems, OpRefusal } from './builtins'
 import { REDEMPTION } from './confirm-message'
+import { selectDestructiveTargets } from './destructive-targets'
 import type { OpRunContext, OpsDispatcherDeps } from './ports'
 import type { OpHandler, OpHandlerResult, OpPrincipal, OpsBinding, OpDeadline } from './types'
 
@@ -260,7 +268,10 @@ async function executeRouted(
 ): Promise<OpOutcome | null> {
   const j = judgeOp(env.binding, { ...input, target: { self: false }, routed: true })
   const refusal = routeRefusal(env.binding, env.limits, j)
-  if (refusal) return refuse(env, j, refusal)
+  if (refusal) {
+    const self = await loneSelf(env.deps, selection, budget) // It runs here, judged as local.
+    return self === 'here' ? null : refuse(env, j, self ?? refusal)
+  }
   const confirm = j.request.confirm
   // A pending batch already holds the approved machines. A qualified ref still
   // has to agree with an explicitly named host before we redeem the approval.
@@ -353,24 +364,6 @@ async function execute(
     if (pending) return pending
   }
   return perform(env, j, verdict.kind === 'ask' ? 'approved' : 'allowed', extras.signal)
-}
-
-async function selectDestructiveTargets(deps: OpsDispatcherDeps, j: Judged, signal?: AbortSignal) {
-  if (j.spec.name === 'archive.purge' && j.args.all === true && deps.archiveIds) {
-    const { all: _all, ...rest } = j.args
-    return { ...j, args: { ...rest, ids: await deps.archiveIds() } }
-  }
-  if (
-    j.spec.name === 'maintenance.run' &&
-    typeof j.args.plan === 'string' &&
-    deps.maintenanceTargets
-  ) {
-    return {
-      ...j,
-      args: { ...j.args, targets: await deps.maintenanceTargets(j.args.plan, signal) },
-    }
-  }
-  return j
 }
 
 export function createOpPipeline(

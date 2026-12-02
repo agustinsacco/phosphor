@@ -137,6 +137,17 @@ export async function routeTargets(
   return resolved.hosts
 }
 
+/** After a remote refusal: `here` when a lone `--host` names this machine, a lane-host conflict, or null. */
+export async function loneSelf(
+  deps: Pick<OpsDispatcherDeps, 'hosts'>,
+  selection: { hosts: readonly string[] | 'all'; laneHost?: string; local?: boolean },
+  budget: OpDeadline,
+): Promise<'here' | Refusal | null> {
+  if (selection.hosts === 'all' || selection.hosts.length !== 1) return null
+  if ((await routeTargets(deps, selection.hosts, budget)) !== 'self') return null
+  return laneHostConflict(selection.laneHost, 'self', selection.local) ?? 'here'
+}
+
 /** The request each target receives: attribution only, never authority, and never the caller's confirm. */
 function forwarded(j: Judged, batch?: OpsBatchRef): OpsRunRequest {
   const title = j.askingTitle

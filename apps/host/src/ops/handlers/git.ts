@@ -32,6 +32,32 @@ async function prsUnavailable(cwd: string): Promise<OpRefusal> {
   )
 }
 
+/** The Host's git feature keeps Git's output private; name a folder outside any checkout. */
+function checkoutCaller(deps: DaemonHandlerDeps) {
+  return async (laneId: string, method: string, params: object, signal?: AbortSignal) => {
+    try {
+      return await laneCall(deps.lanes, method, { laneId, ...params }, signal)
+    } catch (error) {
+      if (!(error instanceof OpRefusal) || error.code !== 'unavailable') throw error
+      const cwd = await laneRoot(deps, laneId).catch(() => null)
+      return cwd === null ? Promise.reject(error) : checkoutRefusal(cwd, error)
+    }
+  }
+}
+
+async function listPrs(deps: DaemonHandlerDeps, lane: { cwd: string; repositoryId: string }) {
+  const prs = (await laneCall(deps.lanes, 'github.prs', {
+    repositoryId: lane.repositoryId,
+  })) as GhRepoPullRequests | null
+  if (prs === null) throw await prsUnavailable(lane.cwd)
+  const result = dataResult(prs)
+  if (typeof prs.byBranch !== 'object' || Object.keys(prs.byBranch).length > 0) return result
+  return {
+    ...result,
+    text: prs.complete ? NO_PRS : `${NO_PRS} Some branches could not be checked.`,
+  }
+}
+
 /**
  * Git and pull request reads for a lane's checkout, through the
  * Host's git and GitHub features. `git.info` is the lane's own summary.
@@ -45,21 +71,7 @@ export function gitHandlers(deps: DaemonHandlerDeps): Readonly<Record<string, Op
   }
   const call = async (method: string, params: unknown) =>
     dataResult(await laneCall(deps.lanes, method, params))
-  // The Host's git feature keeps Git's output private; name a folder outside any checkout.
-  const checkoutCall = async (
-    laneId: string,
-    method: string,
-    params: object,
-    signal?: AbortSignal,
-  ) => {
-    try {
-      return await laneCall(deps.lanes, method, { laneId, ...params }, signal)
-    } catch (error) {
-      if (!(error instanceof OpRefusal) || error.code !== 'unavailable') throw error
-      const cwd = await laneRoot(deps, laneId).catch(() => null)
-      return cwd === null ? Promise.reject(error) : checkoutRefusal(cwd, error)
-    }
-  }
+  const checkoutCall = checkoutCaller(deps)
   return {
     ...gitMutationHandlers(deps),
     ...worktreeHandlers(deps),
@@ -112,19 +124,7 @@ export function gitHandlers(deps: DaemonHandlerDeps): Readonly<Record<string, Op
     'git.show': op<{ ref: string; path: string }>(async ({ ref, path }, ctx) =>
       dataResult(await checkoutCall(targetLane(ctx).laneId, 'git.show', { path, ref })),
     ),
-    'pr.list': op(async (_a, ctx) => {
-      const lane = summary(ctx)
-      const prs = (await laneCall(deps.lanes, 'github.prs', {
-        repositoryId: lane.repositoryId,
-      })) as GhRepoPullRequests | null
-      if (prs === null) throw await prsUnavailable(lane.cwd)
-      const result = dataResult(prs)
-      if (typeof prs.byBranch !== 'object' || Object.keys(prs.byBranch).length > 0) return result
-      return {
-        ...result,
-        text: prs.complete ? NO_PRS : `${NO_PRS} Some branches could not be checked.`,
-      }
-    }),
+    'pr.list': op((_a, ctx) => listPrs(deps, summary(ctx))),
     'pr.status': op<{ refs: string[] }>(({ refs }, ctx) => {
       targetLane(ctx)
       if (refs.length > PR_SUMMARY_BATCH_SIZE)
