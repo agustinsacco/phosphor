@@ -100,6 +100,35 @@ describe('in-band answers', () => {
     expect(await run('lane.tree', { ref: OTHER })).toMatchObject({ code: 'unsupported' })
   })
 
+  it('logs a dispatch failure’s name, message and first frames, never its args', async () => {
+    const failing = createHarness().deps.confirms
+    const h = createHarness({
+      confirms: {
+        ...failing,
+        create: async () => {
+          throw new TypeError('Not a lane id: notes.md')
+        },
+      },
+    })
+    const result = await h.tool({
+      op: 'archive.purge',
+      args: { ids: ['secret-archive'] },
+    })
+    expect(result).toMatchObject({ status: 'denied', code: 'unavailable' })
+    const entry = h.calls.log.find((l) => l.message === 'op failed')
+    expect(entry?.data).toMatchObject({
+      op: 'archive.purge',
+      phase: 'dispatch',
+      error: 'TypeError',
+      message: 'Not a lane id: notes.md',
+    })
+    const stack = (entry?.data as { stack?: string[] }).stack ?? []
+    expect(stack.length).toBeGreaterThan(0)
+    expect(stack.length).toBeLessThanOrEqual(5)
+    expect(stack.every((frame) => frame.startsWith('at '))).toBe(true)
+    expect(JSON.stringify(entry?.data)).not.toContain('secret-archive')
+  })
+
   it('lets the never tier win over a gap', async () => {
     const h = createHarness({ gaps: { 'brain.reset': 'gap' } })
     expect(await h.run(agent(), { op: 'brain.reset', args: {} })).toMatchObject({ code: 'never' })
