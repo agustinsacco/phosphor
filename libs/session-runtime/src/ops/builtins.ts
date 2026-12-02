@@ -6,6 +6,7 @@
  */
 import type { ConfirmItem, OpsDenyCode } from '@phosphor/shared/host-protocol-ops'
 import type { AgentPolicy } from '@phosphor/shared/ops'
+import { ID_UNITS, RESOURCE_ARGS } from './confirm-message'
 import { laneRefArg, type Judged } from './judge'
 import type { OpsDispatcherDeps } from './ports'
 import type { OpHandler, OpsBinding } from './types'
@@ -54,14 +55,11 @@ export function builtinHandlers(
   }
 }
 
-/** Args that name what an op acts on inside its lane or machine; never looked up as lanes. */
-const RESOURCE_ARGS = ['key', 'id', 'name', 'path', 'from', 'to', 'source', 'directory'] as const
-
 /**
  * Exact ids an asked op acts on: the resolved lane (with its title), then the
  * exact resource in it. Only lane selectors are resolved as lanes; a path or
- * a name is shown as itself. An id longer than the wire's 128 characters is
- * left to the args the confirmation binds (worktree paths show as the exact path).
+ * a name is shown as itself. One longer than a wire id is shown in full by the
+ * rendered message instead (`exactResources`).
  */
 export function confirmItems(
   binding: Pick<OpsBinding, 'machineId' | 'lanes'>,
@@ -88,7 +86,7 @@ export function confirmItems(
   const named = laneRefArg(j.spec, a)
   const lane = named === undefined ? [] : [j.lane?.ref ?? named]
   const resources = [...new Set(strings(RESOURCE_ARGS.map((k) => a[k])))].filter(
-    (r) => r.length <= 128 && !lane.includes(r),
+    (r) => r.length <= ID_UNITS && !lane.includes(r),
   )
   return item([...lane, ...resources], [...lane.map(laneLabel), ...resources])
 }

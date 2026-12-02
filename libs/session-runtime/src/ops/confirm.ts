@@ -26,7 +26,7 @@ import {
 } from '@phosphor/shared/host-protocol-ops'
 import { CONFIRM_TITLE_PREFIX, type ConfirmInfo } from '@phosphor/shared/ops'
 import type { ExtensionUIResponse } from '@phosphor/shared/rpc'
-import { renderConfirm, type ConfirmTarget } from './confirm-message'
+import { exactResources, renderConfirm, type ConfirmTarget } from './confirm-message'
 import { canonicalJson, sha256Hex } from './redact'
 import type { OpsConfirmPort } from './ports'
 import type { OpPrincipal } from './types'
@@ -194,12 +194,7 @@ class MemoryConfirmStore implements ConfirmStore {
   readonly create = (ask: ConfirmAsk): ConfirmResult | ConfirmFailure => {
     this.sweep()
     const confirmId = this.newId()
-    const path = ask.args.path
-    const exactPath =
-      (ask.op === 'worktree.remove' || ask.op === 'worktree.prune') && typeof path === 'string'
-        ? path
-        : undefined
-    const rendered = renderConfirm({ ...ask, exactPath }, confirmId)
+    const rendered = renderConfirm({ ...ask, exact: exactResources(ask.op, ask.args) }, confirmId)
     if (!rendered.ok) return rendered
     const expiresAt = this.now() + OPS_LIMITS.confirmTtlMs
     const argsHash = confirmArgsHash(ask.op, ask.args)
