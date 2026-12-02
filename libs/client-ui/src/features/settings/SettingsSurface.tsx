@@ -25,6 +25,7 @@ export function SettingsSurface({
   title,
   fallbackMachine,
   asideClassName,
+  panelClassName,
   compact = false,
 }: {
   /** Shown above the search field when the frame has no title of its own. */
@@ -32,6 +33,8 @@ export function SettingsSurface({
   /** The machine to configure when nothing else picks one (the page's machine). */
   fallbackMachine?: string
   asideClassName?: string
+  /** Frame chrome over the panel, e.g. a gutter for a close button over its top edge. */
+  panelClassName?: string
   /** A phone's page: the sections wrap above the panel at every width, on the page background. */
   compact?: boolean
 }): React.JSX.Element {
@@ -52,7 +55,7 @@ export function SettingsSurface({
   const onKeyDown = useSearchShortcut(rootRef, inputRef)
   const panelRef = usePanelFollowsTab(`${machine?.id}/${effectiveTab}`, listing, query)
   const go = guardHostDrafts(kind === 'host' ? (machine?.id ?? null) : null)
-  const classes = surfaceClasses(compact, asideClassName)
+  const classes = surfaceClasses(compact, asideClassName, panelClassName)
 
   return (
     <div
@@ -84,10 +87,7 @@ export function SettingsSurface({
         {!machine && (platform.machineSettings || platform.localLanes) && <NoMachineNotice />}
         {platform.feedback && <SettingsFooter />}
       </aside>
-      <div
-        ref={panelRef}
-        className="settings-panel relative min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 md:px-7 md:py-6"
-      >
+      <div ref={panelRef} className={classes.panel}>
         {listing ? (
           <SettingsSearchResults search={search} />
         ) : (
@@ -102,7 +102,8 @@ export function SettingsSurface({
 function surfaceClasses(
   compact: boolean,
   asideClassName?: string,
-): { root: string; aside: string } {
+  panelClassName?: string,
+): { root: string; aside: string; panel: string } {
   return {
     root: clsx(
       'settings-surface flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden',
@@ -114,6 +115,10 @@ function surfaceClasses(
         ? 'bg-bg max-h-[52%] w-full overflow-y-auto px-3 pb-2 pt-1'
         : 'bg-bg-secondary/50 px-3 py-3 md:w-60 md:border-b-0 md:border-r md:py-4 md:pr-3',
       asideClassName,
+    ),
+    panel: clsx(
+      'settings-panel relative min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 md:px-7 md:py-6',
+      panelClassName,
     ),
   }
 }

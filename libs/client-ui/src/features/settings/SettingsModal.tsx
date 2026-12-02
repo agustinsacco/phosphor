@@ -20,7 +20,9 @@ export function SettingsModal(): React.JSX.Element | null {
         aria-label="Settings"
         className="border-border bg-bg relative flex h-[82vh] w-[min(1040px,94vw)] overflow-hidden rounded-lg border shadow-2xl md:h-[76vh]"
       >
-        <SettingsSurface title="Settings" asideClassName="pr-12" />
+        {/* The gutter under the close button keeps the scope-line banner and its
+            right-aligned controls clear of it on every tab, not only the scoped ones. */}
+        <SettingsSurface title="Settings" asideClassName="pr-12" panelClassName="pt-14 md:pt-14" />
         <TooltipButton
           onClick={close}
           aria-label="Close settings"

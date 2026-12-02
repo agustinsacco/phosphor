@@ -309,3 +309,9 @@ it('keeps the chosen machine until Settings closes, then follows the default aga
   await act(async () => useSettingsUiStore.getState().setOpen(true))
   expect(document.body.textContent).toContain('Configuring Test Host')
 })
+it('reserves a top gutter for the close button so the scope-line banner stays clear of it', async () => {
+  await act(async () => root.render(<SettingsModal />))
+  const panel = document.querySelector<HTMLElement>('.settings-panel')!
+  expect(panel.className).toContain('pt-14')
+  expect(panel.className).toContain('md:pt-14')
+})
