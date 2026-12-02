@@ -148,6 +148,25 @@ describe('create', () => {
     expect(c.message).not.toContain('\u202e')
   })
 
+  it('quotes a path made only of whitespace or controls instead of showing it raw', () => {
+    const from = '\n\u202e\n'
+    const c = setup().create({
+      op: 'files.rename',
+      summary: 'Rename a workspace path.',
+      args: { target: 'host:h/lane:l', from, to: 'b.md' },
+      targets: [
+        {
+          hostId: null,
+          op: 'files.rename',
+          ids: ['host:h/lane:l', from, 'b.md'],
+          labels: ['L', from, 'b.md'],
+        },
+      ],
+    })
+    expect(c.message).not.toContain('\u202e')
+    expect(c.message.split('\n')).toContain('• "\\n\\u202e\\n"')
+  })
+
   it('names the client controlling a target lane, and lists every id of a batch per machine', () => {
     const c = setup().create({
       batchId: '22222222-2222-4222-8222-222222222222',

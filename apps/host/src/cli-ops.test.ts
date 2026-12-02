@@ -179,6 +179,26 @@ it('prints More with the original filters and replaces only the old page flag', 
   })
 })
 
+it('prints no page hint for an older Host that put a resume command in next', async () => {
+  vi.mocked(openLocalClient).mockReturnValueOnce({
+    run: vi.fn(
+      async () =>
+        ({
+          status: 'ok',
+          applies: 'now',
+          text: 'Forked.',
+          next: 'lane.resume host:a/lane:b',
+        }) as const,
+    ),
+    runBrain: vi.fn(),
+    close: vi.fn(),
+  })
+  expect(await cli(['lane', 'fork', 'host:a/lane:x', '--at', 'e1'])).toMatchObject({
+    code: 0,
+    stdout: 'Forked.\n',
+  })
+})
+
 it.each([
   ['artifact', 'read', 'note'],
   ['lane', 'export', 'test-lane'],

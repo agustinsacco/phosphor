@@ -156,6 +156,28 @@ describe('in-band answers', () => {
       expect(logged).not.toContain(leak)
   })
 
+  it('never logs a multiline message line that looks like a frame', async () => {
+    const failing = createHarness().deps.confirms
+    const thrown = new Error('first\n    at leak (/Users/me/secret.ts:1:1)')
+    thrown.stack = [
+      'Error: first',
+      '    at leak (/Users/me/secret.ts:1:1)',
+      '    at getLane (/x/store.ts:174:5)',
+    ].join('\n')
+    const h = createHarness({
+      confirms: {
+        ...failing,
+        create: async () => {
+          throw thrown
+        },
+      },
+    })
+    await h.tool({ op: 'archive.purge', args: { ids: ['secret-archive'] } })
+    const entry = h.calls.log.find((l) => l.message === 'op failed')
+    expect(entry?.data).toMatchObject({ error: 'Error', frames: ['getLane store.ts:174'] })
+    expect(JSON.stringify(entry?.data)).not.toContain('leak')
+  })
+
   it('lets the never tier win over a gap', async () => {
     const h = createHarness({ gaps: { 'brain.reset': 'gap' } })
     expect(await h.run(agent(), { op: 'brain.reset', args: {} })).toMatchObject({ code: 'never' })
