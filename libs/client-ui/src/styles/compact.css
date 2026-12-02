@@ -78,9 +78,6 @@ html[data-form-factor='compact'] {
     );
   justify-items: start;
 }
-[data-form-factor='compact'] .compact-lane-header:has(.compact-lane-actions > :nth-child(2)) {
-  grid-template-columns: minmax(94px, 1fr) minmax(0, 4fr) minmax(94px, 1fr);
-}
 [data-form-factor='compact'] .compact-header > .compact-lane-title {
   width: 100%;
   align-items: center;
@@ -95,6 +92,18 @@ html[data-form-factor='compact'] {
   justify-self: end;
   display: flex;
   gap: 6px;
+}
+/* The lane's links, centred under the title on a row of their own; none, no row. */
+.compact-lane-links {
+  grid-column: 1 / -1;
+  justify-self: center;
+  display: flex;
+  max-width: 100%;
+  gap: 6px;
+  padding-bottom: 4px;
+}
+.compact-lane-links:empty {
+  display: none;
 }
 
 /* ── Lane rows ──────────────────────────────────────────────────────────── */

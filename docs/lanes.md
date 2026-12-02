@@ -466,8 +466,9 @@ has no bearing on remote PRs.
 After the lane title, a lane with an owned PR whose status is known gets a
 pill (`LanePrStatus.tsx`). A lane without one gets nothing there: no
 placeholder, no "no PR". It respects the PR-status preference, and phone and
-wide browser headers reuse the same control; Desktop keeps its 44px bar. The
-pill is a real tab stop, unlike the sidebar's beads.
+wide browser headers reuse the same control; Desktop keeps its 44px bar. A
+phone puts the pill, with the Slack pill after it, on a row of its own under
+the title. The pill is a real tab stop, unlike the sidebar's beads.
 
 The pill leads with the PR that needs you most: its number (prefixed with the
 repository when it is not the lane's own), then a four-segment **stage rail**

@@ -203,8 +203,10 @@ Changes, Artifacts, Subagents (with the active count and any attention or unknow
 status, as Desktop's Subagents button badges it) and Terminal, then the lane's Session options (the same
 list as Desktop's top bar, [chat](chat.md)), then its shared actions, the same
 list as every Host lane row's menu without Open (see below), then New lane on
-that Host. Beside the title, a lane with a PR shows the shared [PR status button](lanes.md#active-lane-header)
-(a 32px pill with a 44px hit-slop), which opens the PR inspector without opening
+that Host. A lane with a PR shows the shared [PR status button](lanes.md#active-lane-header)
+(a 32px pill with a 44px hit-slop) on a row of its own under the title, so the
+title truncates on its own width and nothing draws over it; a lane with no
+links has no such row. The pill opens the PR inspector without opening
 the lane menu: on a phone a full-height bottom sheet with segmented sections,
 Track and Hide in its overflow sheet and hand-offs that draft into the composer.
 Wide headers use the same control after the title, with Desktop's anchored

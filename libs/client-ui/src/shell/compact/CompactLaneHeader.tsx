@@ -53,6 +53,8 @@ export function useCompactLanePanes(): readonly LanePane[] {
  * the lane menu. Its second line names the Host and who controls the lane. The
  * menu switches panes and holds the lane actions, which used to be a tab strip
  * and a permanent control row stacked under a header with its own machine picker.
+ * The lane's links (its PR pill, Slack threads) take a row of their own below,
+ * only when it has any, so the title never shares its width with them.
  */
 export function CompactLaneHeader({ location }: { location: LaneLocation }): React.JSX.Element {
   const { navigate } = useNavigation()
@@ -114,6 +116,9 @@ export function CompactLaneHeader({ location }: { location: LaneLocation }): Rea
       </TooltipButton>
       <div className="compact-lane-actions">
         <PaletteButton />
+      </div>
+      {/* Its own row under the title: a phone has no room for both on one line. */}
+      <div className="compact-lane-links">
         {session && <LaneLinks sessionId={session.phosphorId} sheet />}
       </div>
       {lane ? (
