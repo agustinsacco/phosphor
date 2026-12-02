@@ -98,6 +98,7 @@ export interface AppInvokeMap {
     args: [laneId: string]
     result: { sessionId: string; sessionPath: string } | null
   }
+  /**
    * Restart Phosphor (after the usual quit approval), for a card whose fix is a
    * restart. `ok: false` with `message` when the user cancels the quit.
    */
