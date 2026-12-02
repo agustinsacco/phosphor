@@ -1,3 +1,6 @@
+/** A page cursor; older Hosts put a `lane.resume` command in `next` after a fork, clone or rewind. */
+export const isPageCursor = (next: string) => /^[A-Za-z0-9_-]{1,256}$/.test(next)
+
 /** Continuation for shell and agent output. The input is argv, never shell text. */
 export function continuationHint(args: readonly string[], next: string) {
   const end = optionsEnd(args)

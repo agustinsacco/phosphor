@@ -173,7 +173,10 @@ function safeFrame(line: string): string | null {
 function thrown(error: unknown): { error: string; code?: string; frames?: string[] } {
   if (!(error instanceof Error)) return { error: typeof error }
   const code = (error as { code?: unknown }).code
-  const frames = (error.stack ?? '')
+  // V8 prints `name: message` first, and a message can span lines that look like frames.
+  const head = String(error)
+  const stack = error.stack ?? ''
+  const frames = (stack.startsWith(head) ? stack.slice(head.length) : '')
     .split('\n')
     .flatMap((line) => safeFrame(line) ?? [])
     .slice(0, 5)

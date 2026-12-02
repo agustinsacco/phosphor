@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { continuationHint } from '@phosphor/pi-extensions/op-output'
+import { continuationHint, isPageCursor } from '@phosphor/pi-extensions/op-output'
 import { setTimeout as delay } from 'node:timers/promises'
 import { errorText } from '@phosphor/shared/errors'
 import { OPS_LIMITS, type OpsRunResult } from '@phosphor/shared/host-protocol-ops'
@@ -128,7 +128,7 @@ function terminalText(
   argv: readonly string[],
   result: Extract<OpsRunResult, { status: 'ok' }>,
 ) {
-  const more = result.next ? continuationHint(argv, result.next) : ''
+  const more = result.next && isPageCursor(result.next) ? continuationHint(argv, result.next) : ''
   const data = result.data as { content?: unknown } | null | undefined
   if ((op !== 'artifact.read' && op !== 'lane.export') || typeof data?.content !== 'string')
     return `${result.text}${more}\n`

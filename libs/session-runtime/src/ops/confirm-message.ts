@@ -103,7 +103,8 @@ function targetLines(target: ConfirmTarget, labels: boolean): string[] {
   target.ids.forEach((id, i) => {
     const label = target.labels[i]
     // A label that only repeats its id (a path, a name) adds nothing.
-    const named = labels && label !== oneLine(id) ? `${label} (${shownId(id)})` : shownId(id)
+    const repeats = label === oneLine(id) || label === shownId(id)
+    const named = labels && !repeats ? `${label} (${shownId(id)})` : shownId(id)
     const controller = target.controlledBy?.[i]
     lines.push(`• ${named}${controller ? ` — controlled by ${oneLine(controller)}` : ''}`)
   })
@@ -128,7 +129,7 @@ export function renderConfirm(input: RenderInput, confirmId: string): Rendered {
   const shown: ConfirmTarget[] = targets.map((t) => ({
     ...t,
     labels: t.labels.map(
-      (l, i) => cut(oneLine(l), CONFIRM_TEXT_LIMITS.labelUnits) || (t.ids[i] ?? l),
+      (l, i) => cut(oneLine(l), CONFIRM_TEXT_LIMITS.labelUnits) || shownId(t.ids[i] ?? l),
     ),
   }))
   const items: ConfirmItem[] = shown.map((t) => ({
