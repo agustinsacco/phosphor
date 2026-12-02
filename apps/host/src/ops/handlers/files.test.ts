@@ -115,6 +115,19 @@ it('reads git and PR status through the Host’s git and GitHub features', async
   })
 })
 
+it('never answers pr.list with null: unavailable is a refusal, none found is said', async () => {
+  const h = harness()
+  h.call.mockResolvedValueOnce({ ok: true, data: null } as never)
+  await expect(h.git['pr.list']!({}, ctx())).rejects.toMatchObject({
+    code: 'unavailable',
+    message: expect.stringContaining('Pull requests are unavailable:'),
+  })
+  h.call.mockResolvedValueOnce({ ok: true, data: { byBranch: {}, complete: true } } as never)
+  const none = await h.git['pr.list']!({}, ctx())
+  expect(none).toMatchObject({ text: 'No open pull requests for this checkout’s branches.' })
+  expect(none.data).toEqual({ byBranch: {}, complete: true })
+})
+
 it('pages literal workspace search through the lane file owner', async () => {
   const h = harness()
   h.call.mockResolvedValueOnce({
