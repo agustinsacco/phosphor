@@ -115,33 +115,45 @@ describe('in-band answers', () => {
     expect(await run('lane.tree', { ref: OTHER })).toMatchObject({ code: 'unsupported' })
   })
 
-  it('logs a dispatch failure’s name, message and first frames, never its args', async () => {
+  it('logs a dispatch failure’s safe cause and frames, never its message, args or paths', async () => {
     const failing = createHarness().deps.confirms
+    const thrown = Object.assign(new TypeError('Not a lane id: /Users/me/secret/notes.md'), {
+      code: 'ERR_INVALID_ARG_TYPE',
+    })
+    thrown.stack = [
+      'TypeError: Not a lane id: /Users/me/secret/notes.md',
+      '    at getLane (/Users/me/secret/apps/host/src/lanes/store.ts:174:5)',
+      '    at /Users/me/secret/node_modules/x/index.js:9:1',
+      '    at Object.<anonymous> (file:///tmp/secret dir/a b.ts:3:2)',
+      '    at evil\nforged (/tmp/y.ts:1:1)',
+      '    at bell\u0007name (/tmp/z.ts:1:1)',
+    ].join('\n')
     const h = createHarness({
       confirms: {
         ...failing,
         create: async () => {
-          throw new TypeError('Not a lane id: notes.md')
+          throw thrown
         },
       },
     })
-    const result = await h.tool({
-      op: 'archive.purge',
-      args: { ids: ['secret-archive'] },
-    })
+    const result = await h.tool({ op: 'archive.purge', args: { ids: ['secret-archive'] } })
     expect(result).toMatchObject({ status: 'denied', code: 'unavailable' })
     const entry = h.calls.log.find((l) => l.message === 'op failed')
-    expect(entry?.data).toMatchObject({
+    expect(entry?.data).toEqual({
       op: 'archive.purge',
       phase: 'dispatch',
       error: 'TypeError',
-      message: 'Not a lane id: notes.md',
+      code: 'ERR_INVALID_ARG_TYPE',
+      frames: [
+        'getLane store.ts:174',
+        'index.js:9',
+        'Object.<anonymous> a b.ts:3',
+        'bellname z.ts:1',
+      ],
     })
-    const stack = (entry?.data as { stack?: string[] }).stack ?? []
-    expect(stack.length).toBeGreaterThan(0)
-    expect(stack.length).toBeLessThanOrEqual(5)
-    expect(stack.every((frame) => frame.startsWith('at '))).toBe(true)
-    expect(JSON.stringify(entry?.data)).not.toContain('secret-archive')
+    const logged = JSON.stringify(entry?.data)
+    for (const leak of ['secret', 'Not a lane', '/Users', 'forged'])
+      expect(logged).not.toContain(leak)
   })
 
   it('lets the never tier win over a gap', async () => {
