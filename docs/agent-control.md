@@ -66,7 +66,7 @@ Waits don't block the control queue. The owner accepts one active wait per askin
 
 ## Git and worktrees
 
-Host workspace ops use `--target <lane-ref>` for the checkout. A Git revision or a pull-request `ref` is not a lane selector. For example, `git show HEAD README.md --target <lane-ref>` reads a file at a revision; `git diff --target <lane-ref> --path README.md` reads a paged working-tree diff for one file. `git.branches` and `git.worktrees` also page; use `git.status` to inspect changes before a write. On a lane whose folder is not a Git checkout, `git.*` says so; Git missing, a Git timeout and an unknown revision each have their own refusal, and Git's own output stays private.
+Host workspace ops use `--target <lane-ref>` for the checkout. A Git revision or a pull-request `ref` is not a lane selector. For example, `git show HEAD README.md --target <lane-ref>` reads a file at a revision; `git diff --target <lane-ref> --path README.md` reads a paged working-tree diff for one file. `git.branches` and `git.worktrees` also page; use `git.status` to inspect changes before a write. On a lane whose folder is not a Git checkout, `git.*` says so; Git missing, a Git timeout and an unknown revision each have their own refusal, and Git's own output stays private. `pr.list` says when no branch has an open pull request, and refuses as unavailable, with the reason it can name, when GitHub could not be read.
 
 `files.search <query> --target <lane-ref>` is a literal search inside that lane's root under the file guards. It returns paged, untrusted `path | line | snippet` rows.
 

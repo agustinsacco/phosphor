@@ -1,5 +1,6 @@
 import { parsePrUrl, PR_SUMMARY_BATCH_SIZE } from '@phosphor/shared/github-pr-refs'
-import type { GhPrRef } from '@phosphor/shared/models'
+import type { GhPrRef, GhRepoPullRequests } from '@phosphor/shared/models'
+import { gitTracking } from '@phosphor/session-runtime/git/git-tracking'
 import { OpRefusal } from '@phosphor/session-runtime/ops/builtins'
 import { dataResult, fields, op, pageInventory } from '@phosphor/session-runtime/ops/results'
 import type { OpHandler, OpHandlerContext } from '@phosphor/session-runtime/ops/types'
@@ -16,6 +17,19 @@ function prRef(text: string): GhPrRef {
   const ref = parsePrUrl(text.trim())
   if (!ref) throw new OpRefusal('bad-request', `Name the pull request by its URL: ${text}`)
   return ref
+}
+
+const NO_PRS = 'No open pull requests for this checkout’s branches.'
+
+/** The Host's PR reader answers null when GitHub could not be read; name what we can. */
+async function prsUnavailable(cwd: string): Promise<OpRefusal> {
+  const tracked = await gitTracking(cwd).catch(() => null)
+  return new OpRefusal(
+    'unavailable',
+    tracked === false
+      ? 'Pull requests are unavailable: this lane’s folder is not a Git checkout.'
+      : 'Pull requests are unavailable: GitHub could not be read for this checkout (no GitHub remote, gh missing or signed out, rate limited, or timed out). Retry later.',
+  )
 }
 
 /**
@@ -98,7 +112,19 @@ export function gitHandlers(deps: DaemonHandlerDeps): Readonly<Record<string, Op
     'git.show': op<{ ref: string; path: string }>(async ({ ref, path }, ctx) =>
       dataResult(await checkoutCall(targetLane(ctx).laneId, 'git.show', { path, ref })),
     ),
-    'pr.list': op((_a, ctx) => call('github.prs', { repositoryId: summary(ctx).repositoryId })),
+    'pr.list': op(async (_a, ctx) => {
+      const lane = summary(ctx)
+      const prs = (await laneCall(deps.lanes, 'github.prs', {
+        repositoryId: lane.repositoryId,
+      })) as GhRepoPullRequests | null
+      if (prs === null) throw await prsUnavailable(lane.cwd)
+      const result = dataResult(prs)
+      if (typeof prs.byBranch !== 'object' || Object.keys(prs.byBranch).length > 0) return result
+      return {
+        ...result,
+        text: prs.complete ? NO_PRS : `${NO_PRS} Some branches could not be checked.`,
+      }
+    }),
     'pr.status': op<{ refs: string[] }>(({ refs }, ctx) => {
       targetLane(ctx)
       if (refs.length > PR_SUMMARY_BATCH_SIZE)
