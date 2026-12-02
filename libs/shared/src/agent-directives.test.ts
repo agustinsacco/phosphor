@@ -59,9 +59,11 @@ describe('composeDirectives', () => {
     expect(compose({ laneCharter: true })).toContain('<phosphor_lane>')
   })
 
-  it('asks a lane for one atomic pull request, never a stack', () => {
+  it('leans toward one pull request without forbidding another', () => {
     const charter = compose({ laneCharter: true })
-    expect(charter).toContain('One lane, one pull request')
+    expect(charter).toContain('Lean toward one pull request')
+    expect(charter).toContain('you may open another PR or ask the user')
+    expect(charter).not.toMatch(/One lane, one pull request|second PR from this lane/)
     expect(charter).not.toMatch(/stack of smaller PRs|400 changed lines/)
   })
 

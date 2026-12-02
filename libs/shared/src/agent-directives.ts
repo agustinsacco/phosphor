@@ -113,8 +113,9 @@ export function laneCharterBlock(charter: LaneCharter): string {
   lines.push(
     '- Commit your work on this branch as you go. Do not commit to the base branch.',
     '- Open a pull request when the work is done. That is how this lane closes.',
-    '- One lane, one pull request: the whole task lands in it, updated as the work',
-    '  grows. Do not split it by size, stack PRs or open a second PR from this lane.',
+    '- Lean toward one pull request for the whole task, updated as the work grows.',
+    '  When part of the work fits better on its own, you may open another PR or ask the user',
+    '  whether to continue in a new one.',
     "- Run the project's own typecheck, tests and lint before you claim the work is",
     '  done. Saying it is done is not evidence; an exit code is.',
     '</phosphor_lane>',
