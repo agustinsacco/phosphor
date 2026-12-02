@@ -9,6 +9,7 @@ import { listWorktreeMetadata } from '@phosphor/session-runtime/git/worktree-met
 import { laneRoot } from '../../features/files'
 import { gitMutationHandlers, gitRefusal, ownerGit } from './git-checkout'
 import { worktreeHandlers } from './worktrees'
+import { checkoutRefusal } from './git-cause'
 import { laneCall, requireRuntime, targetLane } from './lane-target'
 
 function prRef(text: string): GhPrRef {
@@ -30,17 +31,29 @@ export function gitHandlers(deps: DaemonHandlerDeps): Readonly<Record<string, Op
   }
   const call = async (method: string, params: unknown) =>
     dataResult(await laneCall(deps.lanes, method, params))
+  // The Host's git feature keeps Git's output private; name a folder outside any checkout.
+  const checkoutCall = async (
+    laneId: string,
+    method: string,
+    params: object,
+    signal?: AbortSignal,
+  ) => {
+    try {
+      return await laneCall(deps.lanes, method, { laneId, ...params }, signal)
+    } catch (error) {
+      if (!(error instanceof OpRefusal) || error.code !== 'unavailable') throw error
+      const cwd = await laneRoot(deps, laneId).catch(() => null)
+      return cwd === null ? Promise.reject(error) : checkoutRefusal(cwd, error)
+    }
+  }
   return {
     ...gitMutationHandlers(deps),
     ...worktreeHandlers(deps),
     'git.diff': op<{ path?: string }>(async ({ path }, ctx) => {
-      const { diff } = (await laneCall(
-        deps.lanes,
+      const { diff } = (await checkoutCall(
+        targetLane(ctx).laneId,
         'git.diff',
-        {
-          laneId: targetLane(ctx).laneId,
-          ...(path ? { path } : {}),
-        },
+        path ? { path } : {},
         ctx.signal,
       )) as { diff: string }
       // Limit by code points so a page never shortens a chunk or splits a surrogate pair.
@@ -53,7 +66,9 @@ export function gitHandlers(deps: DaemonHandlerDeps): Readonly<Record<string, Op
     }),
     'git.branches': op(async (_a, ctx) => {
       const cwd = await laneRoot(deps, targetLane(ctx).laneId).catch(gitRefusal)
-      const { branches } = await listBranches(cwd, ownerGit(ctx.signal), true).catch(gitRefusal)
+      const { branches } = await listBranches(cwd, ownerGit(ctx.signal), true).catch(
+        (error: unknown) => checkoutRefusal(cwd, error).catch(gitRefusal),
+      )
       const rows = branches.map(({ name, isCurrent, worktreePath }) => ({
         ref: name,
         current: isCurrent,
@@ -63,7 +78,9 @@ export function gitHandlers(deps: DaemonHandlerDeps): Readonly<Record<string, Op
     }),
     'git.worktrees': op(async (_a, ctx) => {
       const cwd = await laneRoot(deps, targetLane(ctx).laneId).catch(gitRefusal)
-      const trees = await listWorktreeMetadata(cwd, ownerGit(ctx.signal)).catch(gitRefusal)
+      const trees = await listWorktreeMetadata(cwd, ownerGit(ctx.signal)).catch((error: unknown) =>
+        checkoutRefusal(cwd, error).catch(gitRefusal),
+      )
       const rows = trees.map(({ path, branch, isMain, locked, prunable }) => ({
         ref: path,
         branch,
@@ -75,9 +92,11 @@ export function gitHandlers(deps: DaemonHandlerDeps): Readonly<Record<string, Op
       const { cwd, branch, worktree, repositoryId } = summary(ctx)
       return dataResult({ cwd, branch, worktree, repositoryId })
     }),
-    'git.status': op((_a, ctx) => call('git.status', { laneId: targetLane(ctx).laneId })),
-    'git.show': op<{ ref: string; path: string }>(({ ref, path }, ctx) =>
-      call('git.show', { laneId: targetLane(ctx).laneId, path, ref }),
+    'git.status': op(async (_a, ctx) =>
+      dataResult(await checkoutCall(targetLane(ctx).laneId, 'git.status', {})),
+    ),
+    'git.show': op<{ ref: string; path: string }>(async ({ ref, path }, ctx) =>
+      dataResult(await checkoutCall(targetLane(ctx).laneId, 'git.show', { path, ref })),
     ),
     'pr.list': op((_a, ctx) => call('github.prs', { repositoryId: summary(ctx).repositoryId })),
     'pr.status': op<{ refs: string[] }>(({ refs }, ctx) => {

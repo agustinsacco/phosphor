@@ -23,6 +23,7 @@ import {
 import { restoreFileTo } from '@phosphor/session-runtime/git/restore-file'
 import { git, type GitRunner } from '@phosphor/session-runtime/git/git-exec'
 import { errnoIs } from '@phosphor/session-runtime/fs-safety'
+import { gitCause } from './git-cause'
 import { refusal, requireRuntime, targetLane } from './lane-target'
 
 /** Bind Git to the owner's cwd and keep inherited Git settings from selecting another tree. */
@@ -63,6 +64,8 @@ export function gitRefusal(error: unknown): never {
   if (error instanceof FileFailure) throw refusal(error.code)
   if (error instanceof WorkspaceLeased) throw new OpRefusal('busy', 'This checkout is reserved.')
   if (errnoIs(error, 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER')) throw refusal('too-large')
+  const cause = gitCause(error)
+  if (cause) throw cause
   // Git can print a remote URL or arbitrary hook/remote output on failure.
   throw new OpRefusal(
     'bad-request',
