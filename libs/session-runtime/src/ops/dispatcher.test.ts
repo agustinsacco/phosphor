@@ -254,7 +254,10 @@ describe('refusals before any confirmation lookup', () => {
     const args = { key: 'contextBudget', value: 100_000 }
     expect(await h.run(agent(), { op: 'settings.set', args })).toMatchObject({
       code: 'bad-request',
-      text: 'Add a short reason.',
+      text: 'Add a short reason in the phosphor tool’s reason field.',
+    })
+    expect(await h.run(machine(), { op: 'settings.set', args })).toMatchObject({
+      text: 'Add a short reason: the phosphor tool’s reason field, or --reason on the command line.',
     })
     expect((await h.run(local(), { op: 'settings.set', args })).status).toBe('ok')
   })
