@@ -37,6 +37,20 @@ it('lists only the files under the path, and reads a file’s text', async () =>
   })
 })
 
+it('says a missing file does not exist, keeping the app’s missing-file sentinel', async () => {
+  const h = harness()
+  const missing = { binary: false, size: 0, content: '', revision: null }
+  h.call.mockResolvedValueOnce({ ok: true, data: missing } as never)
+  expect(await h.files['files.read']!({ path: 'gone.md' }, ctx())).toEqual({
+    text: 'gone.md does not exist.',
+    data: missing,
+  })
+  h.call.mockResolvedValueOnce({ ok: true, data: { ...missing, revision: 'r0' } } as never)
+  expect((await h.files['files.read']!({ path: 'blank.md' }, ctx())).text).toBe(
+    'blank.md is empty.',
+  )
+})
+
 it('maps each write to the Host’s own file op on the target lane', async () => {
   const h = harness()
   await h.files['files.write']!({ path: 'a', content: 'x', expected: 'r1' }, ctx())
