@@ -21,7 +21,7 @@ export function AgentChanges({ machine, lane }: { machine: string; lane?: string
           <li key={row.id} className="space-y-1 py-2">
             <strong>{row.op.split('.').join(' › ')}</strong> · {row.decision}
             {row.applies && ` · ${row.applies}`}
-            <p className="text-text-secondary" title={row.principal}>
+            <p className="text-text-secondary">
               {new Date(row.at).toLocaleString()} · {row.laneTitle ?? row.laneRef ?? row.principal}
             </p>
             {row.reason && <p>Agent’s reason: {row.reason}</p>}
