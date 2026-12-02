@@ -186,7 +186,12 @@ Metro, the PWA build, an embedded browser login, or downloaded realm assets.
 Android serves `https://appassets.androidplatform.net/` using `WebViewAssetLoader`;
 iOS uses `phosphor-app://bundle/` and `WKURLSchemeHandler`. The native views admit
 only bundled document routes, disable WebView inspection, and check both origin
-and frame before passing messages. The realm's own CSP must deny network access;
+and frame before passing messages. Android's view pads the WebView by the system bars and
+display cutout (and the keyboard), which works on every WebView version, including those whose
+`env(safe-area-inset-*)` reads 0; the realm then zeroes the shared shell's `--px-safe-*`
+tokens (`webview/src/insets.ts`) so a WebView that also reports `env()` insets does not
+count them twice. iOS's view is edge to edge and leaves the insets to `env()`.
+The realm's own CSP must deny network access;
 the views also block non-bundle resource requests. Android Back crosses the typed
 transport and Android's file input opens the system document picker. See the
 [transport contract](src/bridge/STATE.md) for wire and lifecycle rules.

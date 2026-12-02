@@ -53,7 +53,7 @@ html[data-form-factor='compact'] {
   border-bottom: 0;
   min-height: var(--compact-header-height);
   gap: 6px;
-  padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
+  padding-inline: max(10px, var(--px-safe-left)) max(10px, var(--px-safe-right));
 }
 [data-form-factor='compact'] .compact-header > strong {
   text-align: center;

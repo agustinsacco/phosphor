@@ -1,0 +1,11 @@
+/*
+ * The system insets (status bar, notch or cutout, home indicator), read once. Every rule reads
+ * these tokens, never env() itself: the phone app's Android view already pads its WebView by
+ * the insets, so that realm sets the tokens to 0px (apps/mobile/webview/src/insets.ts).
+ */
+:root {
+  --px-safe-top: env(safe-area-inset-top, 0px);
+  --px-safe-right: env(safe-area-inset-right, 0px);
+  --px-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --px-safe-left: env(safe-area-inset-left, 0px);
+}

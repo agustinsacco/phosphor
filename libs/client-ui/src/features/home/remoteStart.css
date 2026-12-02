@@ -18,7 +18,7 @@
   flex-direction: column;
   justify-content: center;
   overflow: hidden;
-  padding-bottom: var(--compact-safe-bottom, env(safe-area-inset-bottom));
+  padding-bottom: var(--compact-safe-bottom, var(--px-safe-bottom));
 }
 .remote-workspace-intro {
   display: flex;

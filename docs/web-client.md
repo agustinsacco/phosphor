@@ -448,7 +448,12 @@ page itself, so nothing pans under the keyboard. A lane, the start page and the
 tab bar end above the home indicator (`--compact-safe-bottom`), and that inset
 gives way while a keyboard covers it (`--compact-keyboard`). A pinned transcript
 stays on its last message as the keyboard opens. Notices span the phone under
-the lane header, below the status bar.
+the lane header, below the status bar. Every rule reads the system insets through
+one token per side (`--px-safe-top`, `-right`, `-bottom`, `-left` in
+`styles/safe-area.css`, each its `env(safe-area-inset-*)`), never `env()` itself.
+The phone app's Android view already pads its WebView by the system bars and
+cutout, so its realm sets the tokens to `0px` and no inset counts twice
+([mobile README](../apps/mobile/README.md#packaged-realm-transport)).
 
 On a phone the composer is the shared card at touch spacing (`client-shell.css`):
 the field, one control row and the readout strip each keep clear space, no

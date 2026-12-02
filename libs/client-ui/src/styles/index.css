@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import 'katex/dist/katex.min.css';
+@import './safe-area.css';
 @import './client-shell.css';
 @import './compact.css';
 
