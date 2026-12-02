@@ -29,7 +29,7 @@ export interface SessionPolicyRuntime {
     Partial<Pick<AppPrefs, 'contextFiles'>>
   defaultProvider: (cwd: string) => Promise<string | undefined>
   packages: (cwd: string) => Promise<Pick<PiPackageEntry, 'name' | 'version' | 'installed'>[]>
-  account: (options: { sessionPath?: string }) => Promise<{
+  account: (options: { sessionPath?: string; claudeAccountId?: string }) => Promise<{
     id: string
     env: Record<string, string>
   } | null>

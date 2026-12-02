@@ -46,6 +46,8 @@ export interface CreateSessionOptions {
   workspacePath: string
   /** Resume an existing session file. */
   sessionPath?: string
+  /** One-time billing choice for a new Claude lane. It does not change routing preferences. */
+  claudeAccountId?: string
   /** Fork from an existing session file/id. */
   forkFrom?: string
   /** Display name for new sessions. */

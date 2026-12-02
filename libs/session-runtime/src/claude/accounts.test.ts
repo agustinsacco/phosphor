@@ -109,14 +109,21 @@ it('routes new sessions, skips held accounts and keeps a resumed file on its ori
   const path = join(d.root, 'session.jsonl')
   writeFileSync(path, '')
   await d.service.bindSession(path, second.id)
-  await d.service.holdAccount(second.id, 9000)
+  const until = Date.now() + 60_000
+  await d.service.holdAccount(second.id, until)
   await d.service.setRouting('ordered', undefined)
   expect((await d.service.accountForSpawn({}, 1000))?.id).toBe('default')
   expect((await d.service.accountForSpawn({ sessionPath: path }, 1000))?.id).toBe(second.id)
-  await expect(d.service.accountForSpawn({ claudeAccountId: second.id }, 1000)).rejects.toThrow('held')
-  expect((await d.service.accountForSpawn({ claudeAccountId: second.id }, 9001))?.id).toBe(second.id)
+  await expect(d.service.accountForSpawn({ claudeAccountId: second.id }, 1000)).rejects.toThrow(
+    'held',
+  )
+  expect((await d.service.accountForSpawn({ claudeAccountId: second.id }, until))?.id).toBe(
+    second.id,
+  )
   expect(d.prefs().mode).toBe('ordered')
-  await expect(d.service.accountForSpawn({ claudeAccountId: 'missing' })).rejects.toThrow('Unknown Claude account')
+  await expect(d.service.accountForSpawn({ claudeAccountId: 'missing' })).rejects.toThrow(
+    'Unknown Claude account',
+  )
   await d.service.removeAccount(second.id)
   expect(d.prefs().bindings[path]).toBeUndefined()
 })

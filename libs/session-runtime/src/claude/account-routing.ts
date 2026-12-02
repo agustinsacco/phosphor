@@ -1,7 +1,7 @@
 import type { ClaudeAccount, ClaudeRoutingMode, ClaudeSessionAccount } from '@shared/models'
 import { claudeSessionAccount } from '@shared/claude-session-account'
 import type { AccountState } from './account-state'
-import { selectAccount } from './routing'
+import { claudeAccountEnv, isCoolingDown, selectAccount } from './routing'
 
 /** The account a one-shot `pi -p` run (session naming, provider test) uses. */
 async function primaryAccount(
@@ -91,10 +91,20 @@ export function createAccountRouting(
    * round-robin cursor so the next session gets a different one.
    */
   async function accountForSpawn(
-    options: { sessionPath?: string; claudeOverride?: string },
+    options: { sessionPath?: string; claudeOverride?: string; claudeAccountId?: string },
     nowMs: number = Date.now(),
   ): Promise<ClaudeAccount | null> {
     const prefs = await state.loadAccounts(options.claudeOverride)
+    if (options.claudeAccountId !== undefined) {
+      if (options.sessionPath) throw new Error('A starting account cannot override a saved lane.')
+      const selected = prefs.accounts.find((a) => a.id === options.claudeAccountId)
+      if (!selected) throw new Error('Unknown Claude account.')
+      if (isCoolingDown(prefs, selected.id, nowMs)) throw new Error('This Claude account is held.')
+      const { auth } = await state.ports.status(options.claudeOverride, claudeAccountEnv(selected))
+      if (!auth.ok || !auth.loggedIn || (selected.orgId && auth.orgId !== selected.orgId))
+        throw new Error('Cannot verify the selected Claude account.')
+      return selected
+    }
     const { account, cursor } = selectAccount(prefs, {
       nowMs,
       ...(options.sessionPath ? { sessionPath: options.sessionPath } : {}),

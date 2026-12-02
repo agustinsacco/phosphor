@@ -159,9 +159,8 @@ async function spawnSession(
     const interactive = !launch.stub && !execution.unattended && !execution.reserved
     bindStartupEvents(runtime, session, emit, accountId, interactive ? sample : undefined)
     attachSpawnContributions(contributions, session, { execution, options, log: runtime.log })
-    const readyAt = launch.stub ? spawned : await prepareRpc(runtime, session, accountId)
+    const readyAt = launch.stub ? spawned : await prepareRpc(runtime, session, accountId, options)
     const stagedAt = performance.now()
-    // Where a slow start went: Phosphor's own preparation, or pi's boot.
     runtime.log('pi', 'ready', {
       sessionId: session.sessionId,
       prepareMs: Math.round(spawned - started),
@@ -184,6 +183,7 @@ async function prepareRpc(
   runtime: SessionStartupRuntime,
   session: LiveSession,
   accountId: string | undefined,
+  options: Pick<CreateSessionOptions, 'claudeAccountId'>,
 ): Promise<number> {
   const state =
     (await verifyStartupAccount(
@@ -191,6 +191,8 @@ async function prepareRpc(
       runtime.policy.strictAccountSelection,
       accountId,
     )) ?? (await readBudgetState(session.client))
+  if (options.claudeAccountId !== undefined && state.model?.provider !== 'pi-claude-cli')
+    throw new Error('Pi did not select Claude for the requested account.')
   const readyAt = performance.now()
   // A fresh process always stages its budget; the memo only spares prompt preflight.
   forgetStagedBudget(session.client)
