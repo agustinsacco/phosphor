@@ -122,6 +122,25 @@ function watchLanes(api: PhosphorApi, emit: (topic: string, args: unknown[]) => 
   }
 }
 
+type LifecycleState = Parameters<FakeBrokerControl['lifecycle']>[0]
+
+/** The broker's lifecycle edges and its suspension of the Host pool, as the specs drive them. */
+function lifecycleControls(post: (state: LifecycleState) => void, ports: FakeBrokerPorts) {
+  return {
+    lifecycle: post,
+    suspend() {
+      post('background')
+      ports.suspend()
+    },
+    async resume(options?: { late?: boolean }) {
+      post('foreground')
+      if (options?.late) ports.suspend()
+      await ports.readDirectory()
+    },
+    latency: (ms: number) => ports.latency(ms),
+  }
+}
+
 /**
  * A stand-in for the native broker inside the test page, behind the Android relay object
  * the realm entry looks for. It forwards admitted invokes to the trusted remote adapter
@@ -133,10 +152,8 @@ export function installFakeBroker(api: PhosphorApi, ports: FakeBrokerPorts): Fak
   const asked: string[] = []
   const commands: string[] = []
   let backs = new Map<number, (handled: boolean) => void>()
-  let document = ''
-  let epoch = 1
-  let seq = 0
-  let active = true
+  // The admitted document, its epoch, the last seq sent, and whether the app is foreground.
+  let [document, epoch, seq, active] = ['', 1, 0, true]
   const local = { ...LOCAL, ...ports.local }
 
   function send(body: Body): number {
@@ -186,24 +203,13 @@ export function installFakeBroker(api: PhosphorApi, ports: FakeBrokerPorts): Fak
     addEventListener: (_: 'message', listener: Listener) => listeners.add(listener),
     removeEventListener: (_: 'message', listener: Listener) => listeners.delete(listener),
   }
-  function lifecycle(state: 'foreground' | 'background' | 'offline') {
-    active = state === 'foreground'
-    epoch++
-    send({ type: 'lifecycle', state })
-  }
   return {
     back: () => new Promise((resolve) => backs.set(send({ type: 'back' }), resolve)),
-    lifecycle,
-    suspend() {
-      lifecycle('background')
-      ports.suspend()
-    },
-    async resume(options) {
-      lifecycle('foreground')
-      if (options?.late) ports.suspend()
-      await ports.readDirectory()
-    },
-    latency: (ms) => ports.latency(ms),
+    ...lifecycleControls((state) => {
+      active = state === 'foreground'
+      epoch++
+      send({ type: 'lifecycle', state })
+    }, ports),
     invokes: () => [...asked],
     commands: () => [...commands],
     breakSequence() {

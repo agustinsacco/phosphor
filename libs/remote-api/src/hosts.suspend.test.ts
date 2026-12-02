@@ -68,16 +68,21 @@ it('shows the last-known lanes until the new connection is ready, then the new o
   }
 })
 
-it('keeps an open lane across the suspension, and it takes a prompt once reconnected', async () => {
+it('keeps an open lane across the suspension: it re-attaches and takes a prompt', async () => {
   const fixture = await openLane()
   try {
+    const pushes: unknown[] = []
+    const off = fixture.adapter.api.onSessionPush(fixture.sessionId, (push) => pushes.push(push))
     fixture.adapter.hosts.suspend()
     await fixture.adapter.refresh()
     await ready(fixture.adapter)
-    const pushes: unknown[] = []
-    const off = fixture.adapter.api.onSessionPush(fixture.sessionId, (push) => pushes.push(push))
-    await fixture.adapter.api.piCommand(fixture.sessionId, { type: 'prompt', message: 'Again' })
-    await vi.waitFor(() => expect(pushes.length).toBeGreaterThan(0))
+    // The lane re-reads on the new connection, as after any reconnect.
+    await vi.waitFor(() => expect(pushes).toContainEqual({ kind: 'resync' }))
+    const answer = await fixture.adapter.api.piCommand(fixture.sessionId, {
+      type: 'prompt',
+      message: 'Again',
+    })
+    expect(answer).toMatchObject({ success: true })
     off()
   } finally {
     fixture.adapter.dispose()

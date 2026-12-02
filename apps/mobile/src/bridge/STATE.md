@@ -143,12 +143,20 @@ subscriptions, so a lane opened again subscribes again.
 ### Background grace (`suspend.ts`)
 
 - Background keeps the Host pool for 10 s, with no grant or dial admitted.
-- After 10 s the pool is suspended with `hosts.clear()`. Every socket closes, grant and
-  dial flights are void, and pending commands settle `unknown` with no replay.
+- After 10 s the pool is suspended with `hosts.suspend()`. Every socket closes, grant and
+  dial flights are void, and pending commands settle `unknown` with no replay. Each Host
+  keeps its last-known view (its lanes, repositories and capabilities) marked
+  `reconnecting`, and adopted lanes stay adopted, so the realm keeps what it showed:
+  nothing reads as removed and no open lane closes. A suspended pool dials nothing and
+  marks no Host down from the heartbeat it read before the sleep.
 - A foreground within the grace probes the kept sockets at once, as the PWA's resume
   does, and reads no directory and no grant. A dead socket reconnects.
 - A later foreground, measured by wall clock because the OS may freeze the timer,
-  suspends if it has not yet and re-admits Hosts from a fresh directory read.
+  suspends if it has not yet and re-admits Hosts from a fresh directory read. Each
+  Host's last-known view stays until its new connection has answered; an open lane
+  then re-attaches and re-reads, as after any reconnect.
+- An owner change or sign-out still clears the pool (`hosts.clear()`), forgetting
+  every Host at once.
 
 ### Fencing and limits (`realm-link.ts`)
 

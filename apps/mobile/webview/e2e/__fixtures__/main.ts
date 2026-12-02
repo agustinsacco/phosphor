@@ -35,7 +35,7 @@ for (const { name, prompt, worktree } of seeds) {
 }
 window.fakeBroker = installFakeBroker(remote.api, {
   // The broker's suspension (apps/mobile/src/bridge/broker.ts) after its background grace.
-  suspend: () => remote.hosts.clear(),
+  suspend: () => remote.hosts.suspend(),
   readDirectory: () => remote.refresh(),
   latency,
   local: { 'gh:available': () => true, 'gh:prsForRepo': () => widgetPullRequests() },

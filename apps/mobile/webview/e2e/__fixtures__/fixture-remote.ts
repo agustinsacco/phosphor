@@ -100,6 +100,7 @@ function fixtureControl(
   publicKey: string,
   network: () => Promise<unknown>,
 ): RemoteControl {
+  let owner: string | undefined
   const view = {
     account: {
       status: 'signed-in' as const,
@@ -111,7 +112,12 @@ function fixtureControl(
     view: () => view,
     session: () => ({ clientId: CLIENT }),
     generation: () => 1,
-    refresh: async () => events.invalidate(OWNER),
+    // The first read adopts the owner; later reads keep it, as the native account does.
+    refresh: async () => {
+      if (owner) return
+      owner = OWNER
+      events.invalidate(OWNER)
+    },
     signIn: () => view,
     signOut: unsupported,
     invalidate: unsupported,

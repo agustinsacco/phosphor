@@ -33,11 +33,17 @@ export async function fixtureAdapter() {
   const adapter = createRemoteApi({
     platform: 'linux',
     control(events): RemoteControl {
+      let owner: string | undefined
       return {
         view: () => ({ account: { status: 'signed-out' } }),
         session: () => ({ clientId: CLIENT }),
         generation: () => 1,
-        refresh: async () => events.invalidate(OWNER),
+        // The first read adopts the owner; later reads keep it, as the native account does.
+        refresh: async () => {
+          if (owner) return
+          owner = OWNER
+          events.invalidate(OWNER)
+        },
         signIn: unsupported,
         signOut: unsupported,
         invalidate: unsupported,
