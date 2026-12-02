@@ -287,6 +287,29 @@ describe('--host naming this machine', () => {
     expect(h.calls.handled.map((c) => c.op)).toEqual(['artifact.list'])
     expect(r.sent).toEqual([])
   })
+
+  it('runs a change here without the remote reason or reach gate, which still guards others', async () => {
+    const r = remoteOf({})
+    const h = createHarness({
+      remote: r.remote,
+      policy: { machineOps: 'read' },
+      hosts: {
+        resolve: async (hosts) =>
+          hosts !== 'all' && hosts[0] === 'this-mac'
+            ? { ok: true, self: true }
+            : { ok: true, hosts: [{ id: BEE1, label: 'bee1' }] },
+      },
+    })
+    const surfaceSet = { op: 'settings.set', args: { key: 'contextBudget', value: 100_000 } }
+    const cli = (hosts: string[]) =>
+      h.dispatcher.runFromCli(
+        { kind: 'local', clientId: 'cli' },
+        { v: 1, id: 'c1', argv: [JSON.stringify({ ...surfaceSet, hosts })], deadlineMs: 30_000 },
+      )
+    expect(await cli(['this-mac'])).toMatchObject({ status: 'ok', text: 'settings.set done' })
+    expect(await cli(['bee1'])).toMatchObject({ status: 'denied', code: 'policy' })
+    expect(r.sent).toEqual([])
+  })
 })
 
 describe('createRouteBatches', () => {
