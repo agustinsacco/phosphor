@@ -612,6 +612,10 @@
       "types": "./src/host-install/signed-release.ts",
       "default": "./src/host-install/signed-release.ts"
     },
+    "./ops/self-default": {
+      "types": "./src/ops/self-default.ts",
+      "default": "./src/ops/self-default.ts"
+    },
     "./ops/types": {
       "types": "./src/ops/types.ts",
       "default": "./src/ops/types.ts"
@@ -731,6 +735,10 @@
     "./ops/job-explain": {
       "types": "./src/ops/job-explain.ts",
       "default": "./src/ops/job-explain.ts"
+    },
+    "./ops/job-start": {
+      "types": "./src/ops/job-start.ts",
+      "default": "./src/ops/job-start.ts"
     },
     "./host-local/transport": {
       "types": "./src/host-local/transport.ts",

@@ -17,8 +17,8 @@ const LIBRARIES: Record<string, string[]> = {
   '@phosphor/memory-engine': exported('libs/memory-engine'),
   // Browser-safe: the reach pool speaks the Host protocol as a client.
   '@phosphor/host-client': exported('libs/host-client'),
-  // This subpath is a pure wire-literal module.
-  '@phosphor/pi-extensions': ['./status-keys'],
+  // Wire literals and argv-only rendering; no extension runtime in the Host.
+  '@phosphor/pi-extensions': ['./status-keys', './op-output'],
 }
 const SPECIFIER = /(?:\bfrom\s+|\bimport\s*\(\s*)'([^']+)'/g
 

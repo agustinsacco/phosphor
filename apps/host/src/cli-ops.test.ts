@@ -166,7 +166,9 @@ it('reserves the longer CLI backstop for the only catalog op over 600 seconds', 
 
 it('prints More with the original filters and replaces only the old page flag', async () => {
   vi.mocked(openLocalClient).mockReturnValueOnce({
-    run: vi.fn(async () => ({ status: 'ok', applies: 'now', text: 'One lane', next: 'new' })),
+    run: vi.fn(
+      async () => ({ status: 'ok', applies: 'now', text: 'One lane', next: 'new' }) as const,
+    ),
     runBrain: vi.fn(),
     close: vi.fn(),
   })
@@ -201,12 +203,15 @@ it.each([
 
 it('does not write an artifact’s terminal control bytes directly', async () => {
   vi.mocked(openLocalClient).mockReturnValueOnce({
-    run: vi.fn(async () => ({
-      status: 'ok',
-      applies: 'now',
-      text: 'Read 9 characters.',
-      data: { content: '\x1b[2JHello\n' },
-    })),
+    run: vi.fn(
+      async () =>
+        ({
+          status: 'ok',
+          applies: 'now',
+          text: 'Read 9 characters.',
+          data: { content: '\x1b[2JHello\n' },
+        }) as const,
+    ),
     runBrain: vi.fn(),
     close: vi.fn(),
   })
