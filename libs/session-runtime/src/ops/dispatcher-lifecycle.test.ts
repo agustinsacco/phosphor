@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { agent, createHarness, OTHER, OWN, surface } from './__fixtures__/dispatcher-harness'
 import { OpRefusal } from './builtins'
-import type { OpHandler, OpHandlerResult } from './types'
+import type { OpHandler, OpHandlerResult, OpPrincipal } from './types'
 
 function gate() {
   let open: () => void = () => undefined
@@ -24,6 +24,21 @@ describe('long ops', () => {
     expect(job).toMatchObject({ creator: 'surface:c1', op: 'archive.purge' })
     await job.run(new AbortController().signal)
     expect(h.calls.handled.map((c) => c.op)).toEqual(['archive.purge'])
+  })
+
+  it('files a command-line job under the stable local owner, a lane shell’s under its lane', async () => {
+    const h = createHarness({ jobs: true })
+    const request = { op: 'archive.purge', args: { ids: ['a1'] } }
+    const ask = async (principal: OpPrincipal) => {
+      const asked = await h.run(principal, request)
+      if (asked.status !== 'confirm') throw new Error('expected a confirm')
+      h.approve(asked.confirmId)
+      const confirm = { confirmId: asked.confirmId, digest: asked.digest }
+      expect(await h.run(principal, { ...request, confirm })).toMatchObject({ status: 'ok' })
+    }
+    await ask({ kind: 'local', clientId: 'cli-1' })
+    await ask({ kind: 'local', clientId: 'cli-2', lane: 'host:m/lane:l' })
+    expect(h.calls.jobs.map((job) => job.creator)).toEqual(['local-cli', 'local-cli:host:m/lane:l'])
   })
 
   it('runs a job op inline when the owner has no job port', async () => {
