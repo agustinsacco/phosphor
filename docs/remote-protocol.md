@@ -557,6 +557,10 @@ Job-backed ops answer `ok` with `data: {jobId}`. The completed `lane.create` job
 result has the bare `laneId` and an optional qualified `ref` in `result.data`;
 older owners return just the bare ID.
 
+`machine.telemetry` keeps the same sample shape; on Linux `mem.used` is total
+less available bytes. A reader derives `used` from total, free and cache if an
+older sample omits it. The catalog readout's CPU rates are null when unknown.
+
 A routed batch uses the same v1 result envelope, with `data: {summary: {total,
 ok, failed}, hosts: [...]}` on success or denial. Rows preserve Host order and
 carry `hostId`, `label`, `status`, `text`, and optional `code`, `data`, and raw

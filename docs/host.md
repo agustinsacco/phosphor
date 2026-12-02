@@ -1928,8 +1928,7 @@ Host's own; a path is never accepted, and an unknown id is `bad-request`.
 
 `machine.telemetry` answers one machine-wide resource sample: idle and busy
 kernel counters per core, three load averages and machine uptime, memory totals
-with cache and swap where the OS reports them (macOS reports only swap, so its
-`cache` is 0 and its `used` therefore includes file cache), the state volume's
+with cache and swap where the OS reports them, the state volume's
 size and free space, and a census of the Host's own process subtree. Every CPU number is a
 monotonic counter and never a rate, so the Host holds no sampler state and the
 client's second sample is what makes a percent. The per-core list is capped at
@@ -1953,10 +1952,16 @@ no repository and no inspection, and it is a feature of its own
 inspection cannot delay a poll. It answers under `skills.read`: the v1 capability
 vocabulary is frozen, so a name older clients have not heard cannot be announced.
 A Host older than the call refuses it, and clients then show no numbers rather
-than invented ones.
+than invented ones. Linux calculates used memory as `MemTotal − MemAvailable`
+from one `/proc/meminfo` read; the cache value is the available part above
+`MemFree`. If that breakdown is unavailable, including on macOS, the Host uses
+Node's total and free memory and does not estimate cache. The census uses `ps`
+with elapsed seconds on Linux and formatted elapsed time on macOS.
+
 The `machine.telemetry` op answers the same sample for an agent on this machine.
-It reads twice 250 ms apart, because an agent wants a percentage rather than two
-monotonic counters, and prints what it could not read as unavailable.
+It waits 250 ms between reads. Process CPU uses the actual time between samples
+and the counters of processes observed in both. CPU without a usable comparison
+is unknown.
 
 The Host caches successful model, repository command and lane-scoped skill lists by
 launch identity/version and agent config/auth file metadata. It forgets them after
