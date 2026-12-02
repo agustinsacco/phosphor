@@ -548,7 +548,11 @@ title, message, items, expiresAt}` and runs nothing; the run submission carries
 each share as `batch: {id, index, size}`. `OpsRunResult` is `ok`, `confirm` or
 `denied`. Refusals the dispatcher decides travel in band as `{status: 'denied',
 code, text, data?}` on both paths; frame-level refusal stays for malformed frames.
-Job-backed ops answer `ok` with `data: {jobId}`.
+Job-backed ops answer `ok` with `data: {jobId}`. An `ok` result's `next` is only
+a page cursor: `lane.fork`, `lane.clone` and `lane.rewind` put the new lane's
+resume command in `text` and the optional `data.resume`. Hosts before this put
+`lane.resume <ref>` in `next`; the lane tool drops a `next` that is not a cursor
+and keeps the result.
 
 A routed batch uses the same v1 result envelope, with `data: {summary: {total,
 ok, failed}, hosts: [...]}` on success or denial. Rows preserve Host order and

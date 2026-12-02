@@ -40,6 +40,13 @@ function validEffect(e: LaneEffect): boolean {
   }
 }
 
+/** `next` is a page cursor; an older Host put a command there after a fork, so drop it, keep the reply. */
+function withCursor(r: Extract<OpReplyEnvelope, { status: 'ok' }>): OpReplyEnvelope {
+  if (r.next === undefined || /^[A-Za-z0-9_-]{1,256}$/.test(r.next)) return r
+  const { next: _command, ...rest } = r
+  return rest
+}
+
 function decode(raw: string | undefined, id: string): OpReplyEnvelope {
   if (raw === undefined) return { v: 1, id, status: 'unsupported', code: 'no-owner' }
   const invalid = error(id, 'bad-request', 'Invalid reply from the Phosphor service.')
@@ -82,9 +89,8 @@ function decode(raw: string | undefined, id: string): OpReplyEnvelope {
         (r.untrusted === undefined || r.untrusted === true) &&
         (r.terminate === undefined || r.terminate === true) &&
         (r.auditId === undefined || typeof r.auditId === 'string') &&
-        (r.next === undefined ||
-          (typeof r.next === 'string' && /^[A-Za-z0-9_-]{1,256}$/.test(r.next)))
-        ? r
+        (r.next === undefined || typeof r.next === 'string')
+        ? withCursor(r)
         : invalid
     default:
       return invalid
