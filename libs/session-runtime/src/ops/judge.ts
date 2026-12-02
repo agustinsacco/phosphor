@@ -106,6 +106,13 @@ export function laneRefArg(spec: Pick<CatalogSpec, 'laneArg'>, args: OpArgs): st
   return typeof named === 'string' ? named : undefined
 }
 
+/** Where the asker puts its reason: the tool's field, the CLI's flag, or either for another machine. */
+export function reasonNeeded(principal: OpPrincipal): string {
+  if (principal.kind === 'agent') return 'Add a short reason in the phosphor tool’s reason field.'
+  if (principal.kind === 'local') return 'Add a short reason with --reason "<why>".'
+  return 'Add a short reason: the phosphor tool’s reason field, or --reason on the command line.'
+}
+
 /** Names the machine checked; a lane elsewhere needs its qualified ref or `--host`. */
 function noLaneText(ref: string, machineId: string | null): string {
   const here = machineId ? `this machine (${machineId})` : 'this machine'
@@ -328,7 +335,7 @@ export function refuseOp(
     }
   const needsReason = j.governed === 'agent' || j.governed === 'machine'
   if (needsReason && j.tier !== 'read' && !j.request.reason?.trim())
-    return { code: 'bad-request', text: 'Add a short reason.' }
+    return { code: 'bad-request', text: reasonNeeded(j.principal) }
   const early = userOffRefusal(j) ?? busyRefusal(j)
   if (early) return early
   if (j.governed === 'surface') return null

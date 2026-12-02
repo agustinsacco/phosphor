@@ -22,7 +22,14 @@ import { mapLimit } from '../map-limit'
 import { effectiveLimits, type OpLimits } from './limits'
 import type { CatalogSpec } from '@phosphor/shared/ops-catalog'
 import { gateVerdict, policyVerdict } from './policy'
-import { laneRefArg, messageSenderRefusal, policyCheck, type Judged, type Refusal } from './judge'
+import {
+  laneRefArg,
+  messageSenderRefusal,
+  policyCheck,
+  reasonNeeded,
+  type Judged,
+  type Refusal,
+} from './judge'
 import type { OpsDispatcherDeps, RoutedHost } from './ports'
 import {
   askBatch,
@@ -58,7 +65,7 @@ export function routeRefusal(
       text: `Reaching other machines is ${reach === 'off' ? 'off' : 'read-only'} on this machine.`,
     }
   if (j.governed !== 'surface' && j.tier !== 'read' && !j.request.reason?.trim())
-    return { code: 'bad-request', text: 'Add a short reason.' }
+    return { code: 'bad-request', text: reasonNeeded(j.principal) }
   const verdict = policyVerdict(policyCheck(j))
   if (verdict.kind === 'deny')
     return { code: verdict.code, text: verdict.text, decision: verdict.decision }
