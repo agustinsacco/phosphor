@@ -6,6 +6,7 @@ import { getActiveWorkspace } from '@/stores/workspaces'
 import { useExtensionUiStore } from '@/stores/extensionUi'
 import { openArtifactLink } from '@/features/artifacts/openArtifactLink'
 import { useSessionsStore } from '@/stores/sessions'
+import { useMarkdownFileLinks } from './MarkdownFileLinks'
 
 /**
  * A link in model-authored markdown. A web URL goes to the default browser; a
@@ -23,6 +24,7 @@ export function MarkdownLink({
   ...rest
 }: React.AnchorHTMLAttributes<HTMLAnchorElement>): React.JSX.Element {
   const sourceSessionId = useSessionFileTarget()
+  const fileOpener = useMarkdownFileLinks()
   const target = href ? classifyLink(href) : ({ kind: 'none' } as const)
 
   if (target.kind === 'lane')
@@ -39,29 +41,8 @@ export function MarkdownLink({
       return
     }
     if (target.kind !== 'file') return
-    const workspacePath = sourceSessionId
-      ? useSessionsStore.getState().live[sourceSessionId]?.workspacePath
-      : getActiveWorkspace()
-    if (!workspacePath) return
-    void openFileInWorkspace(
-      workspacePath,
-      target.path,
-      target.line,
-      sourceSessionId ?? undefined,
-    ).catch(() => {
-      useExtensionUiStore
-        .getState()
-        .pushToast(
-          (
-            sourceSessionId
-              ? useSessionsStore.getState().live[sourceSessionId]?.target?.kind === 'remote'
-              : workspacePath.startsWith('host:')
-          )
-            ? 'File is unavailable.'
-            : `Could not open ${target.path}`,
-          'error',
-        )
-    })
+    if (fileOpener) fileOpener.open(target.path)
+    else openInFilesPane(target, sourceSessionId)
   }
 
   if (target.kind === 'file' || target.kind === 'artifact')
@@ -71,7 +52,7 @@ export function MarkdownLink({
         aria-description={title}
         role="link"
         tabIndex={0}
-        data-tooltip={inAppTitle(target)}
+        data-tooltip={target.kind === 'file' && fileOpener ? fileOpener.title : inAppTitle(target)}
         className="text-info cursor-pointer hover:underline"
         onClick={activate}
         onKeyDown={(event) => {
@@ -94,6 +75,35 @@ export function MarkdownLink({
       {children}
     </a>
   )
+}
+
+function openInFilesPane(
+  target: Extract<LinkTarget, { kind: 'file' }>,
+  sourceSessionId: string | null,
+): void {
+  const workspacePath = sourceSessionId
+    ? useSessionsStore.getState().live[sourceSessionId]?.workspacePath
+    : getActiveWorkspace()
+  if (!workspacePath) return
+  void openFileInWorkspace(
+    workspacePath,
+    target.path,
+    target.line,
+    sourceSessionId ?? undefined,
+  ).catch(() => {
+    useExtensionUiStore
+      .getState()
+      .pushToast(
+        (
+          sourceSessionId
+            ? useSessionsStore.getState().live[sourceSessionId]?.target?.kind === 'remote'
+            : workspacePath.startsWith('host:')
+        )
+          ? 'File is unavailable.'
+          : `Could not open ${target.path}`,
+        'error',
+      )
+  })
 }
 
 function inAppTitle(target: Extract<LinkTarget, { kind: 'file' | 'artifact' }>): string {

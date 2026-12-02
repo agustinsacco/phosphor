@@ -6,11 +6,13 @@ export function NeutralSegmented<T extends string>({
   options,
   onChange,
   wrap = false,
+  disabled = false,
 }: {
   value: T
   options: Array<{ id: T; label: string }>
   onChange: (next: T) => void
   wrap?: boolean
+  disabled?: boolean
 }): React.JSX.Element {
   return (
     <div
@@ -24,8 +26,9 @@ export function NeutralSegmented<T extends string>({
           key={option.id}
           onClick={() => onChange(option.id)}
           aria-pressed={option.id === value}
+          disabled={disabled}
           className={clsx(
-            'cursor-pointer px-2.5 py-1 text-base transition-colors',
+            'cursor-pointer px-2.5 py-1 text-base transition-colors disabled:cursor-default disabled:opacity-50',
             option.id === value
               ? 'bg-bg-secondary text-text font-medium'
               : 'text-text-secondary hover:text-text',

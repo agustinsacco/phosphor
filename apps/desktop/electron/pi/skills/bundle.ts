@@ -3,7 +3,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import { piAgentDir } from '../pi-paths'
 import { writeZipStore, type ZipEntry } from '@phosphor/session-runtime/skills/zip'
-import type { SkillFileEntry, SkillProvenance } from '@shared/skills'
+import type { SkillProvenance } from '@shared/skills'
 import { LEGACY_SKILL_SIDECAR, SKILL_SIDECAR } from '@shared/host-protocol-skill-share'
 
 export { LEGACY_SKILL_SIDECAR, SKILL_SIDECAR }

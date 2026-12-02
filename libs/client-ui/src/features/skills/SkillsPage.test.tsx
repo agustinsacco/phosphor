@@ -113,8 +113,11 @@ function hostSkillFixture() {
             writable: false,
             borrowed: false,
             draft: false,
-            files: [{ path: 'SKILL.md', size: 0 }],
-            totalSize: 0,
+            files: [
+              { path: 'SKILL.md', size: 10 },
+              { path: 'references/guide.md', size: 1014 },
+            ],
+            totalSize: 1024,
             warnings: [],
           },
         ],
@@ -157,6 +160,19 @@ it('keeps remote skills read-only, gates capability and never offers local insta
   )
   for (const label of ['Delete', 'Edit', 'Publish', 'Update'])
     expect(container.textContent).not.toContain(label)
+  // The Host's files, with real sizes; never the made-up skill path.
+  expect(container.textContent).toContain('2 files · 1.0 KB')
+  expect(container.textContent).not.toContain('skill:remote-skill')
+  await act(async () => button('Files').click())
+  expect(container.textContent).toContain('references')
+  await act(async () => button('references/guide.md').click())
+  expect(invoke).toHaveBeenCalledWith(
+    'skills:readFile',
+    `${workspacePath}/skill:remote-skill`,
+    'references/guide.md',
+  )
+  await act(async () => button('Files').click())
+  await act(async () => button('SKILL.md').click())
   await act(async () =>
     useRemoteLanesStore.setState({
       hosts: {
@@ -169,7 +185,7 @@ it('keeps remote skills read-only, gates capability and never offers local insta
       },
     }),
   )
-  await act(async () => button('source').click())
+  await act(async () => button('Source').click())
   await act(async () => button('Edit source').click())
   invoke.mockResolvedValueOnce({ status: 'ok', text: 'Edited.', applies: 'reload' })
   await act(async () => button('Save source').click())

@@ -23,6 +23,10 @@ import { PaneTitle } from '@/components/PaneShell'
 import { ModalOverlay } from '@/components/Modal'
 import { Button, TextInput } from '@/components/form'
 import { Markdown } from '@/components/markdown/Markdown'
+import { MarkdownFileLinks } from '@/components/markdown/MarkdownFileLinks'
+import { formatBytes } from '@/lib/format'
+import { SkillFileTree, SkillFolderLine } from './SkillFiles'
+import { skillLinkPath } from './skillFileRows'
 import { NewSkillModal } from './NewSkillModal'
 import { groupSkills } from './skillGroups'
 import { SkillMachines, SkillShareActions } from './SkillShare'
@@ -475,6 +479,17 @@ function SkillDetail({
     () => (content != null ? parseSkillFrontmatter(content).body : null),
     [content],
   )
+  const links = useMemo(
+    () => ({
+      title: 'Open in this skill',
+      open: (href: string) => {
+        const path = skillLinkPath(file, href)
+        if (path !== null && skill.files.some((entry) => entry.path === path)) setFile(path)
+        else setFailure(`${href} is not a file in this skill.`)
+      },
+    }),
+    [file, skill.files],
+  )
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -494,12 +509,7 @@ function SkillDetail({
         {skill.origin === 'package' && <Tag tone="neutral">{skill.source}</Tag>}
         {skill.draft && <Tag tone="amber">draft</Tag>}
       </div>
-      <div
-        className="text-text-tertiary truncate pt-0.5 font-mono text-xs"
-        data-tooltip={skill.dir}
-      >
-        {skill.dir} · {skill.files.length} files · {formatSize(skill.totalSize)}
-      </div>
+      <SkillFolderLine skill={skill} />
       <SkillMachines skill={skill} workspacePath={workspacePath} />
       {skill.warnings.length > 0 && (
         <div className="text-warning pt-1 text-sm">
@@ -509,19 +519,7 @@ function SkillDetail({
         </div>
       )}
       <div className="flex flex-wrap items-center gap-1.5 pt-2 pb-1">
-        {(['preview', 'source', 'files'] as const).map((id) => (
-          <TooltipButton
-            key={id}
-            onClick={() => setView(id)}
-            disabled={editing}
-            className={clsx(
-              'cursor-pointer rounded-md px-2 py-0.5 text-base capitalize',
-              view === id ? 'bg-bg-secondary text-text font-medium' : 'text-text-secondary',
-            )}
-          >
-            {id}
-          </TooltipButton>
-        ))}
+        <Segmented value={view} options={SKILL_VIEWS} onChange={setView} disabled={editing} />
         <span className="flex-1" />
         {platform.fileEditing &&
           (hostEdit || skill.writable) &&
@@ -611,27 +609,22 @@ function SkillDetail({
       )}
       <div className="border-border min-h-0 flex-1 overflow-y-auto rounded-lg border p-3">
         {view === 'files' ? (
-          <div className="space-y-0.5">
-            {skill.files.map((entry) => (
-              <TooltipButton
-                key={entry.path}
-                onClick={() => {
-                  setFile(entry.path)
-                  setView('source')
-                }}
-                className="hover:bg-bg-secondary flex w-full cursor-pointer justify-between rounded px-1.5 py-0.5 text-left font-mono text-sm"
-              >
-                <span className="truncate">{entry.path}</span>
-                <span className="text-text-tertiary shrink-0 pl-3">{formatSize(entry.size)}</span>
-              </TooltipButton>
-            ))}
-          </div>
+          <SkillFileTree
+            files={skill.files}
+            current={file}
+            onOpen={(path) => {
+              setFile(path)
+              setView('source')
+            }}
+          />
         ) : content == null ? (
           <div className="text-text-tertiary text-sm">
             {file}: not a text file, or still loading.
           </div>
-        ) : view === 'preview' ? (
-          <Markdown text={body ?? content} />
+        ) : view === 'preview' && /\.md$/i.test(file) ? (
+          <MarkdownFileLinks.Provider value={links}>
+            <Markdown text={body ?? content} />
+          </MarkdownFileLinks.Provider>
         ) : editing ? (
           <textarea
             aria-label={`Edit ${file}`}
@@ -644,18 +637,18 @@ function SkillDetail({
           <pre className="font-mono text-sm leading-relaxed whitespace-pre-wrap">{content}</pre>
         )}
       </div>
-      {view === 'source' && file !== 'SKILL.md' && (
+      {view !== 'files' && file !== 'SKILL.md' && (
         <div className="text-text-tertiary pt-1 font-mono text-xs">{file}</div>
       )}
     </div>
   )
 }
 
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
+const SKILL_VIEWS = [
+  { id: 'preview' as const, label: 'Preview' },
+  { id: 'source' as const, label: 'Source' },
+  { id: 'files' as const, label: 'Files' },
+]
 
 // ---------------------------------------------------------------------------
 // Discover
@@ -932,7 +925,7 @@ function ImportSheet({
           {preview.files.map((file) => (
             <div key={file.path} className="flex justify-between font-mono text-sm">
               <span className="truncate">{file.path}</span>
-              <span className="text-text-tertiary shrink-0 pl-3">{formatSize(file.size)}</span>
+              <span className="text-text-tertiary shrink-0 pl-3">{formatBytes(file.size)}</span>
             </div>
           ))}
         </div>
