@@ -6,7 +6,7 @@
  */
 import type { ConfirmItem, OpsDenyCode } from '@phosphor/shared/host-protocol-ops'
 import type { AgentPolicy } from '@phosphor/shared/ops'
-import type { Judged } from './judge'
+import { laneRefArg, type Judged } from './judge'
 import type { OpsDispatcherDeps } from './ports'
 import type { OpHandler, OpsBinding } from './types'
 
@@ -54,35 +54,41 @@ export function builtinHandlers(
   }
 }
 
-/** Exact ids an asked op acts on, with lane titles where an id names a lane here. */
+/** Args that name what an op acts on inside its lane or machine; never looked up as lanes. */
+const RESOURCE_ARGS = ['key', 'id', 'name', 'path', 'from', 'to', 'source', 'directory'] as const
+
+/**
+ * Exact ids an asked op acts on: the resolved lane (with its title), then the
+ * exact resource in it. Only lane selectors are resolved as lanes; a path or
+ * a name is shown as itself. An id longer than the wire's 128 characters is
+ * left to the args the confirmation binds (worktree paths show as the exact path).
+ */
 export function confirmItems(
   binding: Pick<OpsBinding, 'machineId' | 'lanes'>,
   j: Judged,
 ): ConfirmItem[] {
   const a = j.args
+  const item = (ids: string[], labels: string[]): ConfirmItem[] => [
+    { hostId: binding.machineId, op: j.spec.name, ids, labels },
+  ]
+  const strings = (v: unknown[]) => v.filter((s): s is string => typeof s === 'string')
   if (j.spec.name === 'maintenance.run' && Array.isArray(a.targets)) {
-    const names = a.targets.filter((v): v is string => typeof v === 'string')
-    return [{ hostId: binding.machineId, op: j.spec.name, ids: names, labels: names }]
+    const names = strings(a.targets)
+    return item(names, names)
   }
-  const ids = Array.isArray(a.ids)
-    ? a.ids.filter((id): id is string => typeof id === 'string')
-    : a.all === true
-      ? ['all']
-      : [
-          typeof a.ref === 'string' ? (j.lane?.ref ?? a.ref) : a.ref,
-          a.lane,
-          a.key,
-          a.id,
-          a.name,
-          j.spec.name.startsWith('worktree.') && typeof a.path === 'string' && a.path.length > 128
-            ? undefined
-            : a.path,
-        ]
-          .filter((v): v is string => typeof v === 'string')
-          .slice(0, 1)
-  const label = (id: string) => {
+  const laneLabel = (id: string) => {
     const title = id === j.lane?.ref ? j.lane.title : binding.lanes.resolve(id)?.title
     return (title?.trim() || id).slice(0, 200)
   }
-  return [{ hostId: binding.machineId, op: j.spec.name, ids, labels: ids.map(label) }]
+  if (Array.isArray(a.ids)) {
+    const ids = strings(a.ids)
+    return item(ids, ids.map(laneLabel))
+  }
+  if (a.all === true) return item(['all'], ['all'])
+  const named = laneRefArg(j.spec, a)
+  const lane = named === undefined ? [] : [j.lane?.ref ?? named]
+  const resources = [...new Set(strings(RESOURCE_ARGS.map((k) => a[k])))].filter(
+    (r) => r.length <= 128 && !lane.includes(r),
+  )
+  return item([...lane, ...resources], [...lane.map(laneLabel), ...resources])
 }

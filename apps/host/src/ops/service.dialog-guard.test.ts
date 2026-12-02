@@ -10,7 +10,7 @@ import { createOpsService, type OpsService } from './service'
 const uid = process.getuid?.()
 const MACHINE = '00000000-0000-4000-8000-000000000001'
 const lane: LaneSummary = {
-  laneId: 'lane-1',
+  laneId: '11111111-1111-4111-8111-111111111111', // The store's ids are UUIDs.
   repositoryId: 'repo',
   cwd: '/tmp/repo',
   title: 'Lane one',

@@ -1,9 +1,14 @@
+import { isUuid } from '@phosphor/shared/control-api'
 import { parseRemoteLaneKey, remoteLaneKey } from '@phosphor/shared/remote-host'
 
-/** `host:<self>/lane:<laneId>` for either of this machine's ids, or a bare lane id. */
+/**
+ * `host:<self>/lane:<laneId>` for either of this machine's ids, or a bare lane id.
+ * Anything else (a path, a name, `lane:<id>`) is no lane: the store asserts UUIDs.
+ */
 export function laneIdOf(ref: string, selfIds: readonly string[]): string | null {
   const match = parseRemoteLaneKey(ref)
-  if (!match) return ref
+  if (!match) return isUuid(ref) ? ref : null
+  if (!isUuid(match.laneId)) return null
   return selfIds.includes(match.hostId) || (selfIds.length === 0 && match.hostId === 'local')
     ? match.laneId
     : null
