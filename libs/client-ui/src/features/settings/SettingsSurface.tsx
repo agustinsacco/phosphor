@@ -112,7 +112,7 @@ function surfaceClasses(
       'settings-aside border-border flex shrink-0 flex-col gap-2 border-b',
       compact
         ? 'bg-bg max-h-[52%] w-full overflow-y-auto px-3 pb-2 pt-1'
-        : 'bg-bg-secondary/50 px-3 py-3 md:w-52 md:border-b-0 md:border-r md:py-4 md:pr-3',
+        : 'bg-bg-secondary/50 px-3 py-3 md:w-60 md:border-b-0 md:border-r md:py-4 md:pr-3',
       asideClassName,
     ),
   }
