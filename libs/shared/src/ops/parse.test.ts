@@ -39,6 +39,22 @@ it.each([
   expect(parseOpArgv(argv)).toMatchObject({ ok: true, args, json: false })
 })
 
+it('accepts --last only for the messages part, with a 1–50 range', () => {
+  expect(parseOpArgv(['lane', 'read', '--part', 'messages', '--last', '3'])).toMatchObject({
+    ok: true,
+    args: { part: 'messages', last: 3 },
+  })
+  for (const last of ['0', '51'])
+    expect(parseOpArgv(['lane', 'read', '--part', 'messages', '--last', last])).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('last: expected an integer 1–50'),
+    })
+  expect(parseOpArgv(['lane', 'read', '--last', '3'])).toMatchObject({
+    ok: false,
+    error: '--last requires --part messages.',
+  })
+})
+
 const qualifiedLane = 'host:machine/lane:lane-id'
 
 it.each([
