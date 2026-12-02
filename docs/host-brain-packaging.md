@@ -32,8 +32,8 @@ The model directory is the manifest's final model folder itself, not its parent.
 The builder verifies sizes and SHA-256 before loading, tests the real packaged
 workers with the pinned Node, and validates and extracts the result using both
 the POSIX installer (temporary home and fixture signature only) and the updater's
-extractor. It runs the real worker/model test again after extraction, checking
-vector shape, norm, and ranking on a small synthetic corpus. Model files stay
+extractor. It runs the real worker/model test on both extracted layouts,
+checking vector shape, norm, and ranking on a small synthetic corpus. Model files stay
 outside the artifact. Missing/corrupt weights or a failed native smoke produce
 no enabled artifact. The qualification marker is not a model-installed status;
 product model setup is explicit and separately verified.

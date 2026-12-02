@@ -45,7 +45,7 @@ An ask runs nothing on that target. Review the owner-generated summary, exact ta
 
 `service.update` runs as a destructive, background catalog op. Only a person in Settings, with configuration and session-control access, can use `service.pause` to stop working turns or cancel a waiting update. No agent policy or confirmation can grant that operation.
 
-The audit is local and user-writable, not a tamper-proof log (`state.sqlite` on the service, `agent-ops.sqlite` in Desktop userData in-app). Retention is 10,000 rows / 90 days. The argument summary is capped at 2 KiB; prompt, content and instructions can retain a 200-character preview and hash. **Undo** needs a safe recorded inverse and a still-current value. Phosphor does not keep old skill or routine content for Undo. Undoing folder creation removes its listing, not its files.
+The audit is local and user-writable, not a tamper-proof log (`state.sqlite` on the service, `agent-ops.sqlite` in Desktop userData in-app). Retention is 10,000 rows / 90 days. The argument summary is capped at 2 KiB; prompt, content and instructions can retain a 200-character preview and hash. **Agent changes** in Settings and a lane's menu lists every audited op, read ones included, but shows a result preview only for ops that can change something: a read's output (Brain recall, help text) is not shown. **Undo** needs a safe recorded inverse and a still-current value. Phosphor does not keep old skill or routine content for Undo. Undoing folder creation removes its listing, not its files.
 
 Agents must not access credentials, sign in, or change agent policy or routine trust. Use the catalog to act on other Hosts and lanes, never SSH or a remote shell to drive an agent.
 

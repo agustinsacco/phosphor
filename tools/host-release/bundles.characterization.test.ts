@@ -164,6 +164,23 @@ describe('Host release install through its public entries', { timeout: 60_000 },
     })
     expect(version).toContain('1.2.3')
   })
+  it('checks the release resources after both install and update extraction', () => {
+    runModule(`
+      import assert from 'node:assert/strict';
+      import { readFileSync } from 'node:fs';
+      import { basename, join } from 'node:path';
+      import { verifyArchive } from './tools/host-release/verify-archive.mjs';
+      const bytes = readFileSync(${JSON.stringify(join(release, bundleName))});
+      const checked = [];
+      await verifyArchive(bytes, {
+        target: ${JSON.stringify(target)}, version: '1.2.3', node: ${JSON.stringify(nodeVersion)},
+      }, (extracted) => {
+        assert.equal(readFileSync(join(extracted, 'VERSION'), 'utf8').trim(), '1.2.3');
+        checked.push(basename(extracted));
+      });
+      assert.deepEqual(checked, ['1.2.3', 'updater']);
+    `)
+  })
   it.each(['manifest', 'artifact', 'signer'] as const)(
     'refuses a release with a tampered %s without changing the old install',
     (kind) => {
