@@ -316,6 +316,18 @@ describe('other lanes', () => {
       code: 'bad-request',
     })
   })
+
+  it('names the machine it checked and how to reach a lane elsewhere', async () => {
+    const h = createHarness()
+    Object.assign(h.binding, { machineId: '2f37c131-681d-47d7-8c22-509722d8bf5e' })
+    const ref = 'lane:988316e3-54d3-40bc-b3af-3cfe6b8d9fcd'
+    const result = await h.tool({ op: 'lane.read', args: { ref } })
+    expect(result).toMatchObject({ status: 'denied', code: 'bad-request' })
+    const text = result.status === 'denied' ? result.text : ''
+    expect(text).toContain(`No lane ${ref} on this machine (2f37c131-681d-47d7-8c22-509722d8bf5e)`)
+    expect(text).toContain('host:<machine>/lane:<id>')
+    expect(text).toContain('--host')
+  })
 })
 
 describe('confirmations', () => {

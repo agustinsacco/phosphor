@@ -282,3 +282,15 @@ it('keeps a declared limit on a non-paged op without opening common paging', () 
     error: expect.stringContaining('only paged operations'),
   })
 })
+
+it('refuses an empty lane selector, including one an agent quoted as in a shell', () => {
+  for (const value of ['""', "''", '  '])
+    for (const argv of [
+      ['git', 'status', '--target', value],
+      ['lane', 'read', value],
+    ])
+      expect(parseOpArgv(argv)).toMatchObject({
+        ok: false,
+        error: expect.stringContaining('expected a lane ref'),
+      })
+})
