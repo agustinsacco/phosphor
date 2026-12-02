@@ -127,6 +127,11 @@ export function renderHelp(
   const example = examples[spec.name]
   return [
     opUsage(spec),
+    ...(spec.qualifiedRefPositional
+      ? [
+          `Also: phosphor ${opCommand(spec.name)} host:<id>/lane:<id> ${fieldUsage(spec, spec.positional![0]!)}`,
+        ]
+      : []),
     spec.summary + (tierNotes ? note(spec) : ''),
     `Options: ${options(spec)}`,
     ...(spec.selfDefault

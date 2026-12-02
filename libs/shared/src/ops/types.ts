@@ -49,6 +49,8 @@ export interface OpSpec<A extends OpArgs = OpArgs, S = unknown> {
   readonly args: S
   /** Argument order for the command-line parser. */
   readonly positional?: readonly (keyof A & string)[]
+  /** Accept a qualified lane ref before the usual positionals instead of --ref. */
+  readonly qualifiedRefPositional?: true
   /** Which argument identifies the lane (instead of the legacy ref/lane fallback). */
   readonly laneArg?: 'target' | 'ref' | 'lane'
   /** The lane selector is required unless the local agent defaults it to its own lane. */
