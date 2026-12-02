@@ -210,3 +210,18 @@ it('lets a later command-line invocation read a local job, but not another laneâ
       code: 'forbidden',
     })
 })
+
+it('shows a failed jobâ€™s recorded failure in job.status text', async () => {
+  const jobs = createJobStore(db, ports)
+  const { jobId } = await jobs.port.start({
+    creator: 'local:a',
+    op: 'lane.create',
+    run: async () => {
+      throw new Error('Created lane L, but initialization failed: model unavailable.')
+    },
+  })
+  await new Promise((r) => setTimeout(r, 0))
+  expect((await jobHandlers(jobs)['job.status']!({ jobId }, ctx('a'))).text).toBe(
+    `Job ${jobId}: failed.\nCreated lane L, but initialization failed: model unavailable.`,
+  )
+})
