@@ -206,3 +206,23 @@ it('restarts Phosphor through the quit approval on any state, for a card whose f
   }
   expect(h.restart).toHaveBeenCalledTimes(3)
 })
+
+it('refuses to restart while the service pauses or applies an update, read live from the service', async () => {
+  h.restart.mockResolvedValue({ ok: true })
+  const c = slot()
+  for (const pause of [pausing, { kind: 'paused', purpose: 'update', since: 'now' }]) {
+    c.call.mockResolvedValueOnce({
+      type: 'result',
+      id: 'call-1',
+      ok: true,
+      data: { machineId: machine, hostVersion: '1.2.3', pause, lastUpdate },
+    })
+    expect(await invoke('app:relaunch')).toMatchObject({
+      ok: false,
+      message: expect.stringContaining('updating'),
+    })
+  }
+  expect(h.restart).not.toHaveBeenCalled()
+  expect(await invoke('app:relaunch')).toEqual({ ok: true })
+  expect(h.restart).toHaveBeenCalledOnce()
+})

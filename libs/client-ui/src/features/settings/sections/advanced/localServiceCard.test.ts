@@ -140,3 +140,22 @@ it('a service that must update first says how, and promises no retry that never 
   expect(view.fix).not.toContain('tries again later')
   expect(view.buttons).toEqual([{ kind: 'restart' }])
 })
+
+it('locked, a service that must update first never says lanes run in Desktop, and offers Restart beside Retry', () => {
+  on('linux')
+  const view = migrationView({
+    ...STATES.locked!,
+    install: {
+      state: 'blocked',
+      detail: 'Phosphor service 1.0.0 must update to 1.2.3 first.',
+      version: '1.0.0',
+      latest: '1.2.3',
+    },
+  })!
+  expect(view.why.join(' ')).not.toContain('keeps running its lanes in Desktop')
+  expect(view.fix).toContain('phosphor update')
+  expect(view.buttons).toEqual([
+    { kind: 'restart' },
+    { kind: 'action', action: 'retry-migration', label: 'Retry' },
+  ])
+})
