@@ -189,12 +189,13 @@ it.each([
     next: '17',
   }
   const client = { run: vi.fn(async () => result), runBrain: vi.fn(), close: vi.fn() }
-  vi.mocked(openLocalClient).mockReturnValueOnce(client).mockReturnValueOnce(client)
+  vi.mocked(openLocalClient).mockReturnValueOnce(client)
   expect(await cli(args)).toEqual({
     code: 0,
     stdout: `${result.data.content}\nMore: phosphor ${args.join(' ')} --page 17\n`,
     stderr: '',
   })
+  vi.mocked(openLocalClient).mockReturnValueOnce(client)
   expect(await cli([...args, '--json'])).toMatchObject({ stdout: `${JSON.stringify(result)}\n` })
 })
 

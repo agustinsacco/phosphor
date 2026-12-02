@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { continuationHint } from '@phosphor/pi-extensions/op-output'
 import { setTimeout as delay } from 'node:timers/promises'
 import { errorText } from '@phosphor/shared/errors'
 import { OPS_LIMITS, type OpsRunResult } from '@phosphor/shared/host-protocol-ops'
@@ -122,6 +123,24 @@ export function brainCliArgv(argv: readonly string[]): readonly string[] | undef
   return brainCommandName([second]) && second.startsWith('brain.') ? argv : undefined
 }
 
+function terminalText(
+  op: string,
+  argv: readonly string[],
+  result: Extract<OpsRunResult, { status: 'ok' }>,
+) {
+  const more = result.next ? continuationHint(argv, result.next) : ''
+  const data = result.data as { content?: unknown } | null | undefined
+  if ((op !== 'artifact.read' && op !== 'lane.export') || typeof data?.content !== 'string')
+    return `${result.text}${more}\n`
+  const chunk = data.content.replaceAll(/\p{Cc}/gu, (char) =>
+    char === '\n' || char === '\t'
+      ? char
+      : `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  )
+  const line = chunk.endsWith('\n') ? chunk : `${chunk}\n`
+  return more ? `${line}${more.slice(1)}\n` : line
+}
+
 /** Catalog args execute on the installed owner; this binary only routes help and command names. */
 export async function runCliOps(
   argv: readonly string[],
@@ -153,7 +172,7 @@ export async function runCliOps(
     client?.close()
   }
   if (json) io.stdout(`${JSON.stringify(result)}\n`)
-  else if (result.status === 'ok') io.stdout(`${result.text}\n`)
+  else if (result.status === 'ok') io.stdout(terminalText(op, argv, result))
   else io.stderr(`${result.text}\n`)
   return exitFor(result)
 }
