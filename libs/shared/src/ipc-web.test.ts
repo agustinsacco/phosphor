@@ -81,7 +81,7 @@ it('serves Host file downloads and previews in the browser, which only cancels i
 it("serves agent ops through the Host and the reach switch through control; only This Mac's runtime stays in Desktop", () => {
   expect(IPC_WEB['control:setMachineReach']).toEqual({ kind: 'remote-supported' })
   expect(IPC_WEB['ops:run']).toEqual({ kind: 'remote-supported' })
-  for (const channel of ['app:localMachine', 'app:localMachineAction'] as const)
+  for (const channel of ['app:localMachine', 'app:localMachineAction', 'app:relaunch'] as const)
     expect(IPC_WEB[channel].kind).toBe('unsupported')
 })
 it('refuses the Host Brain IPC channels in the browser, which binds the hostBrain port directly', () => {

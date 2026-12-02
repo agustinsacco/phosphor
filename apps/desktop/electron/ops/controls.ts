@@ -10,6 +10,7 @@ import { broadcast } from '../broadcast'
 import { lanePath, liveOpLane, liveOpRef, targetLane } from './lanes'
 import { op } from '@phosphor/session-runtime/ops/results'
 import { laneControlHandlers, laneControlsRead } from '@phosphor/session-runtime/ops/lane-controls'
+import { LOCAL_MACHINE_LABEL } from '../local-machine/label'
 
 async function command(id: string, rpc: RpcCommand) {
   const { desktopSessions } = await import('../pi/session-runtime')
@@ -19,7 +20,7 @@ async function command(id: string, rpc: RpcCommand) {
 }
 function deferredCommand(item: LaneDeferred): RpcCommand {
   const rpc = deferredRpcCommand(item)
-  if (!rpc) throw new Error('This Mac cannot apply that deferred operation.')
+  if (!rpc) throw new Error(`${LOCAL_MACHINE_LABEL} cannot apply that deferred operation.`)
   return rpc
 }
 export const deferred: OpsBinding['deferred'] = {

@@ -25,6 +25,7 @@ import {
 } from '@phosphor/session-runtime/ops/results'
 import { requestPage } from '@phosphor/session-runtime/ops/ports'
 import { ROUTINE_LIMITS } from '@phosphor/shared/host-protocol-routines'
+import { LOCAL_MACHINE_LABEL } from '../local-machine/label'
 
 const legacy = { surface: { limit: 50, shrink: true } } as const
 
@@ -93,7 +94,7 @@ async function routineRuns({ id, offset }: { id?: string; offset?: number }, c: 
 export const inventoryHandlers = {
   'machine.status': op(() =>
     dataResult({
-      machine: 'This Mac',
+      machine: LOCAL_MACHINE_LABEL,
       runtime: 'in-app',
       platform: process.platform,
       arch: process.arch,

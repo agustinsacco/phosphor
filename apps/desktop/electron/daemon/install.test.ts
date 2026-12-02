@@ -101,6 +101,16 @@ describe('attemptDaemonInstall', () => {
     expect(env).toContain(`XDG_STATE_HOME=${m.roots.home}/.local/state\n`)
     expect(env).not.toContain('ELECTRON')
   })
+  it('says a release whose asset is not published is missing, not a network failure', async () => {
+    const m = machine()
+    m.mirror.publish({ files: { 'bin/phosphor': fakeSetup() } })
+    for (const name of readdirSync(m.mirror.assets).filter((n) => n.endsWith('.tar.gz')))
+      rmSync(join(m.mirror.assets, name))
+    expect(await attemptDaemonInstall(m.ports, signal())).toMatchObject({
+      state: 'failed',
+      detail: `Release not found: no Phosphor service release for ${m.roots.platform === 'darwin' ? 'this Mac' : 'this computer'} is published yet.`,
+    })
+  })
   it('adopts a release install that was set up, with the features, by running setup only', async () => {
     const m = machine()
     m.installed('1.2.0', ['local-mode', 'owner-socket'])
@@ -108,9 +118,11 @@ describe('attemptDaemonInstall', () => {
     m.mirror.publish()
     for (const name of readdirSync(m.mirror.assets).filter((n) => n.endsWith('.tar.gz')))
       rmSync(join(m.mirror.assets, name))
+    // The newer release stays known: the card offers it under Software once lanes move.
     expect(await attemptDaemonInstall(m.ports, signal())).toMatchObject({
       state: 'installed',
       version: '1.2.0',
+      latest: '1.2.3',
     })
     expect(setupArgs(m.roots.home)).toContain('--standby')
   })
@@ -123,6 +135,7 @@ describe('attemptDaemonInstall', () => {
       state: 'blocked',
       reason: 'needs-update',
       installed: '1.0.0',
+      latest: '1.2.3',
     })
     expect(existsSync(join(m.roots.home, 'setup-args'))).toBe(false)
   })

@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { lstatSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
+import { localMachineName } from '@phosphor/shared/local-machine-label'
 import type { HostReleaseArtifactV2, HostReleaseManifestV2 } from '@phosphor/shared/host-release'
 import { isUuid } from '@phosphor/shared/control-api'
 import { HOST_CONFIG_FILE } from '@phosphor/shared/host-local'
@@ -11,6 +12,7 @@ import {
   BRAIN_COMPATIBILITY_MESSAGE,
   requiresBrainCompatibility,
 } from '@phosphor/session-runtime/host-install/brain-compatibility'
+import { ReleaseNotFound } from '@phosphor/session-runtime/host-install/download'
 import { stageRelease } from '@phosphor/session-runtime/host-install/fetch'
 import { ensureLauncher } from '@phosphor/session-runtime/host-install/launcher'
 import { INSTALL_COMMAND } from '@phosphor/session-runtime/host-install/layout'
@@ -51,12 +53,21 @@ export type DaemonInstallStatus =
   | { state: 'idle' }
   | { state: 'checking' }
   | { state: 'waiting'; reason: ReleaseWait; detail: string }
-  | { state: 'blocked'; reason: DaemonBlock; detail: string; pid?: number; installed?: string }
+  | {
+      state: 'blocked'
+      reason: DaemonBlock
+      detail: string
+      pid?: number
+      installed?: string
+      latest?: string
+    }
   | { state: 'installing'; step: 'download' | 'setup'; version?: string }
   | { state: 'failed'; detail: string }
   | {
       state: 'installed'
       version: string
+      /** The manifest's newer release, when Desktop kept an older one that was set up. */
+      latest?: string
       /** Desktop calls the service by this absolute path, never through PATH. */
       program: string
       machineId: string
@@ -262,7 +273,7 @@ export async function attemptDaemonInstall(
   report: (status: DaemonInstallStatus) => void = () => {},
 ): Promise<DaemonInstallStatus> {
   const { roots } = ports
-  const machine = roots.platform === 'darwin' ? 'this Mac' : 'this computer'
+  const machine = localMachineName(roots.platform)
   try {
     report({ state: 'checking' })
     const readiness = await checkRelease(roots.release, roots.target, signal)
@@ -296,7 +307,7 @@ export async function attemptDaemonInstall(
         return blocked(
           'needs-update',
           `Phosphor service ${existing.version} must update to ${release.version} first.`,
-          { installed: existing.version },
+          { installed: existing.version, latest: release.version },
         )
       version = existing.version
     } else {
@@ -304,11 +315,26 @@ export async function attemptDaemonInstall(
       await installRelease(ports, release, artifact, signal)
     }
     report({ state: 'installing', step: 'setup', version })
-    return await runSetup(ports, key.key, pi, version, signal)
+    const done = await runSetup(ports, key.key, pi, version, signal)
+    return done.state === 'installed' && isNewerVersion(release.version, version)
+      ? { ...done, latest: release.version }
+      : done
   } catch (error) {
-    return { state: 'failed', detail: errorText(error) }
+    return {
+      state: 'failed',
+      detail: releaseMissing(error) ? missingRelease(machine) : errorText(error),
+    }
   }
 }
+
+/** HTTP 404 or a missing `file:` asset, however deep the staging wrapped it. */
+function releaseMissing(error: unknown): boolean {
+  for (let e = error; e instanceof Error; e = e.cause) if (e instanceof ReleaseNotFound) return true
+  return false
+}
+
+const missingRelease = (machine: string) =>
+  `Release not found: no Phosphor service release for ${machine} is published yet.`
 
 /** Outcomes that end the retries: installed, or waiting on a decision M3 or M6 owns. */
 export function installSettled(status: DaemonInstallStatus): boolean {

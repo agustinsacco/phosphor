@@ -17,9 +17,9 @@ import {
 } from '@phosphor/shared/host-local'
 import type { OwnerKey } from '../daemon/owner-key'
 import type { LocalHostSlot } from '../hosts/manager-state'
+import { LOCAL_MACHINE_LABEL } from './label'
 import {
   IDENTITY_RETRY_MS,
-  LOCAL_MACHINE_LABEL,
   createLocalMachineConnection,
   startLocalMachine,
   type LocalMachinePorts,

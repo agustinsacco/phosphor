@@ -87,7 +87,7 @@ export interface AppInvokeMap {
   /** Pushed as `app:localMachineChanged` once it settles; `message` explains a refusal. */
   'app:localMachineAction': {
     args: [action: LocalMachineAction]
-    result: { ok: boolean; message?: string }
+    result: { ok: boolean; message?: string; restart?: true }
   }
   /**
    * The pi session a lane on This Mac's service saved, from the service's owner index, so
@@ -98,6 +98,11 @@ export interface AppInvokeMap {
     args: [laneId: string]
     result: { sessionId: string; sessionPath: string } | null
   }
+  /**
+   * Restart Phosphor (after the usual quit approval), for a card whose fix is a
+   * restart. `ok: false` with `message` when the user cancels the quit.
+   */
+  'app:relaunch': { args: []; result: { ok: boolean; message?: string } }
   'app:setFontPrefs': { args: [FontPrefs]; result: void }
   'app:setWorktreePrefs': { args: [WorktreePrefs]; result: void }
   /**

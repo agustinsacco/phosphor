@@ -101,13 +101,14 @@ export interface BaselineAppInvokeMap {
 
   'app:localMachineAction': {
     args: [action: LocalMachineAction]
-    result: { ok: boolean; message?: string }
+    result: { ok: boolean; message?: string; restart?: true }
   }
 
   'app:serviceLaneSession': {
     args: [laneId: string]
     result: { sessionId: string; sessionPath: string } | null
   }
+  'app:relaunch': { args: []; result: { ok: boolean; message?: string } }
 
   'app:setFontPrefs': { args: [FontPrefs]; result: void }
 

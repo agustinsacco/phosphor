@@ -27,6 +27,7 @@ import { withSessionPath } from '../pi/session-path-lock'
 import { registry } from '../registry'
 import { laneAttachmentsDir } from './attachments-dir'
 import { localTransferRuntime } from './runtime'
+import { LOCAL_MACHINE_NAME } from '../local-machine/label'
 
 const paths = () => ({ env: process.env, home: homedir() })
 const STOP_FIRST = 'Stop this lane before moving it. Its saved transcript is what moves.'
@@ -95,7 +96,7 @@ async function source(sessionPath: string, crossMachine: boolean): Promise<Sourc
 }
 
 async function workspaceRoot(workspace: string): Promise<string> {
-  if (!isAbsolute(workspace)) refuse('Pick a folder on This Mac.')
+  if (!isAbsolute(workspace)) refuse(`Pick a folder on ${LOCAL_MACHINE_NAME}.`)
   const real = await realpath(workspace).catch(() => refuse('That folder no longer exists.'))
   if (!(await stat(real)).isDirectory()) refuse('That folder no longer exists.')
   return real

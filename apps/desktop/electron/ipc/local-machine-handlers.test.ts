@@ -189,3 +189,20 @@ it('only delegates the migration actions legal at the time of the click', async 
   await act('export-diagnostics')
   expect(h.diagnostics).toHaveBeenLastCalledWith(expect.objectContaining(status))
 })
+
+it('restarts Phosphor through the quit approval on any state, for a card whose fix is a restart', async () => {
+  h.restart.mockResolvedValue({ ok: true })
+  for (const next of [
+    {
+      mode: 'in-app',
+      migration: 'not-needed',
+      install: { state: 'installed', version: '0.2.116' },
+    },
+    { mode: 'in-app', migration: 'waiting' },
+    { mode: 'daemon', migration: 'repairing', failure: { step: 'quarantine', code: 'x' } },
+  ] satisfies LocalMachineStatus[]) {
+    status = next
+    expect(await invoke('app:relaunch')).toEqual({ ok: true })
+  }
+  expect(h.restart).toHaveBeenCalledTimes(3)
+})

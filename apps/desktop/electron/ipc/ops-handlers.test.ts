@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type * as OpsHandlers from './ops-handlers'
+import { LOCAL_MACHINE_LABEL } from '../local-machine/label'
 
 const state = vi.hoisted(() => ({
   run: vi.fn().mockResolvedValue({ status: 'ok', text: 'local' }),
@@ -47,7 +48,7 @@ it('dispatches only the local surface, deriving authority from the sender', asyn
   const request = { op: 'whoami', args: {} }
   expect(await invoke('ops:run', { kind: 'local' }, request)).toMatchObject({ status: 'ok' })
   expect(state.run).toHaveBeenCalledWith(
-    { kind: 'surface', clientId: '1', label: 'This Mac', via: 'owner' },
+    { kind: 'surface', clientId: '1', label: LOCAL_MACHINE_LABEL, via: 'owner' },
     request,
   )
   expect(await invoke('ops:run', { kind: 'remote', hostId: 'host' }, request)).toEqual(
@@ -106,6 +107,7 @@ it('reports This Mac as in-app with nothing to move, and refuses every action', 
   expect([...state.handlers.keys()].sort()).toEqual([
     'app:localMachine',
     'app:localMachineAction',
+    'app:relaunch',
     'ops:run',
   ])
   expect(invoke('app:localMachine')).toEqual({ mode: 'in-app', migration: 'not-needed' })
@@ -123,7 +125,7 @@ it('refuses service.update when the gate says daemon but its service cannot be r
   })
   expect(await invoke('app:localMachineAction', 'update-service')).toEqual({
     ok: false,
-    message: "This Mac's Phosphor service isn't ready yet. Try again in a moment.",
+    message: `${LOCAL_MACHINE_LABEL}’s Phosphor service isn’t ready yet. Try again in a moment.`,
   })
   expect(state.run).not.toHaveBeenCalled()
   handlers.bindLocalMachineGate(null)

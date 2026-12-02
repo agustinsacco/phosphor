@@ -9,9 +9,9 @@ import { liveLanePaths } from './reservation'
 import { MaintenanceScheduler } from './scheduler'
 import { sweep } from './sweep'
 import { routineProtectedPaths } from '../routines'
+import { LOCAL_MACHINE_LABEL } from '../local-machine/label'
 
-export const SWEEP_SERVICE_DOWN =
-  "This Mac's Phosphor service isn't connected, so nothing was swept."
+export const SWEEP_SERVICE_DOWN = `${LOCAL_MACHINE_LABEL}’s Phosphor service isn’t connected, so nothing was swept.`
 
 /**
  * The folders a sweep covers and the lanes running in them. In-app: the

@@ -14,6 +14,7 @@ import { sha256Of } from '@phosphor/session-runtime/lane-transfer/archive'
 import { TransferRefusal } from '@phosphor/session-runtime/lane-transfer/files'
 import { localLanes } from './local'
 import { remoteLaneTransfer } from './remote'
+import { LOCAL_MACHINE_LABEL } from '../local-machine/label'
 
 export interface LaneMovePorts {
   connection: Parameters<typeof remoteLaneTransfer>[0]
@@ -24,7 +25,7 @@ export interface LaneMovePorts {
   log?(message: string, data: Record<string, unknown>): void
 }
 
-const LOCAL = 'This Mac'
+const LOCAL = LOCAL_MACHINE_LABEL
 
 /** What every step of one move needs: the branch prefix, the labels and the two ends. */
 function moveContext(ports: LaneMovePorts, request: LaneMoveRequest) {

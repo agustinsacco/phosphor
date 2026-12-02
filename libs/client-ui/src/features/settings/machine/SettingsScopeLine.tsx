@@ -1,4 +1,4 @@
-import { localMachineLabel } from '@/lib/localMachine'
+import { localMachineName } from '@/lib/localMachine'
 import type { SettingsMachineChoice } from '../SettingsMachineScope'
 
 /**
@@ -25,7 +25,7 @@ export function SettingsScopeLine({
         Configuring {machine.label}
         <span className="text-text-secondary font-normal">
           {machine.id === 'local'
-            ? `. These settings stay on ${localMachineLabel().replace(/^This/, 'this')}.`
+            ? `. These settings stay on ${localMachineName()}.`
             : '. Credentials stay on this Host; nothing syncs to another machine.'}
         </span>
       </p>

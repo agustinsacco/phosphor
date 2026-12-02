@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { basename } from 'node:path'
 import type { ComposerDraftRecord, RecoveredDraftResult, RecoveredDrafts } from '@shared/models'
 import { blobIdsOf } from '../prefs-utils'
+import { LOCAL_MACHINE_LABEL } from '../local-machine/label'
 
 /**
  * Drafts This Mac's move had no lane or folder for (`prefs.recoveredDrafts`):
@@ -83,7 +84,11 @@ export function actOnRecoveredDraft(
     return Promise.resolve({ ok: true })
   }
   const key = deps.homeKey()
-  if (!key) return Promise.resolve({ ok: false, message: 'This Mac’s home is not ready yet.' })
+  if (!key)
+    return Promise.resolve({
+      ok: false,
+      message: `${LOCAL_MACHINE_LABEL}’s home is not ready yet.`,
+    })
   const { workspacePath: _, ...record } = draft
   return Promise.resolve({ ok: true, key, draft: { ...record, key } })
 }

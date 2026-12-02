@@ -25,6 +25,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { LOCAL_MACHINE_LABEL, LOCAL_MACHINE_NAME } from '../local-machine/label'
 
 export const BRAIN_HANDOVER_DIRECTORY = 'brain-handover'
 /** memory-engine's BRAIN_TOMBSTONE_VERSION, read from the file header without SQLite. */
@@ -48,8 +49,8 @@ export class BrainOwnerMoved extends Error {
   constructor(readonly owner: Exclude<DesktopBrainOwner, 'desktop'>) {
     super(
       owner === 'host'
-        ? 'Brain runs on the Phosphor service on this Mac.'
-        : 'Brain is moving to the Phosphor service on this Mac.',
+        ? `Brain runs on the Phosphor service on ${LOCAL_MACHINE_NAME}.`
+        : `Brain is moving to the Phosphor service on ${LOCAL_MACHINE_NAME}.`,
     )
     this.name = 'BrainOwnerMoved'
   }
@@ -163,7 +164,7 @@ export function finishBrainOwnerLaunch(
   owner: DesktopBrainOwner,
   stateDir?: string,
 ): void {
-  if (launched) throw new Error('This Mac’s Brain owner is decided once per launch.')
+  if (launched) throw new Error(`${LOCAL_MACHINE_LABEL}’s Brain owner is decided once per launch.`)
   launched = { userData, owner, stateDir }
 }
 

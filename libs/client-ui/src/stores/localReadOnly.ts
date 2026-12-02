@@ -1,13 +1,14 @@
 import { create } from 'zustand'
 import { ipcErrorText } from '@phosphor/shared/errors'
 import type { LocalMachineStatus } from '@phosphor/shared/ipc'
+import { localMachineName } from '@/lib/localMachine'
 
 /** The one line a read-only This Mac shows where a lane would start. */
 export const LOCAL_READ_ONLY_LINE = 'Answer the merge question in Settings → Advanced first.'
 
 /** That line when another service holds the lock and there is no merge question to answer. */
-export const OTHER_SERVICE_READ_ONLY_LINE =
-  'Another Phosphor service runs this Mac’s lanes. See Settings → Advanced.'
+export const otherServiceReadOnlyLine = (): string =>
+  `Another Phosphor service runs ${localMachineName()}’s lanes. See Settings → Advanced.`
 
 /**
  * This Mac in-app while the merge question is pending (`LocalMachineStatus.readOnly`):
@@ -52,7 +53,7 @@ export function useLocalReadOnly(): boolean {
 export function useLocalReadOnlyLine(): string | null {
   follow()
   return useReadOnlyStore((s) =>
-    !s.readOnly ? null : s.otherService ? OTHER_SERVICE_READ_ONLY_LINE : LOCAL_READ_ONLY_LINE,
+    !s.readOnly ? null : s.otherService ? otherServiceReadOnlyLine() : LOCAL_READ_ONLY_LINE,
   )
 }
 

@@ -103,6 +103,6 @@ it('names the other service under the composer when Desktop cannot release it', 
   }
   await renderHome()
   expect(container.querySelector('.start-composer [role=status]')?.textContent).toBe(
-    'Another Phosphor service runs this Mac’s lanes. See Settings → Advanced.',
+    'Another Phosphor service runs this computer’s lanes. See Settings → Advanced.',
   )
 })

@@ -4,6 +4,7 @@ import { mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promi
 import { join } from 'node:path'
 import { launch, shutdown, privateAgentDir } from './fixtures/local-app'
 import { scratchDir } from './fixtures/scratch'
+import { LOCAL_MACHINE_LABEL } from './fixtures/local-machine'
 
 const id = '01a0272a-7be5-76ed-b420-36b363924622'
 const fileName = `2026-08-22T22-56-30-785Z_${id}.jsonl`
@@ -83,7 +84,7 @@ test('Move to… copies a stopped no-git lane to another folder without touching
       h.page.getByText('The conversation moves into this folder.', { exact: false }),
     ).toBeVisible()
     await move.click()
-    await expect(h.page.getByText(/Moved to This Mac · Destination/)).toBeVisible({
+    await expect(h.page.getByText(`Moved to ${LOCAL_MACHINE_LABEL} · Destination`)).toBeVisible({
       timeout: 30_000,
     })
     const files = await readdir(sessionDir(agent, target))
@@ -190,7 +191,7 @@ test('Move to… lands a git lane in a new worktree, lists and opens it, then re
       .getByRole('checkbox', { name: /I understand this uses the target/ })
       .check({ timeout: 30_000 })
     await move.click()
-    await expect(h.page.getByText(/Moved to This Mac · Destination/)).toBeVisible({
+    await expect(h.page.getByText(`Moved to ${LOCAL_MACHINE_LABEL} · Destination`)).toBeVisible({
       timeout: 30_000,
     })
     const cwd = join(s.target, '.phosphor', 'worktrees', BRANCH.replaceAll('/', '-'))

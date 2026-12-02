@@ -205,6 +205,7 @@ export interface BaselineLocalMachineStatus {
     step?: 'download' | 'setup'
     version?: string
     detail?: string
+    latest?: string
   }
   blocked?: {
     reason: 'setup' | 'unsupported'

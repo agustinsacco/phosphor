@@ -1,3 +1,7 @@
+import {
+  localMachineLabel as labelFor,
+  localMachineName as nameFor,
+} from '@phosphor/shared/local-machine-label'
 import { hostPlatform } from './shortcuts'
 
 /**
@@ -6,5 +10,10 @@ import { hostPlatform } from './shortcuts'
  * this, so Linux never reads "This Mac".
  */
 export function localMachineLabel(platform: string = hostPlatform()): string {
-  return platform === 'darwin' ? 'This Mac' : 'This computer'
+  return labelFor(platform)
+}
+
+/** The same name inside a sentence: "this Mac" or "this computer". */
+export function localMachineName(platform: string = hostPlatform()): string {
+  return nameFor(platform)
 }

@@ -42,6 +42,7 @@ import type { PostCommitSteps } from './post-commit'
 import { scanPlanFacts } from './scan'
 import { recordedFeatures, writeServiceRecord } from './service-record'
 import { fileVerifyPorts } from './verify'
+import { LOCAL_MACHINE_LABEL } from '../label'
 
 /**
  * The launch gate's ports in Desktop main: real userData, pi's folders,
@@ -129,7 +130,8 @@ function unreachableAccess(userData: string): LocalDaemonAccess {
   const dir = join(userData, MIGRATION_DIR, 'no-service')
   return {
     location: { kind: 'dev', socket: join(dir, 'none.sock'), configDir: dir },
-    ownerKey: () => Promise.reject(new Error('This Mac’s Phosphor service is not reachable.')),
+    ownerKey: () =>
+      Promise.reject(new Error(`${LOCAL_MACHINE_LABEL}’s Phosphor service is not reachable.`)),
   }
 }
 

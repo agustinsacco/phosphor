@@ -1,3 +1,4 @@
+import { localMachineName } from '@/lib/localMachine'
 import { useCallback, useEffect, useState } from 'react'
 import type { LoginFlowState, SubscriptionProviderStatus } from '@shared/models'
 import { errorText } from '@shared/errors'
@@ -32,7 +33,7 @@ function useLoginTerminal(refresh: () => void, setError: (error: string | null) 
 async function confirmSignOut(name: string): Promise<boolean> {
   const choice = await promptChoice({
     title: `Sign out of ${name}?`,
-    message: `pi removes its saved sign-in for ${name} on this Mac. Lanes on its models stop working until you sign in again. A key in an environment variable or models.json stays.`,
+    message: `pi removes its saved sign-in for ${name} on ${localMachineName()}. Lanes on its models stop working until you sign in again. A key in an environment variable or models.json stays.`,
     choices: [{ value: 'sign-out', label: 'Sign out', primary: true }],
   })
   return choice === 'sign-out'

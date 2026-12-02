@@ -1,3 +1,4 @@
+import { localMachineLabel } from '@/lib/localMachine'
 import type { HostsSnapshot } from '@shared/ipc'
 import type { LaneMovePlan, LaneMoveSource, LaneMoveTarget } from '@shared/lane-move'
 import type { SandboxInfo, WorkspaceInfo } from '@shared/models'
@@ -57,7 +58,7 @@ export function moveMachines(input: {
     ? [
         {
           machine: 'local',
-          label: 'This Mac',
+          label: localMachineLabel(),
           workspaces: local,
           ...(local.length ? {} : { disabled: MOVE_HINTS.noWorkspaces }),
         },

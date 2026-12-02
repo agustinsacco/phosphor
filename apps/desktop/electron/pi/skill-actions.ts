@@ -19,6 +19,7 @@ import {
   type InstallSkillOptions,
   type SkillProbeOptions,
 } from './skills'
+import { LOCAL_MACHINE_LABEL } from '../local-machine/label'
 
 /** How to ask pi for skills; without pi, no binary. Other environment errors still throw. */
 async function probeOptions(workspacePath?: string): Promise<SkillProbeOptions> {
@@ -48,7 +49,9 @@ export async function listSkills(workspacePath?: string) {
  */
 export async function installSharedSkill(bundle: unknown, overwrite: unknown) {
   const commands = await requireCommands(await probeOptions()).catch(() => {
-    throw new Error('This Mac could not check its skills through pi, so nothing was copied.')
+    throw new Error(
+      `${LOCAL_MACHINE_LABEL} could not check its skills through pi, so nothing was copied.`,
+    )
   })
   const result = await installLocalSkill(bundle, overwrite, commands)
   if (result.status === 'installed') invalidatePiCommands()

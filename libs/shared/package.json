@@ -188,6 +188,10 @@
       "types": "./src/ipc-scope.ts",
       "default": "./src/ipc-scope.ts"
     },
+    "./local-machine-label": {
+      "types": "./src/local-machine-label.ts",
+      "default": "./src/local-machine-label.ts"
+    },
     "./ipc": {
       "types": "./src/ipc.ts",
       "default": "./src/ipc.ts"

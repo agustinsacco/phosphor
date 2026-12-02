@@ -26,6 +26,7 @@ const expectedEntries = [
   ['app:recordWorkspace', 'app'],
   ['app:recoveredDraftAction', 'app'],
   ['app:recoveredDrafts', 'app'],
+  ['app:relaunch', 'app'],
   ['app:renameSandbox', 'machine'],
   ['app:resumeTarget', 'machine'],
   ['app:revealDebugLog', 'app'],

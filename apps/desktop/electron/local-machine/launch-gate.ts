@@ -107,13 +107,14 @@ export async function retryOwnerKeyAccess(): Promise<ActionResult> {
   const result = await ownerKeyAccess.retry()
   if (!result.ok) return { ok: false, message: result.reason }
   install?.retry()
-  return {
-    ok: true,
-    message:
-      gate?.status().mode === 'in-app'
-        ? 'Service key unlocked. Restart Phosphor if the move to the service is still waiting.'
-        : 'Service key unlocked. Phosphor will reconnect to the local service.',
-  }
+  return gate?.status().mode === 'in-app'
+    ? {
+        ok: true,
+        message:
+          'Service key unlocked. Restart Phosphor if the move to the service is still waiting.',
+        restart: true,
+      }
+    : { ok: true, message: 'Service key unlocked. Phosphor will reconnect to the local service.' }
 }
 
 /** In-app: journals the consent; the next launch moves This Mac. */
