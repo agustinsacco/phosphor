@@ -48,7 +48,7 @@ it('dispatches only the local surface, deriving authority from the sender', asyn
   const request = { op: 'whoami', args: {} }
   expect(await invoke('ops:run', { kind: 'local' }, request)).toMatchObject({ status: 'ok' })
   expect(state.run).toHaveBeenCalledWith(
-    { kind: 'surface', clientId: '1', label: 'This Mac', via: 'owner' },
+    { kind: 'surface', clientId: '1', label: LOCAL_MACHINE_LABEL, via: 'owner' },
     request,
   )
   expect(await invoke('ops:run', { kind: 'remote', hostId: 'host' }, request)).toEqual(
