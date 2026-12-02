@@ -167,9 +167,10 @@ export function jobHandlers(jobs: Pick<JobStore, 'get' | 'list'>) {
       const job = jobs.get(jobId, jobReaders(ctx.principal))
       if (!job) throw new OpRefusal('forbidden', `No job ${jobId} that you started.`)
       const done = job.state === 'done' && job.result
+      const failure = job.state === 'failed' && job.result ? `\n${job.result.text}` : ''
       return {
         ...dataResult(job),
-        text: `Job ${jobId}: ${job.state}.${done ? `${continuation(job)}\n${done.text}` : ''}`,
+        text: `Job ${jobId}: ${job.state}.${done ? `${continuation(job)}\n${done.text}` : failure}`,
       }
     }),
     'job.list': jobInventory(jobs),
