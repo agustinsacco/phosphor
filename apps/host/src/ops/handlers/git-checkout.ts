@@ -175,22 +175,40 @@ async function refreshBranch(deps: DaemonHandlerDeps, cwd: string) {
   }
 }
 
+const plural = (n: unknown, word: string) => `${String(n)} ${word}${n === 1 ? '' : 's'}`
+
+/** Why a Git change did nothing, in the agent's words; `${...}` values are counts or our own paths. */
+const REFUSED: Readonly<Record<string, (d: Record<string, unknown>) => string>> = {
+  dirty: (d) =>
+    `Git refused: the checkout has ${plural(d.dirtyCount, 'uncommitted change')}. Commit or discard them first.`,
+  diverged: (d) =>
+    `Git did not pull: the branch is ${plural(d.ahead, 'commit')} ahead and ${String(d.behind)} behind its upstream, and pull only fast-forwards. Merge the upstream instead.`,
+  'no-upstream': () =>
+    'Git did not pull: the branch has no upstream. Fetch, then merge the remote branch.',
+  held: (d) =>
+    `Git refused: another worktree has that branch checked out${typeof d.worktreePath === 'string' ? ` (${d.worktreePath})` : ''}.`,
+  failed: () => 'Git could not fetch from the configured remote.',
+}
+const DONE_FLAGS = ['pulled', 'updated', 'checkedOut', 'merged', 'fetched'] as const
+
+function conflictText(data: Record<string, unknown>): string {
+  const conflicts = data.conflicts as string[]
+  const paths = conflicts.slice(0, 20).map((file) => file.slice(0, 256))
+  const more = conflicts.length > paths.length ? ` (${conflicts.length} in all)` : ''
+  return paths.length
+    ? `Checkout left in Git’s conflict state. Resolve the files and commit, or abort the merge. Conflicts${more}: ${paths.join(', ')}`
+    : 'Git left a merge in progress with no unmerged files. Inspect the status and commit, or abort the merge.'
+}
+
+/** A change that did nothing, or left conflicts, refuses: no `Done.`, and the CLI exits 1. */
 function mutationResult(data: object) {
-  if ('reason' in data && data.reason === 'conflict' && 'conflicts' in data) {
-    const paths = (data.conflicts as string[]).slice(0, 20).map((file) => file.slice(0, 256))
-    const total = (data.conflicts as string[]).length
-    const result = dataResult({
-      ...data,
-      conflicts: paths,
-      conflictCount: total,
-      state: 'merge-in-progress',
-    })
-    return {
-      ...result,
-      text: paths.length
-        ? `Checkout left in Git’s conflict state. Resolve the files and commit, or abort the merge. ${result.text}`
-        : `Git left a merge in progress with no unmerged files. Inspect the status and commit, or abort the merge. ${result.text}`,
-    }
+  const d = data as Record<string, unknown>
+  if (d.reason === 'conflict' && Array.isArray(d.conflicts))
+    throw new OpRefusal('bad-request', conflictText(d))
+  const flag = DONE_FLAGS.find((key) => key in d)
+  if (flag && d[flag] === false) {
+    const refused = typeof d.reason === 'string' ? REFUSED[d.reason] : undefined
+    if (refused) throw new OpRefusal('bad-request', refused(d))
   }
   return dataResult(data)
 }
@@ -269,6 +287,8 @@ export function gitMutationHandlers(deps: DaemonHandlerDeps) {
           'Only the branch checked out in the target lane can be renamed.',
         )
       const result = await renameBranch(cwd, from, branchName(to), run)
+      if (!result.renamed && from !== to)
+        throw new OpRefusal('bad-request', 'Git could not rename the branch: that name is taken.')
       if (result.renamed) await refreshBranch(deps, cwd)
       return result
     }),
