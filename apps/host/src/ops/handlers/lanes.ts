@@ -87,11 +87,17 @@ type Create = {
   prompt?: string
 }
 async function create(deps: DaemonHandlerDeps, a: Create, c: OpHandlerContext) {
-  if (a.fresh && !a.worktree)
-    throw new OpRefusal('bad-request', '--fresh needs --worktree <branch>.')
   const repo = requireFolder(deps.store.listRepositories(), a.folder)
   const slash = a.model?.indexOf('/') ?? -1
   const client = commandClient(c)
+  if (a.fresh && !a.worktree) {
+    if (a.name !== undefined || !a.prompt?.trim())
+      throw new OpRefusal(
+        'bad-request',
+        '--fresh needs --worktree <branch> or an unnamed lane with a prompt.',
+      )
+    client.freshWorktreePrompt = a.prompt
+  }
   const receipt = await laneCommand(deps, client, {
     type: 'lane.create',
     repositoryId: repo.id,

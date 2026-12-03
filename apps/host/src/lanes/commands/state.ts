@@ -39,6 +39,8 @@ export interface LaneCommandClient {
   origin?: LaneCommandOrigin
   /** Internal to the owner: a governed prompt on an unheld lane, without acquiring control. */
   agentMessage?: true
+  /** The catalog's unnamed fresh creation derives its branch from this prompt in the queue. */
+  freshWorktreePrompt?: string
   /** Only on the attested owner's socket connection: the parity exemptions apply. */
   ownerExemption?: OwnerExemption
   /** Only the server-side attested connection supplies this; never a command field. */

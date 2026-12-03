@@ -567,7 +567,10 @@ and keeps the result. The completed `lane.create` job result has the bare
 `laneId` and an optional qualified `ref` in `result.data`; older owners return
 just the bare ID. A `lane create` tool request with separate `content` maps it
 at the origin to the existing optional `args.prompt`; routed requests do not
-add a new field and older destinations read it as `--prompt`.
+add a new field and older destinations read it as `--prompt`. An unnamed
+creation can send the existing `args.fresh: true` with `args.prompt` and omit
+`args.worktree`; the receiving Host derives a new branch in its create queue.
+An older receiving Host still requires an explicit `args.worktree` for `fresh`.
 
 `machine.telemetry` keeps the same sample shape; on Linux `mem.used` is total
 less available bytes. A reader derives `used` from total, free and cache if an
