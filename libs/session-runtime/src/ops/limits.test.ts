@@ -26,24 +26,19 @@ it('refuses the 21st machine exec in a minute for one principal, not for another
   expect(ops.admit(exec('machine:a'))).toBeNull()
 })
 
-it('runs one machine exec per principal and four per owner; over either is busy', () => {
+it('runs four machine exec commands per owner, from any callers; a fifth is busy', () => {
   const ops = createOpLimits(() => 0)
-  const first = ops.execSlot('machine:a')
-  expect(typeof first).toBe('function')
-  expect(ops.execSlot('machine:a')).toEqual({
-    code: 'busy',
-    text: 'A machine exec from this caller is still running; wait for it or cancel its job.',
-  })
-  const others = ['machine:b', 'machine:c', 'machine:d'].map((key) => ops.execSlot(key))
-  expect(others.every((slot) => typeof slot === 'function')).toBe(true)
-  expect(ops.execSlot('machine:e')).toEqual({
+  const four = ['machine:a', 'machine:a', 'machine:b', 'machine:c'].map(() => ops.execSlot())
+  expect(four.every((slot) => typeof slot === 'function')).toBe(true)
+  expect(ops.execSlot()).toEqual({
     code: 'busy',
     text: 'This machine is already running 4 machine exec commands; try again shortly.',
   })
+  const first = four[0]
   if (typeof first === 'function') {
     first()
     first()
   }
-  expect(typeof ops.execSlot('machine:e')).toBe('function')
-  expect(ops.execSlot('machine:a')).toMatchObject({ code: 'busy' })
+  expect(typeof ops.execSlot()).toBe('function')
+  expect(ops.execSlot()).toMatchObject({ code: 'busy' })
 })

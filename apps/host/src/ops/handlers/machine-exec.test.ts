@@ -35,7 +35,7 @@ function handler(env: Record<string, string> = {}, secrets: string[] = []) {
         env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: root, ...env },
         secrets,
       }),
-      hide: (text: string) => text,
+      hide: (text: string) => secrets.reduce((t, x) => t.replaceAll(x, '[redacted]'), text),
       privateFolders: [state, join(root, 'config', 'phosphor-host')],
     },
   } as unknown as DaemonHandlerDeps
@@ -92,6 +92,29 @@ it('fits the encoded result in the tool’s display, exit code and stderr before
     64 * 1024,
   )
   expect(wide.text).toMatch(/^Exit code 4 [^\n]*\nstderr:\n/)
+})
+
+it('keeps both ends of a stream it has to shrink, so the last line still shows', async () => {
+  const out = await handler()({
+    argv: [
+      'sh',
+      '-c',
+      'head -c 4096 /dev/zero | tr "\\0" "&"; echo END; head -c 2048 /dev/zero | tr "\\0" x >&2',
+    ],
+  })
+  expect(out.text).toMatch(/END\n$/)
+  expect(out.text).toContain('bytes dropped')
+  const display = Buffer.byteLength(out.text) + 4 * (out.text.match(/[<>&]/g)?.length ?? 0)
+  expect(display).toBeLessThanOrEqual(15 * 1024)
+})
+
+it('redacts a secret from a failure, such as a program that cannot start', async () => {
+  const run = handler({}, ['hunter2hunter2'])
+  const failed = run({ argv: [join(root, 'hunter2hunter2')] })
+  await expect(failed).rejects.toMatchObject({ code: 'bad-request' })
+  const message = await failed.catch((error: Error) => error.message)
+  expect(message).toContain('[redacted]')
+  expect(message).not.toContain('hunter2hunter2')
 })
 
 it('kills the whole process group at the timeout', async () => {

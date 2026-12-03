@@ -56,20 +56,21 @@ it('runs for another machine by default and audits the command, never its output
   expect(await h.run(machine(), exec())).toMatchObject({ status: 'confirm' })
 })
 
-it('answers busy while the same machine already has an exec running as a job', async () => {
+it('answers busy for a fifth exec running on this Host, from any machine', async () => {
   const h = createHarness({
     handlers: handlers(),
     jobs: true,
     background: (request) => request.op === 'machine.exec',
   })
-  expect(await h.run(machine(), exec())).toMatchObject({ status: 'ok', data: { jobId: 'job-1' } })
-  expect(await h.run(machine(), exec())).toEqual({
+  const from = (n: number) => ({ ...machine(), machineId: `m-${n}`, clientId: `mc${n}` })
+  for (const n of [1, 1, 2, 3]) expect(await h.run(from(n), exec())).toMatchObject({ status: 'ok' })
+  expect(await h.run(from(4), exec())).toEqual({
     status: 'denied',
     code: 'busy',
-    text: 'A machine exec from this caller is still running; wait for it or cancel its job.',
+    text: 'This machine is already running 4 machine exec commands; try again shortly.',
   })
   await h.calls.jobs[0]!.run(new AbortController().signal)
-  expect(await h.run(machine(), exec())).toMatchObject({ status: 'ok', data: { jobId: 'job-2' } })
+  expect(await h.run(from(4), exec())).toMatchObject({ status: 'ok' })
 })
 
 it('refuses an unattended routed exec that the target asks for', async () => {
@@ -113,7 +114,7 @@ it('keeps a routed exec’s output out of this machine’s audit', async () => {
   expect(h.calls.audit).toMatchObject([{ op: 'machine.exec', result: 'exit 2 (7 ms)' }])
 })
 
-it('answers busy at admission while the same machine’s inline exec runs, without queueing', async () => {
+it('runs one exec at a time per caller: a second waits its turn, then runs', async () => {
   let finish: (out: OpHandlerResult) => void = () => {}
   let calls = 0
   const held = () =>
@@ -124,15 +125,11 @@ it('answers busy at admission while the same machine’s inline exec runs, witho
   const first = h.run(machine(), exec())
   await new Promise((r) => setTimeout(r, 0))
   const second = h.run(machine(), exec())
-  const waited = await Promise.race([second, new Promise((r) => setTimeout(() => r('queued'), 50))])
-  expect(waited).toEqual({
-    status: 'denied',
-    code: 'busy',
-    text: 'A machine exec from this caller is still running; wait for it or cancel its job.',
-  })
+  const early = await Promise.race([second, new Promise((r) => setTimeout(() => r('queued'), 50))])
+  expect(early).toBe('queued')
   finish(ran)
   await expect(first).resolves.toMatchObject({ status: 'ok' })
-  expect(await h.run(machine(), exec())).toMatchObject({ status: 'ok' })
+  await expect(second).resolves.toMatchObject({ status: 'ok' })
 })
 
 it('ends a failed exec job’s audit row with its final state', async () => {
