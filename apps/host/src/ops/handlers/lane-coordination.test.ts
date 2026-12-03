@@ -379,14 +379,12 @@ it('records a routed creation’s lane identity and grants only that creator mes
     expect(started).toMatchObject({ status: 'ok', data: { jobId: expect.any(String) } })
     if (started.status !== 'ok') throw new Error('missing creation job')
     const { jobId } = started.data as { jobId: string }
-    const status = () => run(['job', 'status', jobId, '--host', 'Destination'])
-    await vi.waitFor(async () =>
-      expect(await status()).toMatchObject({ status: 'ok', data: { state: 'done' } }),
-    )
-    const done = await status()
-    if (done.status !== 'ok') throw new Error('missing job result')
-    const { result } = done.data as { result: { data: { laneId: string } } }
-    target = result.data.laneId
+    target = await vi.waitFor(async () => {
+      const done = await run(['job', 'status', jobId, '--host', 'Destination'])
+      if (done.status !== 'ok') throw new Error('missing job result')
+      expect(done.data).toMatchObject({ state: 'done' })
+      return (done.data as { result: { data: { laneId: string } } }).result.data.laneId
+    })
     activity = 'idle'
     expect(
       await run(['lane', 'message', target, 'handoff', '--host', 'Destination']),
