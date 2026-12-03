@@ -825,7 +825,7 @@ Lanes → Sounds picks one of eight sounds or Off (`LanePrefs.finishSound`), set
 its volume (`finishSoundVolume`), turns each moment on or off (`soundOnDone`,
 `soundOnError`, `soundOnInput`) and can play it for the lane on screen too
 (`finishSoundAlways`). Every row has a Play button to hear it. Desktop e2e
-launches Electron with `--mute-audio`.
+mutes Electron (`mute-audio`, set by `tools/scripts/desktop-electron-loader.cjs`).
 
 ## Finding a lane
 

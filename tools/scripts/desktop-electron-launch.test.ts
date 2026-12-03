@@ -21,6 +21,7 @@ function runPreload(argv: string[]) {
     require: Object.assign(
       (name: string) => {
         if (name === 'node:path') return require(name)
+        if (name === 'electron') return { app: { commandLine: { appendSwitch: () => {} } } }
         expect(name).toBe(loader)
         delegatedArgv = [...context.process.argv]
       },
@@ -37,7 +38,7 @@ describe('Desktop Electron Playwright launcher', () => {
     const options = desktopElectronLaunchOptions(args)
     expect(options).toEqual({
       executablePath: createRequire(join(root, 'apps/desktop/package.json'))('electron'),
-      args: ['-r', preload, ...args, '--mute-audio'],
+      args: ['-r', preload, ...args],
     })
     expect(args).toEqual([join(root, 'apps/desktop'), '--disable-gpu'])
     expect(require('playwright-core/package.json').version).toBe('1.62.1')
