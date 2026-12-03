@@ -62,6 +62,27 @@ export function withoutOwnerFolder(file: OwnerFolders, real: string): OwnerFolde
   return { ...file, items: ordered.map((i, order) => ({ ...i, order })) }
 }
 
+/** The owner folders moved since the client looked: a changed order cannot apply. */
+export class FolderConflict extends Error {
+  constructor() {
+    super('Owner folders changed.')
+  }
+}
+
+/**
+ * The file with `wanted` (real paths) in that order, in the slots they hold now. Other items keep
+ * their slots. Throws `FolderConflict` unless the file lists each wanted folder exactly once.
+ */
+export function reorderOwnerFolders(file: OwnerFolders, wanted: readonly string[]): OwnerFolders {
+  const items = [...file.items].sort((a, b) => a.order - b.order)
+  const real = items.map((i) => realOrLexical(i.path))
+  const slots = real.flatMap((path, i) => (wanted.includes(path) ? [i] : []))
+  if (slots.length !== wanted.length) throw new FolderConflict()
+  const next = [...items]
+  slots.forEach((slot, i) => (next[slot] = items[real.indexOf(wanted[i]!)]!))
+  return { ...file, items: next.map((item, order) => ({ ...item, order })) }
+}
+
 export function activeFolderPaths(
   file: OwnerFolders | null,
   configured: readonly string[],

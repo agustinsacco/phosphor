@@ -1,8 +1,10 @@
 import {
   mergeLegacyFolderChange,
   readOwnerFolders,
+  reorderOwnerFolders,
   withoutOwnerFolder,
   writeOwnerFolders,
+  type OwnerFolders,
 } from '../../config/folders-file'
 import { randomUUID } from 'node:crypto'
 import { renameSync } from 'node:fs'
@@ -37,28 +39,42 @@ export async function loadRepositoryConfig(options: RepositoryConfigSource) {
 }
 
 /**
- * `removed` is the real path of a folder being removed. It also leaves the owner folders file:
- * a Host that took the Desktop's folders lists them there, not in the config.
+ * What a publication changes besides the config's list. A Host that took the Desktop's folders
+ * lists them in the owner folders file, not the config, so removal and order apply there too.
  */
+export interface RepositoryChange {
+  /** The folder being added, checked again just before commit. */
+  identity?: RepositoryIdentity
+  /** The real path of a folder being removed. */
+  removed?: string
+  /** Real paths in their new order. */
+  order?: readonly string[]
+}
+
 export function publishRepositoryConfig(
   options: RepositoryConfigOptions,
   repositories: string[],
   allowed: () => boolean,
-  identity?: RepositoryIdentity,
-  removed?: string,
+  change: RepositoryChange = {},
 ) {
   return withSettingsFileLock(options.configPath, () =>
-    publishUnlocked(options, repositories, allowed, identity, removed),
+    publishUnlocked(options, repositories, allowed, change),
   )
+}
+
+function changedOwnerFolders(file: OwnerFolders | null, { removed, order }: RepositoryChange) {
+  if (!file) return file
+  const kept = removed ? withoutOwnerFolder(file, removed) : file
+  return order ? reorderOwnerFolders(kept, order) : kept
 }
 
 async function publishUnlocked(
   options: RepositoryConfigOptions,
   repositories: string[],
   allowed: () => boolean,
-  identity?: RepositoryIdentity,
-  removed?: string,
+  change: RepositoryChange,
 ) {
+  const { identity } = change
   const loaded = await loadRepositoryConfig(options)
   const target = await realpath(loaded.path)
   const parent = await realpath(dirname(target))
@@ -79,7 +95,7 @@ async function publishUnlocked(
     if (identity) validateRepositoryIdentity(identity)
     const directory = dirname(loaded.path)
     const owner = readOwnerFolders(directory, options.uid)
-    const file = owner && removed ? withoutOwnerFolder(owner, removed) : owner
+    const file = changedOwnerFolders(owner, change)
     const { paths, snapshot } = mergeLegacyFolderChange(
       file,
       loaded.config.repositories,
