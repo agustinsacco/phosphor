@@ -100,3 +100,21 @@ describe('canonicalJson and redactsNothing', () => {
     expect(redactsNothing(spec('instructions.edit'), { content: 'a', revision: null })).toBe(false)
   })
 })
+
+describe('machine.exec', () => {
+  it('keeps the whole argv with its hash, never shortened, and the summary stays under 2 KiB', () => {
+    const argv = ['sh', '-c', `echo ${'x'.repeat(1400)}`]
+    const summary = JSON.parse(
+      argsSummary(spec('machine.exec'), { argv, env: ['KUBECONFIG=/k'], timeout: 30 }),
+    ) as Record<string, unknown>
+    expect(summary).toEqual({
+      argv,
+      argvSha256: sha(JSON.stringify(argv)),
+      env: ['KUBECONFIG=/k'],
+      timeout: 30,
+    })
+    expect(Buffer.byteLength(JSON.stringify(summary))).toBeLessThanOrEqual(
+      REDACT_LIMITS.summaryBytes,
+    )
+  })
+})

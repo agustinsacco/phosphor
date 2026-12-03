@@ -225,3 +225,33 @@ it('shows a failed job’s recorded failure in job.status text', async () => {
     `Job ${jobId}: failed.\nCreated lane L, but initialization failed: model unavailable.`,
   )
 })
+
+it('cancels a running job for its creator only, and the row reads failed: Cancelled.', async () => {
+  const jobs = createJobStore(db, ports)
+  let aborted: AbortSignal | undefined
+  const work = deferred<{ text: string }>()
+  const { jobId } = await jobs.port.start({
+    creator: 'local:a',
+    op: 'machine.exec',
+    run: (signal) => {
+      aborted = signal
+      signal.addEventListener('abort', () => work.reject(new Error('killed')))
+      return work.promise
+    },
+  })
+  const cancel = jobHandlers(jobs)['job.cancel']
+  await expect(cancel({ jobId }, ctx('b'))).rejects.toMatchObject({ code: 'forbidden' })
+  expect(aborted?.aborted).toBe(false)
+  await expect(cancel({ jobId }, ctx('a'))).resolves.toMatchObject({
+    text: `Cancelled job ${jobId}.`,
+  })
+  expect(aborted?.aborted).toBe(true)
+  await new Promise((r) => setTimeout(r, 0))
+  expect(jobs.get(jobId, 'local:a')).toMatchObject({
+    state: 'failed',
+    result: { text: 'Cancelled.' },
+  })
+  await expect(cancel({ jobId }, ctx('a'))).resolves.toMatchObject({
+    text: `Job ${jobId} already failed.`,
+  })
+})

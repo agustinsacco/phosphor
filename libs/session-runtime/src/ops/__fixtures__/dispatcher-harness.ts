@@ -68,6 +68,7 @@ export interface HarnessOptions {
   readonly lanes?: readonly LaneFacts[]
   readonly createdBy?: Readonly<Record<string, number>>
   readonly jobs?: boolean
+  readonly background?: OpsDispatcherDeps['background']
   readonly remote?: OpsBinding['remote']
   readonly hosts?: OpsHostResolver
   readonly surfaceAdmits?: OpsDispatcherDeps['surfaceAdmits']
@@ -228,6 +229,7 @@ function fakeDeps(
         }
       : {}),
     ...(options.hosts ? { hosts: options.hosts } : {}),
+    ...(options.background ? { background: options.background } : {}),
     log: (scope, message, data) => calls.log.push({ scope, message, data }),
     now: () => clock.now,
   }

@@ -111,6 +111,27 @@ describe('reach pool', () => {
     pool.close()
   })
 
+  it('names the Host and its version when an older Host does not know machine exec or job cancel', async () => {
+    const unknown = (op: string): OpsRunResult => ({
+      status: 'denied',
+      code: 'unsupported',
+      text: `Unknown operation ${op}. Run phosphor help.`,
+    })
+    const old = sibling('old', (request) => unknown(request.op))
+    const { pool } = setup([old])
+    const exec = { op: 'machine.exec', args: { argv: ['ls'] }, reason: 'look' }
+    await expect(pool.run(old, exec, { write: true })).resolves.toEqual({
+      ok: false,
+      code: 'unsupported',
+      message: 'old runs Host 0.0.0, which does not serve machine.exec. Update that Host.',
+    })
+    const cancel = { op: 'job.cancel', args: { jobId: 'j1' }, reason: 'stop it' }
+    await expect(pool.run(old, cancel, { write: true })).resolves.toMatchObject({
+      message: 'old runs Host 0.0.0, which does not serve job.cancel. Update that Host.',
+    })
+    pool.close()
+  })
+
   it('tries a read once more on a new connection after the first one drops', async () => {
     let calls = 0
     const bee2: Sibling = sibling('bee2', () => {
