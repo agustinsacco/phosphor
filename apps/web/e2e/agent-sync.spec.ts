@@ -1,11 +1,13 @@
 import {
   addedFolder,
   addedRoutine,
+  agentHandoffTitle,
   changedTitle,
   findCreated,
   openControlled,
   originalTitle,
   routineArgs,
+  sendFirstHandoff,
   sendOp,
   startIssuer,
 } from '../../desktop/e2e/fixtures/agent-sync'
@@ -65,4 +67,10 @@ test('PWA projects an agent-created lane and live mutations from a Host', async 
   await expect(observer.getByRole('heading', { name: 'Routines 0' })).toBeVisible()
   await op(routineArgs(repositoryId))
   await expect(observer.getByText(addedRoutine, { exact: true })).toBeVisible()
+
+  await sendFirstHandoff(page, hostId, { sessionId, repositoryId })
+  const handoff = board.getByRole('button', { name: agentHandoffTitle, exact: true })
+  await expect(handoff).toBeVisible()
+  await handoff.click()
+  await expect(page.getByTestId('transcript-scroll')).toContainText('Write the handoff summary')
 })

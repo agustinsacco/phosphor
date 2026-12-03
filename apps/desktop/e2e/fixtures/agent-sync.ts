@@ -5,6 +5,7 @@ export const originalTitle = 'Created by the agent'
 export const changedTitle = 'Renamed by the agent'
 export const addedFolder = 'agent-added-folder'
 export const addedRoutine = 'Agent-created routine'
+export const agentHandoffTitle = 'Agent Handoff Title'
 
 export async function startIssuer(page: Page, hostId: string) {
   return page.evaluate(
@@ -67,6 +68,29 @@ export async function findCreated(page: Page, hostId: string) {
     )
   await expect.poll(read).toBeDefined()
   return (await read())!.laneId
+}
+
+export async function sendFirstHandoff(
+  page: Page,
+  hostId: string,
+  issuer: { sessionId: string; repositoryId: string },
+) {
+  const lanes = () =>
+    page.evaluate(
+      async (id) => (await window.phosphor.invoke('hosts:snapshot'))[id]?.lanes ?? [],
+      hostId,
+    )
+  const before = new Set((await lanes()).map((lane) => lane.laneId))
+  await sendOp(page, issuer.sessionId, ['lane.create', '--folder', issuer.repositoryId])
+  const child = async () => (await lanes()).find((lane) => !before.has(lane.laneId))
+  await expect.poll(child).toMatchObject({ activity: 'idle', controller: null, title: null })
+  const laneId = (await child())!.laneId
+  await sendOp(page, issuer.sessionId, [
+    'lane.message',
+    laneId,
+    'Write the handoff summary & include the literal <example>',
+  ])
+  return laneId
 }
 
 export async function openControlled(page: Page, hostId: string, laneId: string) {
