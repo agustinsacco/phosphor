@@ -5,6 +5,7 @@ import { HOST_LIMITS, type LaneOp } from '@phosphor/shared/host-protocol'
 import { createLane } from '../create'
 import { LaneCapacityReached, type HostStore, type StoredLane } from '../store'
 import { LaneFolderError } from '../worktree'
+import { worktreeGitDeadline } from '../worktree-git'
 import { dispatch, drain, publish, queueFor } from './queue'
 import { log, rejected, terminal, type ReceiptPorts } from './receipts'
 import type {
@@ -118,10 +119,11 @@ export function publishCreated(
 async function startCreation(
   op: CreateOp,
   prompt: string | undefined,
-  start: (candidate: CreateOp) => Promise<StoredLane>,
+  start: (candidate: CreateOp, worktreeDeadline?: number) => Promise<StoredLane>,
 ): Promise<StoredLane> {
   if (prompt === undefined) return start(op)
   const takenBranches: string[] = []
+  const deadline = worktreeGitDeadline()
   for (let attempt = 0; attempt < 5; attempt++) {
     const { branch } = branchNameFor({
       title: prompt,
@@ -131,7 +133,7 @@ async function startCreation(
       takenFolders: [],
     })
     try {
-      return await start({ ...op, worktree: { branch, fresh: true } })
+      return await start({ ...op, worktree: { branch, fresh: true } }, deadline)
     } catch (error) {
       if (!(error instanceof LaneFolderError) || error.code !== 'branch-exists') throw error
       takenBranches.push(branch)
@@ -151,13 +153,14 @@ export async function runCreation(
   try {
     let lane: StoredLane
     try {
-      lane = await startCreation(op, client.freshWorktreePrompt, (candidate) =>
+      lane = await startCreation(op, client.freshWorktreePrompt, (candidate, worktreeDeadline) =>
         createLane(
           { ...ports, closed: () => state.closed },
           {
             root,
             op: candidate,
             controller: { clientId: client.id, label: client.label },
+            worktreeDeadline,
             onStored: (laneId) => holdCreatedLane(state, creation, laneId),
           },
         ),

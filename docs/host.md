@@ -1599,7 +1599,8 @@ The Desktop and PWA [composer's bounded name retries](remote-desktop.md#machine-
 use its device branch preferences. An unnamed catalog `lane create --fresh on`
 with a prompt but no explicit branch uses the same prompt slug with the default
 prefix `phosphor/`. The owner tries up to five branch names inside the create
-queue, adding a numeric suffix only after a branch collision.
+queue within one Git preparation budget, adding a numeric suffix only after a
+branch collision.
 
 A provider id is at most 64 characters; a model id is at most 128. A model alone
 uses pi's provider selection. A provider alone does not change that selection.
