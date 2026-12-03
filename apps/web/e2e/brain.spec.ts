@@ -227,7 +227,10 @@ for (const width of [400, 1280]) {
     const [harbor, ledger] = brainHosts(brainWorld)
     await page.setViewportSize({ width, height: 850 })
     await page.goto(brainWorld.origin)
-    await page.getByRole('button', { name: 'Sign in with GitHub' }).click()
+    const signIn = page.getByRole('button', { name: 'Sign in with GitHub' })
+    await signIn.click()
+    // Navigating before sign-in settles lands back on the sign-in page (seen on a slow WebKit runner).
+    await expect(signIn).toHaveCount(0)
     await page.goto(`${brainWorld.origin}/pages/brain/${harbor.id}`)
     const pick = page.getByRole('combobox', { name: 'Brain Host' })
     await grant(page, READ, CONTROL, EVIDENCE, CONFIGURE)
