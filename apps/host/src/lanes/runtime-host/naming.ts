@@ -1,3 +1,4 @@
+import { agentMessageBody } from '../agent-message'
 import { titleCandidates, type NamingFailure, type NamingOutcome } from '../naming'
 import { promptTitle } from '../live'
 import { piState } from '../pi-results'
@@ -61,7 +62,7 @@ export function firstPrompt(
       sessionId,
       binding,
       laneId,
-      message,
+      agentMessageBody(message),
       options.nameLane,
       current,
       outcome,

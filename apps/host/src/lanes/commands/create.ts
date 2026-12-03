@@ -1,8 +1,11 @@
 import { normalizeLabel } from '@phosphor/shared/control-api'
+import { branchNameFor } from '@phosphor/shared/branchName'
+import { DEFAULT_LANE_PREFS, DEFAULT_WORKTREE_PREFS } from '@phosphor/shared/models'
 import { HOST_LIMITS, type LaneOp } from '@phosphor/shared/host-protocol'
 import { createLane } from '../create'
 import { LaneCapacityReached, type HostStore, type StoredLane } from '../store'
 import { LaneFolderError } from '../worktree'
+import { worktreeGitDeadline } from '../worktree-git'
 import { dispatch, drain, publish, queueFor } from './queue'
 import { log, rejected, terminal, type ReceiptPorts } from './receipts'
 import type {
@@ -113,6 +116,32 @@ export function publishCreated(
   if (summary) publish(state, ports, lane.laneId, { kind: 'summary', summary }, queue)
 }
 
+async function startCreation(
+  op: CreateOp,
+  prompt: string | undefined,
+  start: (candidate: CreateOp, worktreeDeadline?: number) => Promise<StoredLane>,
+): Promise<StoredLane> {
+  if (prompt === undefined) return start(op)
+  const takenBranches: string[] = []
+  const deadline = worktreeGitDeadline()
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { branch } = branchNameFor({
+      title: prompt,
+      prefix: DEFAULT_WORKTREE_PREFS.branchPrefix,
+      maxSlug: DEFAULT_LANE_PREFS.branchSlugMaxLength,
+      takenBranches,
+      takenFolders: [],
+    })
+    try {
+      return await start({ ...op, worktree: { branch, fresh: true } }, deadline)
+    } catch (error) {
+      if (!(error instanceof LaneFolderError) || error.code !== 'branch-exists') throw error
+      takenBranches.push(branch)
+    }
+  }
+  throw new LaneFolderError('No free branch name after five attempts.')
+}
+
 export async function runCreation(
   state: CommandState,
   ports: CreatePorts,
@@ -124,14 +153,17 @@ export async function runCreation(
   try {
     let lane: StoredLane
     try {
-      lane = await createLane(
-        { ...ports, closed: () => state.closed },
-        {
-          root,
-          op,
-          controller: { clientId: client.id, label: client.label },
-          onStored: (laneId) => holdCreatedLane(state, creation, laneId),
-        },
+      lane = await startCreation(op, client.freshWorktreePrompt, (candidate, worktreeDeadline) =>
+        createLane(
+          { ...ports, closed: () => state.closed },
+          {
+            root,
+            op: candidate,
+            controller: { clientId: client.id, label: client.label },
+            worktreeDeadline,
+            onStored: (laneId) => holdCreatedLane(state, creation, laneId),
+          },
+        ),
       )
     } catch (error) {
       return creationFailure(ports, frame.requestId, error)

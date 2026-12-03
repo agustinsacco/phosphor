@@ -42,6 +42,7 @@ export interface Judged {
   readonly key: string
   /** The op targets the asking lane itself. */
   readonly self: boolean
+  readonly createdByAsking?: true
   readonly lane?: LaneFacts
   readonly askingLane?: string
   readonly askingTitle?: string
@@ -183,6 +184,7 @@ export function judgeOp(
     governed: governedAs(principal, request),
     key: principalKey(principal),
     self: target.self,
+    ...(context.createdByAsking ? { createdByAsking: true as const } : {}),
     ...(target.lane ? { lane: target.lane } : {}),
     ...(asking !== undefined ? { askingLane: asking } : {}),
     ...((own?.title ?? request.actor?.title)

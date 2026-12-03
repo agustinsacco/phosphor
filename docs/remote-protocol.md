@@ -545,6 +545,12 @@ keys. `op` is one to three dot-separated camelCase words, at most 64 characters.
 A local lane tool can omit the supported self selectors; the owner resolves them
 before execution. `ops.run` over Host connections still requires the explicit
 selectors for those operations. No attribution field supplies a default.
+For `lane.message`, the receiving Host matches the authenticated sender lane
+against the target's recorded creator (a remote lane must belong to the
+machine authenticated by the grant). It renders the existing prompt's escaped
+`<phosphor-agent-message>` with `authority="creator"` for that match and
+`authority="none"` otherwise. Earlier Hosts use `none` for all senders. There
+is no caller-supplied authority field.
 For `lane.read` with `args.part: 'messages'`, optional `args.last` selects the
 newest 1–50 messages before paging. Omit it for owners without tail support.
 The first submission of an asked op answers `{status: 'confirm', confirmId, digest,
@@ -559,7 +565,12 @@ resume command in `text` and the optional `data.resume`. Hosts before this put
 `lane.resume <ref>` in `next`; the lane tool drops a `next` that is not a cursor
 and keeps the result. The completed `lane.create` job result has the bare
 `laneId` and an optional qualified `ref` in `result.data`; older owners return
-just the bare ID.
+just the bare ID. A `lane create` tool request with separate `content` maps it
+at the origin to the existing optional `args.prompt`; routed requests do not
+add a new field and older destinations read it as `--prompt`. An unnamed
+creation can send the existing `args.fresh: true` with `args.prompt` and omit
+`args.worktree`; the receiving Host derives a new branch in its create queue.
+An older receiving Host still requires an explicit `args.worktree` for `fresh`.
 
 `machine.telemetry` keeps the same sample shape; on Linux `mem.used` is total
 less available bytes. A reader derives `used` from total, free and cache if an

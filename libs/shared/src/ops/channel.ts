@@ -76,7 +76,7 @@ export interface OpRequestEnvelope {
   readonly v: 1
   readonly id: string
   readonly argv?: readonly string[]
-  /** The tool's content argument, mapped to the op's content flag or routine instructions; counted in `argsBytes`. */
+  /** Maps to the op's content, lane creation prompt or routine instructions; counted in `argsBytes`. */
   readonly content?: string
   readonly reason?: string
   readonly op?: string

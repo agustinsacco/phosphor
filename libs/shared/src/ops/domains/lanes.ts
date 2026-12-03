@@ -72,7 +72,7 @@ export const lanes = [
   }),
   lane(
     'lane.create',
-    'Start a lane, optionally with an initial prompt. --folder takes a registered folder name, path or ID; --model takes provider/id, for example pi-claude-cli/claude-opus-5-5. Without --prompt the lane starts idle.',
+    'Start a lane. --folder takes a registered folder name, path or ID; --model takes provider/id, for example pi-claude-cli/claude-opus-5-5. Use --prompt or the lane tool’s content field for the initial prompt; omit both to start idle. Use --fresh on to name a fresh worktree from the prompt when both --worktree and --name are omitted.',
     'create',
     object({
       folder: ref,

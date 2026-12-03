@@ -15,6 +15,12 @@ The Host refuses Send and Tell before starting pi because no production launch h
 proved that all tools obey the turn's permissions. See the launch profile in
 `apps/host/src/brain/agent/profile.ts` and the [Host Brain API](host-brain-api.md).
 
+## Host lane creation
+
+| Issue                                                                                                                                          | Where                                                         |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| An explicit fresh branch collision is emitted as `branch-exists` but is not stored. Catalog callers that reread the receipt see `unavailable`. | `apps/host/src/lanes/receipt-validation.ts` — `storedReceipt` |
+
 ## Streaming and memory
 
 The hot path is pi → main → renderer. These were measured with benchmarks

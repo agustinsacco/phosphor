@@ -152,6 +152,31 @@ it('starts a real queued creation, prompts only its new lane, and attaches Undo 
   })
   expect(archive).not.toHaveBeenCalled()
 })
+it('dispatches the lane tool’s long content as the initial prompt', async () => {
+  const prompt = 'Review the handoff:\n' + 'é'.repeat(5000)
+  const envelope = parseOpChannelRequest(
+    JSON.stringify({
+      v: 1,
+      id: randomUUID(),
+      argv: ['lane', 'create', '--folder', f.lane.repositoryId],
+      content: prompt,
+      reason: 'Start the review',
+      deadlineMs: 60_000,
+    }),
+  )
+  if (!envelope || !('deadlineMs' in envelope)) throw new Error('invalid tool fixture')
+  expect(await service.dispatcher.runFromTool('pi-live', envelope)).toMatchObject({
+    status: 'ok',
+    data: { jobId: expect.any(String) },
+  })
+  await vi.waitFor(() =>
+    expect(f.command).toHaveBeenCalledWith(
+      'new-session',
+      expect.objectContaining({ type: 'prompt', message: prompt }),
+    ),
+  )
+})
+
 it('does not attach an inverse to a failed lane creation', async () => {
   vi.mocked(f.ports.sessions.start).mockRejectedValueOnce(new Error('refused'))
   const started = ok(

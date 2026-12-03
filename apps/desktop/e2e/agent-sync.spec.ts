@@ -7,11 +7,13 @@ import { laneRow, serviceView, sidebar } from './fixtures/local-parity'
 import {
   addedFolder,
   addedRoutine,
+  agentHandoffTitle,
   changedTitle,
   findCreated,
   openControlled,
   originalTitle,
   routineArgs,
+  sendFirstHandoff,
   sendOp,
   startIssuer,
 } from './fixtures/agent-sync'
@@ -76,6 +78,12 @@ test('service-owned Desktop projects lane, folder, Archive and routine changes m
       await page.getByRole('button', { name: 'Routines', exact: true }).first().click()
       await op(routineArgs(repositoryId))
       await expect(page.getByTestId('global-page')).toContainText(addedRoutine)
+
+      const child = await sendFirstHandoff(page, daemon.machineId, { sessionId, repositoryId })
+      const handoff = laneRow(page, daemon, child)
+      await expect(handoff).toContainText(agentHandoffTitle)
+      await handoff.click()
+      await expect(page.getByTestId('transcript-scroll')).toContainText('Editing the file now.')
     } finally {
       await shutdown(harness)
     }

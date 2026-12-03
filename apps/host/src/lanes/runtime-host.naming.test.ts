@@ -179,6 +179,47 @@ describe('runtime lane binding', () => {
     },
   )
 
+  it('uses the first agent message body for both the fallback and generated lane title', async () => {
+    const nameLane = vi.fn<NonNullable<Parameters<typeof createRuntimeLanes>[0]['nameLane']>>()
+    const s = setup([], nameLane)
+    const session = await s.binding.sessions.start({ repository: machine.repository })
+    const lane = s.saved()
+    await s.binding.sessions.attach(lane.laneId, session.sessionId)
+    s.runtime.command.mockImplementation(async (_id, cmd) => ({
+      type: 'response',
+      command: cmd.type,
+      success: true,
+      data:
+        cmd.type === 'get_available_models'
+          ? { models: [] }
+          : {
+              ...state,
+              model: {
+                provider: 'test',
+                id: 'lane-model',
+                name: 'Test',
+                api: 'test',
+                reasoning: false,
+                input: ['text'],
+                contextWindow: 200000,
+                maxTokens: 4096,
+                cost: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
+              },
+            },
+    }))
+    const message =
+      '<phosphor-agent-message from="host:remote/lane:parent" authority="creator">\nFix &amp; explain &lt;details&gt;\nLiteral &amp;lt; stays literal\n</phosphor-agent-message>'
+    const prompt = { type: 'prompt', message, streamingBehavior: 'followUp' } as const
+    expect(await s.binding.command(session.sessionId, prompt)).toMatchObject({ success: true })
+    expect(s.runtime.command).toHaveBeenCalledWith(session.sessionId, prompt)
+    expect(store.getLane(lane.laneId)?.title).toBe('Fix & explain <details>')
+    expect(live.summaryFor(lane.laneId)?.title).toBe('Fix & explain <details>')
+    await vi.waitFor(() => expect(nameLane).toHaveBeenCalledOnce())
+    expect(nameLane.mock.calls[0]?.[0].message).toBe(
+      'Fix & explain <details>\nLiteral &lt; stays literal',
+    )
+  })
+
   it('passes the repository sibling titles and logs a fixed failure reason only', async () => {
     const nameLane = vi.fn<NonNullable<Parameters<typeof createRuntimeLanes>[0]['nameLane']>>()
     const s = setup([], nameLane)

@@ -28,13 +28,14 @@ export async function createLane(
     root: string
     op: Extract<LaneOp, { type: 'lane.create' }>
     controller: Controller
+    worktreeDeadline?: number
     onStored?: (laneId: string) => void
   },
 ): Promise<StoredLane> {
   const { op } = input
   // Clients offer "new branch" for every Host folder. Where git does not track the
   // folder, the lane runs in place, as This Mac does when it hides that toggle.
-  const deadline = op.worktree ? worktreeGitDeadline() : undefined
+  const deadline = op.worktree ? (input.worktreeDeadline ?? worktreeGitDeadline()) : undefined
   const worktree = op.worktree && (await gitTracksFolder(input.root)) ? op.worktree : null
   const create = () => startInFolder(ports, input, worktree, deadline)
   if (!ports.leases) return create()

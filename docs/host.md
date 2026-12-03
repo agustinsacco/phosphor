@@ -1595,8 +1595,12 @@ the ref with `git update-ref` against an absent value. An existing or racing ref
 returns `branch-exists`; it never reuses that branch. Older Hosts that ignore the
 additive `fresh` field can reuse an existing branch when no lane or checked-out
 worktree excludes it.
-Desktop's bounded name retries are owned by
-[remote creation](remote-desktop.md#machine-context-and-lane-creation).
+The Desktop and PWA [composer's bounded name retries](remote-desktop.md#machine-context-and-lane-creation)
+use its device branch preferences. An unnamed catalog `lane create --fresh on`
+with a prompt but no explicit branch uses the same prompt slug with the default
+prefix `phosphor/`. The owner tries up to five branch names inside the create
+queue within one Git preparation budget, adding a numeric suffix only after a
+branch collision.
 
 A provider id is at most 64 characters; a model id is at most 128. A model alone
 uses pi's provider selection. A provider alone does not change that selection.
@@ -2218,7 +2222,9 @@ change.
 
 An unnamed lane immediately uses its first accepted user message as its summary
 title: the first nonempty line, trimmed, at most 80 characters. The Host also
-names new lanes after the first accepted prompt. `autoNameLanes` is a boolean,
+names new lanes after the first accepted prompt. If that first prompt is a
+`lane message`, both titles use the message body, not the attribution frame
+that remains in the transcript. `autoNameLanes` is a boolean,
 default on, read from the config at each lane's first prompt; a lane whose first
 prompt arrives while it is off is not named. Naming failures stay out of chat. The
 Host logs `lane.naming` with `laneId`, a fixed outcome token and elapsed `ms`; a
