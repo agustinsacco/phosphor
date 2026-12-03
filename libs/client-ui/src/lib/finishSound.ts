@@ -24,32 +24,74 @@ interface Note {
 /** Semitone steps, so an error can sit lower than a success with one shape. */
 const step = (freq: number, semitones: number): number => freq * 2 ** (semitones / 12)
 
+/**
+ * One voice per sound: its base pitch, the gap between its two notes, how long
+ * each rings, its waveform and peak level, and any overtones (pitch ratio and
+ * level relative to the note) that give it a bell or wooden colour.
+ */
+interface Voice {
+  freq: number
+  gap: number
+  length: number
+  type: OscillatorType
+  gain: number
+  overtones?: Array<[ratio: number, level: number]>
+}
+
+const VOICES: Record<Exclude<FinishSound, 'off'>, Voice> = {
+  chime: { freq: 880, gap: 0.14, length: 0.6, type: 'sine', gain: 0.18 },
+  ping: { freq: 1318.5, gap: 0.11, length: 0.35, type: 'sine', gain: 0.16 },
+  pop: { freq: 587.3, gap: 0.07, length: 0.09, type: 'triangle', gain: 0.28 },
+  bell: {
+    freq: 659.3,
+    gap: 0.18,
+    length: 1.1,
+    type: 'sine',
+    gain: 0.16,
+    overtones: [
+      [2.76, 0.35],
+      [5.4, 0.12],
+    ],
+  },
+  marimba: {
+    freq: 523.3,
+    gap: 0.12,
+    length: 0.28,
+    type: 'sine',
+    gain: 0.26,
+    overtones: [[4, 0.2]],
+  },
+  glass: {
+    freq: 2093,
+    gap: 0.12,
+    length: 0.8,
+    type: 'sine',
+    gain: 0.09,
+    overtones: [[1.5, 0.3]],
+  },
+  soft: { freq: 392, gap: 0.2, length: 0.7, type: 'sine', gain: 0.14 },
+  retro: { freq: 660, gap: 0.09, length: 0.08, type: 'square', gain: 0.07 },
+}
+
 /** The notes for one sound and tone: a rising pair for done, falling for an error, a repeat for input. */
 export function finishNotes(sound: Exclude<FinishSound, 'off'>, tone: FinishTone): Note[] {
+  const voice = VOICES[sound]
   const shape = tone === 'done' ? [0, 7] : tone === 'error' ? [0, -5] : [0, 0]
-  if (sound === 'ping')
-    return shape.map((semi, i) => ({
-      freq: step(1318.5, semi),
-      at: i * 0.11,
-      length: 0.35,
-      type: 'sine',
-      gain: 0.16,
-    }))
-  if (sound === 'pop')
-    return shape.map((semi, i) => ({
-      freq: step(587.3, semi),
-      at: i * 0.07,
-      length: 0.09,
-      type: 'triangle',
-      gain: 0.28,
-    }))
-  return shape.map((semi, i) => ({
-    freq: step(880, semi),
-    at: i * 0.14,
-    length: 0.6,
-    type: 'sine',
-    gain: 0.18,
-  }))
+  return shape.flatMap((semi, i) => {
+    const freq = step(voice.freq, semi)
+    const base = { at: i * voice.gap, length: voice.length, type: voice.type }
+    return [
+      { ...base, freq, gain: voice.gain },
+      ...(voice.overtones ?? []).map(([ratio, level]) => ({
+        ...base,
+        freq: freq * ratio,
+        // Overtones die away faster than the note, as on a struck bar.
+        length: voice.length * 0.5,
+        type: 'sine' as const,
+        gain: voice.gain * level,
+      })),
+    ]
+  })
 }
 
 /** Several lanes settling together make one sound, not a chord of them. */
@@ -79,9 +121,13 @@ function audioContext(): AudioContext | null {
 export function playFinishSound(
   sound: FinishSound,
   tone: FinishTone,
-  { force = false, now = Date.now() }: { force?: boolean; now?: number } = {},
+  {
+    force = false,
+    now = Date.now(),
+    volume = 100,
+  }: { force?: boolean; now?: number; volume?: number } = {},
 ): boolean {
-  if (sound === 'off') return false
+  if (sound === 'off' || volume <= 0) return false
   if (!force && now - lastPlayedAt < FINISH_SOUND_GAP_MS) return false
   const ctx = audioContext()
   if (!ctx) return false
@@ -91,6 +137,7 @@ export function playFinishSound(
     // Autoplay is blocked until the user interacts with the page. Stay silent.
   })
   const start = ctx.currentTime + 0.01
+  const scale = Math.min(volume, 100) / 100
   for (const note of finishNotes(sound, tone)) {
     const osc = ctx.createOscillator()
     const gain = ctx.createGain()
@@ -99,7 +146,7 @@ export function playFinishSound(
     const t = start + note.at
     // A fast attack and an exponential tail: a bell, not a click.
     gain.gain.setValueAtTime(0.0001, t)
-    gain.gain.exponentialRampToValueAtTime(note.gain, t + 0.01)
+    gain.gain.exponentialRampToValueAtTime(Math.max(note.gain * scale, 0.0002), t + 0.01)
     gain.gain.exponentialRampToValueAtTime(0.0001, t + note.length)
     osc.connect(gain).connect(ctx.destination)
     osc.start(t)

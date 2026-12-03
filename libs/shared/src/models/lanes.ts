@@ -40,15 +40,32 @@ export interface LanePrefs {
   finishSound: FinishSound
   /** Play it for the lane on screen too. Off plays it only for lanes out of view. */
   finishSoundAlways: boolean
+  /** Loudness, 0-100 percent. */
+  finishSoundVolume: number
+  /** Which moments make the sound: a finished run, a run that failed, a lane that needs input. */
+  soundOnDone: boolean
+  soundOnError: boolean
+  soundOnInput: boolean
 }
 
 /** The sounds Settings → Lanes offers. Each is synthesized; there are no audio files. */
-export const FINISH_SOUNDS = ['off', 'chime', 'ping', 'pop'] as const
+export const FINISH_SOUNDS = [
+  'off',
+  'chime',
+  'ping',
+  'pop',
+  'bell',
+  'marimba',
+  'glass',
+  'soft',
+  'retro',
+] as const
 export type FinishSound = (typeof FINISH_SOUNDS)[number]
 
 /** Bounds the settings UI enforces, and the store clamps to. */
 export const LANE_PREF_LIMITS = {
   branchSlugMaxLength: { min: 12, max: 80 },
+  finishSoundVolume: { min: 0, max: 100 },
 } as const
 
 export const DEFAULT_LANE_PREFS: LanePrefs = {
@@ -59,6 +76,10 @@ export const DEFAULT_LANE_PREFS: LanePrefs = {
   lowPriority: false,
   finishSound: 'chime',
   finishSoundAlways: false,
+  finishSoundVolume: 60,
+  soundOnDone: true,
+  soundOnError: true,
+  soundOnInput: true,
 }
 
 /**
@@ -88,6 +109,15 @@ export function normalizeLanePrefs(input: Partial<LanePrefs> | undefined): LaneP
       ? merged.finishSound
       : DEFAULT_LANE_PREFS.finishSound,
     finishSoundAlways: merged.finishSoundAlways === true,
+    finishSoundVolume: clamp(
+      merged.finishSoundVolume,
+      LANE_PREF_LIMITS.finishSoundVolume.min,
+      LANE_PREF_LIMITS.finishSoundVolume.max,
+      DEFAULT_LANE_PREFS.finishSoundVolume,
+    ),
+    soundOnDone: merged.soundOnDone !== false,
+    soundOnError: merged.soundOnError !== false,
+    soundOnInput: merged.soundOnInput !== false,
   }
 }
 

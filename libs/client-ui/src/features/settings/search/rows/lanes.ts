@@ -10,7 +10,11 @@ export const LANES_ROWS: SettingEntry[] = [
     'lanes',
     ['Sounds', 'audio notification'],
     [
-      ['Finish sound', 'chime ping pop done complete notification audio beep'],
+      ['Finish sound', 'chime ping pop bell marimba glass retro done complete audio beep'],
+      ['Volume', 'loud quiet sound audio'],
+      ['When a lane finishes', 'sound done complete'],
+      ['When a lane stops with an error', 'sound failed'],
+      ['When a lane needs your input', 'sound question attention'],
       ['Sound for the lane on screen', 'audio notification focused'],
     ],
   ),

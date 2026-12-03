@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { FINISH_SOUNDS } from '@shared/models'
 import {
   FINISH_SOUND_GAP_MS,
   finishNotes,
@@ -37,11 +38,19 @@ function fakeAudio() {
 beforeEach(() => resetFinishSoundForTest())
 afterEach(() => vi.unstubAllGlobals())
 
-it('rises for done, falls for an error and repeats for input', () => {
-  for (const sound of ['chime', 'ping', 'pop'] as const) {
-    const [doneA, doneB] = finishNotes(sound, 'done')
-    const [errA, errB] = finishNotes(sound, 'error')
-    const [inA, inB] = finishNotes(sound, 'input')
+/** The two notes a sound plays, without their overtones: the lowest-pitched note at each start time. */
+const firstNotes = (notes: ReturnType<typeof finishNotes>) =>
+  [...new Set(notes.map((note) => note.at))].map((at) =>
+    notes
+      .filter((note) => note.at === at)
+      .reduce((low, note) => (note.freq < low.freq ? note : low)),
+  )
+
+it('rises for done, falls for an error and repeats for input, for every sound', () => {
+  for (const sound of FINISH_SOUNDS.filter((s) => s !== 'off')) {
+    const [doneA, doneB] = firstNotes(finishNotes(sound, 'done'))
+    const [errA, errB] = firstNotes(finishNotes(sound, 'error'))
+    const [inA, inB] = firstNotes(finishNotes(sound, 'input'))
     expect(doneB!.freq).toBeGreaterThan(doneA!.freq)
     expect(errB!.freq).toBeLessThan(errA!.freq)
     expect(inB!.freq).toBe(inA!.freq)
@@ -50,6 +59,7 @@ it('rises for done, falls for an error and repeats for input', () => {
 
 it('plays nothing when off or when there is no Web Audio', () => {
   expect(playFinishSound('off', 'done')).toBe(false)
+  expect(playFinishSound('chime', 'done', { volume: 0 })).toBe(false)
   vi.stubGlobal('AudioContext', undefined)
   expect(playFinishSound('chime', 'done')).toBe(false)
 })

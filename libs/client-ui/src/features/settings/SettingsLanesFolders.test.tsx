@@ -114,6 +114,10 @@ it('shows Lanes in the browser, without the switch only This Mac’s lanes have'
     'Lane markers',
     'PR status on lanes',
     'Finish sound',
+    'Volume',
+    'When a lane finishes',
+    'When a lane stops with an error',
+    'When a lane needs your input',
     'Sound for the lane on screen',
     'Branch prefix',
     'Branch name length',
@@ -135,12 +139,13 @@ it("offers This Mac's worktree switch on Desktop, whichever machine is chosen", 
 
 it('saves the finish sound the user picks', async () => {
   await show('lanes', COMPACT_PLATFORM, null)
-  const ping = [...container.querySelectorAll<HTMLButtonElement>('[role=radio]')].find(
-    (radio) => radio.textContent === 'Ping',
-  )
-  await act(async () => ping?.click())
+  const select = container.querySelector<HTMLSelectElement>('select[aria-label="Finish sound"]')!
+  await act(async () => {
+    select.value = 'bell'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })
   expect(invoke).toHaveBeenCalledWith(
     'app:setLanePrefs',
-    expect.objectContaining({ finishSound: 'ping' }),
+    expect.objectContaining({ finishSound: 'bell' }),
   )
 })

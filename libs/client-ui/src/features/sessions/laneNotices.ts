@@ -90,9 +90,11 @@ function laneInView(sessionId: string | undefined): boolean {
  * (unless off); in view only when the user asked for it there too.
  */
 function soundLane(tone: FinishTone | null, inView: boolean): void {
-  const { finishSound, finishSoundAlways } = useLanePrefsStore.getState().lanes
-  if (!tone || (inView && !finishSoundAlways)) return
-  playFinishSound(finishSound, tone)
+  const lanes = useLanePrefsStore.getState().lanes
+  if (!tone || (inView && !lanes.finishSoundAlways)) return
+  const wanted = { done: lanes.soundOnDone, error: lanes.soundOnError, input: lanes.soundOnInput }
+  if (!wanted[tone]) return
+  playFinishSound(lanes.finishSound, tone, { volume: lanes.finishSoundVolume })
 }
 
 /** A settled run's line: the reply's excerpt, or why it stopped. One wording for every machine. */

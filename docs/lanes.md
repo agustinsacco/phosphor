@@ -813,8 +813,10 @@ seconds of each other make one sound. A browser that blocks audio until the
 first click stays silent.
 
 By default only a lane out of view (`laneInView` is false) plays it. Settings →
-Lanes → Sounds picks the sound or turns it off (`LanePrefs.finishSound`) and
-can play it for the lane on screen too (`finishSoundAlways`). Desktop e2e
+Lanes → Sounds picks one of eight sounds or Off (`LanePrefs.finishSound`), sets
+its volume (`finishSoundVolume`), turns each moment on or off (`soundOnDone`,
+`soundOnError`, `soundOnInput`) and can play it for the lane on screen too
+(`finishSoundAlways`). Every row has a Play button to hear it. Desktop e2e
 launches Electron with `--mute-audio`.
 
 ## Finding a lane

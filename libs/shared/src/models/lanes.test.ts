@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import {
   DEFAULT_LANE_PREFS,
   DEFAULT_WORKTREE_PREFS,
+  FINISH_SOUNDS,
   LANE_PREF_LIMITS,
   normalizeLanePrefs,
   type LanePrefs,
@@ -52,13 +53,14 @@ it('lanes preserves marker fallback, boolean coercion and worktree defaults', ()
   expect(DEFAULT_WORKTREE_PREFS).toEqual({ auto: true, branchPrefix: 'phosphor/' })
   expect(LANE_PREF_LIMITS).toEqual({
     branchSlugMaxLength: { min: 12, max: 80 },
+    finishSoundVolume: { min: 0, max: 100 },
   })
 })
 
 it('normalizeLanePrefs keeps a known finish sound and falls back to the chime', () => {
   expect(DEFAULT_LANE_PREFS.finishSound).toBe('chime')
   expect(DEFAULT_LANE_PREFS.finishSoundAlways).toBe(false)
-  for (const finishSound of ['off', 'chime', 'ping', 'pop'] as const) {
+  for (const finishSound of FINISH_SOUNDS) {
     expect(normalizeLanePrefs({ finishSound }).finishSound).toBe(finishSound)
   }
   for (const finishSound of ['beep', '', null, 3, undefined]) {
@@ -71,4 +73,17 @@ it('normalizeLanePrefs keeps a known finish sound and falls back to the chime', 
     expect(prefs.finishSoundAlways).toBe(false)
   }
   expect(normalizeLanePrefs({ finishSoundAlways: true }).finishSoundAlways).toBe(true)
+})
+
+it('normalizeLanePrefs clamps the volume and keeps each sound moment on unless stored false', () => {
+  expect(normalizeLanePrefs({ finishSoundVolume: 140 }).finishSoundVolume).toBe(100)
+  expect(normalizeLanePrefs({ finishSoundVolume: -5 }).finishSoundVolume).toBe(0)
+  expect(normalizeLanePrefs({ finishSoundVolume: 33.6 }).finishSoundVolume).toBe(34)
+  const junk = { finishSoundVolume: 'loud' } as unknown as Partial<LanePrefs>
+  expect(normalizeLanePrefs(junk).finishSoundVolume).toBe(60)
+  for (const key of ['soundOnDone', 'soundOnError', 'soundOnInput'] as const) {
+    expect(normalizeLanePrefs({})[key]).toBe(true)
+    expect(normalizeLanePrefs({ [key]: false })[key]).toBe(false)
+    expect(normalizeLanePrefs({ [key]: 'no' } as unknown as Partial<LanePrefs>)[key]).toBe(true)
+  }
 })

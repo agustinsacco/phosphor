@@ -814,9 +814,13 @@ Configure chooses, and the browser keeps it
 
 - **Lane markers** (Auto, Manual or Off) and **PR status on lanes**
   (`LanePrefs`). See [lanes.md](lanes.md#preferences).
-- **Sounds**: the **Finish sound** (Off, Chime, Ping or Pop;
-  `LanePrefs.finishSound`, default Chime; picking one plays it) and **Sound for
-  the lane on screen** (`LanePrefs.finishSoundAlways`, default off). See
+- **Sounds**: the **Finish sound** (Off, Chime, Ping, Pop, Bell, Marimba,
+  Glass, Soft or Retro; `LanePrefs.finishSound`, default Chime; picking one or
+  pressing Play plays it), its **Volume** (`finishSoundVolume`, 0-100%, default
+  60), a switch with a Play button for each moment (**When a lane finishes**,
+  **stops with an error**, **needs your input**: `soundOnDone`, `soundOnError`,
+  `soundOnInput`, all on by default) and **Sound for the lane on screen**
+  (`finishSoundAlways`, default off). See
   [lanes.md](lanes.md#the-finish-sound).
 - **New lanes**: the **Branch prefix** (`WorktreePrefs.branchPrefix`) and the
   **Branch name length** (the slug cap, clamped in the renderer and main; the row
