@@ -2218,7 +2218,9 @@ change.
 
 An unnamed lane immediately uses its first accepted user message as its summary
 title: the first nonempty line, trimmed, at most 80 characters. The Host also
-names new lanes after the first accepted prompt. `autoNameLanes` is a boolean,
+names new lanes after the first accepted prompt. If that first prompt is a
+`lane message`, both titles use the message body, not the attribution frame
+that remains in the transcript. `autoNameLanes` is a boolean,
 default on, read from the config at each lane's first prompt; a lane whose first
 prompt arrives while it is off is not named. Naming failures stay out of chat. The
 Host logs `lane.naming` with `laneId`, a fixed outcome token and elapsed `ms`; a

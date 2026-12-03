@@ -9,6 +9,7 @@ import { laneMessageBusy } from '@phosphor/session-runtime/ops/judge'
 import { op } from '@phosphor/session-runtime/ops/results'
 import { clipBytes } from '@phosphor/session-runtime/ops/route-result'
 import type { OpHandlerContext } from '@phosphor/session-runtime/ops/types'
+import { formatAgentMessage } from '../../lanes/agent-message'
 import type { DaemonHandlerDeps } from './index'
 import { commandClient, laneCommand, laneId } from './lane-ports'
 
@@ -16,14 +17,6 @@ type MessageArgs = { content: string; mode?: 'follow-up' | 'steer' }
 type WaitArgs = { until?: 'idle' | 'settled'; timeout?: number }
 type WaitState = LaneActivity | 'removed'
 type WaitReason = 'reached' | 'needs-input' | 'ended' | 'timeout'
-
-function agentFrame(from: string, body: string, createdByAsking?: true) {
-  const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
-  const sender = from.replace(/[&<>"]/g, (c) => entities[c]!)
-  const text = body.replace(/[&<>]/g, (c) => entities[c]!)
-  const authority = createdByAsking ? 'creator' : 'none'
-  return `<phosphor-agent-message from="${sender}" authority="${authority}">\n${text}\n</phosphor-agent-message>`
-}
 
 async function messageLane(deps: DaemonHandlerDeps, args: MessageArgs, c: OpHandlerContext) {
   const sender = authenticatedLane(c.principal)
@@ -45,7 +38,7 @@ async function messageLane(deps: DaemonHandlerDeps, args: MessageArgs, c: OpHand
       client,
       {
         type: 'prompt',
-        message: agentFrame(sender, args.content, c.createdByAsking),
+        message: formatAgentMessage(sender, args.content, c.createdByAsking),
         streamingBehavior: mode === 'steer' ? 'steer' : 'followUp',
       },
       { laneId: id, fence: target.control.fence },

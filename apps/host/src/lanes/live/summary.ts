@@ -5,6 +5,7 @@ import {
   type LaneSummary,
 } from '@phosphor/shared/host-protocol'
 import { normalizeLabel } from '@phosphor/shared/control-api'
+import { agentMessageBody } from '../agent-message'
 import type { LiveState } from './state'
 
 export function invalidSummary(state: LiveState, laneId: string) {
@@ -70,7 +71,7 @@ export function summaryFor(state: LiveState, laneId: string): LaneSummary | null
   return validSummary(state, candidate) ? candidate : (live?.last ?? null)
 }
 export function promptTitle(message: string): string | null {
-  const line = message
+  const line = agentMessageBody(message)
     .split('\n')
     .map((s) => s.trim())
     .find(Boolean)
