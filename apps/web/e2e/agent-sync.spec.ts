@@ -71,6 +71,7 @@ test('PWA projects an agent-created lane and live mutations from a Host', async 
   await sendFirstHandoff(page, hostId, { sessionId, repositoryId })
   const handoff = board.getByRole('button', { name: agentHandoffTitle, exact: true })
   await expect(handoff).toBeVisible()
-  await handoff.click()
+  // A toast can sit over the new row; open it from the keyboard like any row button.
+  await handoff.press('Enter')
   await expect(page.getByTestId('transcript-scroll')).toContainText('Editing the file now.')
 })
