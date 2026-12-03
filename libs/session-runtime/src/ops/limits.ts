@@ -17,8 +17,8 @@ export const LANE_CREATING_OPS: ReadonlySet<string> = new Set([
   'routine.run',
 ])
 
-/** `machine.exec`: runs a minute per principal, and commands running at once per principal and per owner. */
-export const EXEC_LIMITS = { perMinute: 20, perPrincipal: 1, perOwner: 4 } as const
+/** `machine.exec`: runs a minute per principal, and commands running at once on this owner. */
+export const EXEC_LIMITS = { perMinute: 20, perOwner: 4 } as const
 
 export type EffectiveLimits = Required<NonNullable<AgentPolicy['limits']>>
 
@@ -49,8 +49,8 @@ export interface OpLimits {
   admit(check: LimitCheck): Extract<PolicyVerdict, { kind: 'deny' }> | null
   /** An agent op created a lane: count it toward the machine's ten-minute window. */
   laneCreated(): void
-  /** A running `machine.exec` slot for `key`: its release, or why there is none. */
-  execSlot(key: string): (() => void) | { readonly code: 'busy'; readonly text: string }
+  /** A running `machine.exec` slot: its release, or why there is none. A caller's own queue runs one at a time. */
+  execSlot(): (() => void) | { readonly code: 'busy'; readonly text: string }
 }
 
 const limited = (text: string): Extract<PolicyVerdict, { kind: 'deny' }> => ({
@@ -68,31 +68,21 @@ function prune(stamps: number[], now: number, windowMs: number): number {
   return stamps.length
 }
 
-/** Commands running now, by principal key; a release frees its slot once. */
+/** Commands running now on this owner; a release frees its slot once. */
 function createExecSlots(): OpLimits['execSlot'] {
-  const running = new Map<string, number>()
   let total = 0
-  return (key) => {
-    if ((running.get(key) ?? 0) >= EXEC_LIMITS.perPrincipal)
-      return {
-        code: 'busy',
-        text: 'A machine exec from this caller is still running; wait for it or cancel its job.',
-      }
+  return () => {
     if (total >= EXEC_LIMITS.perOwner)
       return {
         code: 'busy',
         text: `This machine is already running ${EXEC_LIMITS.perOwner} machine exec commands; try again shortly.`,
       }
-    running.set(key, (running.get(key) ?? 0) + 1)
     total++
     let held = true
     return () => {
       if (!held) return
       held = false
       total--
-      const left = (running.get(key) ?? 1) - 1
-      if (left > 0) running.set(key, left)
-      else running.delete(key)
     }
   }
 }

@@ -69,8 +69,17 @@ const STEPS: readonly (readonly [stdout: number, stderr: number])[] = [
 
 const bytes = (text: string) => Buffer.byteLength(text)
 
-function scaled(stream: StreamOutput, factor: number): StreamOutput {
-  if (factor === 1) return stream
+/** Head and tail that met are one text: split it so shrinking keeps both ends. */
+function ends(stream: StreamOutput): StreamOutput {
+  if (stream.dropped > 0 || stream.tail !== '') return stream
+  const chars = Array.from(stream.head)
+  const cut = Math.floor(chars.length / 3)
+  return { head: chars.slice(0, cut).join(''), tail: chars.slice(cut).join(''), dropped: 0 }
+}
+
+function scaled(whole: StreamOutput, factor: number): StreamOutput {
+  if (factor === 1) return whole
+  const stream = ends(whole)
   const head = Array.from(stream.head)
   const tail = Array.from(stream.tail)
   const kept = {
@@ -82,7 +91,7 @@ function scaled(stream: StreamOutput, factor: number): StreamOutput {
 }
 
 function section(name: string, { head, tail, dropped }: StreamOutput): string {
-  const body = dropped > 0 ? `${head}\n[… ${dropped} bytes dropped …]\n${tail}` : head
+  const body = dropped > 0 ? `${head}\n[… ${dropped} bytes dropped …]\n${tail}` : head + tail
   if (body === '') return ''
   return `${name}:\n${body.endsWith('\n') ? body : `${body}\n`}`
 }

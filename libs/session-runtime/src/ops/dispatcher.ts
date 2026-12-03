@@ -18,7 +18,6 @@ import { createOpLimits, type OpLimits } from './limits'
 import { createOpPipeline, type OpOutcome, type OpPipeline, type OpRunExtras } from './pipeline'
 import { principalKey } from './principals'
 import { thrown } from './thrown'
-import type { ExecSlot } from './completion'
 import type { OpsDispatcherDeps } from './ports'
 import type { OpPrincipal, OpsBinding, OpsDispatcher } from './types'
 
@@ -175,14 +174,6 @@ function execute(
   const group =
     request.op === 'audit.undo' ? request.op : (core.pipeline.spec(request.op)?.class ?? 'control')
   const key = `${principalKey(principal)}|${group}`
-  // Another machine's second command answers busy now, rather than queueing behind the first.
-  const execSlot =
-    request.op === 'machine.exec' && principal.kind === 'machine'
-      ? core.limits.execSlot(principalKey(principal))
-      : undefined
-  if (execSlot && typeof execSlot !== 'function')
-    return Promise.resolve({ result: { status: 'denied' as const, ...execSlot } })
-  const held: ExecSlot | undefined = execSlot ? { release: execSlot } : undefined
   const task = async (): Promise<OpOutcome | null> => {
     if (signal.aborted) return null
     onStart?.()
@@ -192,7 +183,6 @@ function execute(
         signal,
         deadlineAt,
         now: core.now,
-        ...(held ? { execSlot: held } : {}),
       })
     } catch (error) {
       core.deps.log('ops', 'op failed', { op: request.op, phase: 'dispatch', ...thrown(error) })
@@ -205,7 +195,6 @@ function execute(
       }
     }
   }
-  if (held) return core.queues.run(key, task).finally(() => held.handed || held.release())
   if (request.op !== 'lane.wait') return core.queues.run(key, task)
   if (signal.aborted) return Promise.resolve(null)
   const slot = core.waits.take(principal, signal)

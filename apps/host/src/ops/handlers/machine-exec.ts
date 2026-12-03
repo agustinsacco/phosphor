@@ -159,10 +159,7 @@ async function machineExec(
   })
   const durationMs = Math.round(performance.now() - started)
   if (result.error !== undefined && result.code === null && !result.timedOut)
-    throw new OpRefusal(
-      'bad-request',
-      `Could not start ${args.argv[0]}: ${ports.hide(result.error)}.${note}`,
-    )
+    throw new OpRefusal('bad-request', `Could not start ${args.argv[0]}: ${result.error}.${note}`)
   const shown = render(result, ports.hide, { cwd, durationMs, note })
   const { dropped } = shown
   const data = {
@@ -181,12 +178,27 @@ async function machineExec(
   }
 }
 
+/**
+ * A failure's text reaches the refusal, the job record and the audit row, and
+ * can echo argv (a spawn error names argv[0]): hide it as argv is hidden.
+ */
+async function hiddenFailure<T>(hide: (text: string) => string, run: () => Promise<T>) {
+  try {
+    return await run()
+  } catch (error) {
+    if (error instanceof OpRefusal) throw new OpRefusal(error.code, hide(error.message))
+    throw new Error(hide(error instanceof Error ? error.message : String(error)), { cause: error })
+  }
+}
+
 export function machineExecHandlers(deps: DaemonHandlerDeps): Readonly<Record<string, OpHandler>> {
   return {
     'machine.exec': op<ExecArgs>((args, ctx) => {
       if (!deps.machineExec)
         throw new OpRefusal('unsupported', 'This Phosphor service does not run commands.')
-      return machineExec(deps, deps.machineExec, args, ctx)
+      return hiddenFailure(deps.machineExec.hide, () =>
+        machineExec(deps, deps.machineExec!, args, ctx),
+      )
     }),
   }
 }

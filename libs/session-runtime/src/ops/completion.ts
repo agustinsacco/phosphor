@@ -39,12 +39,6 @@ export function jobFailed(env: PipelineEnv, j: Judged, id: string | undefined, w
   if (id) env.binding.audit.complete?.(id, j.spec.name, `failed: ${why}`, null)
 }
 
-/** A running `machine.exec`'s slot; whoever ends up holding it releases it once. */
-export interface ExecSlot {
-  readonly release: () => void
-  handed?: true
-}
-
 /** A handler's refusal; a command's guardrail refusal is audited, as every exec call is. */
 export function handlerRefusal(j: Judged, decision: AuditDecision, error: OpRefusal): Refusal {
   const refusal = { code: error.code, text: error.message }
