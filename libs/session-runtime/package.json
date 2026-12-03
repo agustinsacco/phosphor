@@ -787,6 +787,10 @@
     "./ops/lane-waits": {
       "types": "./src/ops/lane-waits.ts",
       "default": "./src/ops/lane-waits.ts"
+    },
+    "./ops/thrown": {
+      "types": "./src/ops/thrown.ts",
+      "default": "./src/ops/thrown.ts"
     }
   },
   "nx": {
