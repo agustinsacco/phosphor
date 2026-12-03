@@ -119,9 +119,9 @@ function readTokens(tokens: readonly string[], spec: CatalogSpec, tool: ToolFiel
   const options: Options = { json: false }
   if (tool.reason !== undefined) options.reason = tool.reason
   if (tool.content !== undefined && spec.name !== 'routine.create') {
-    if (!Object.hasOwn(spec.args.properties, 'content'))
-      fail('This operation does not take content.')
-    setArg(args, spec, 'content', tool.content)
+    const key = spec.name === 'lane.create' ? 'prompt' : 'content'
+    if (!Object.hasOwn(spec.args.properties, key)) fail('This operation does not take content.')
+    setArg(args, spec, key, tool.content)
   }
   let flags = true
   const positionals: string[] = []

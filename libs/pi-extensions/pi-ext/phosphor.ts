@@ -230,7 +230,7 @@ export default function phosphorExtension(pi: Api): void {
           Type.String({
             maxLength: 256 * 1024,
             description:
-              'Content for a content-bearing op, or instructions for routine create; at most 256 KiB of UTF-8.',
+              'Content for a content-bearing op, the prompt for lane create, or instructions for routine create; at most 256 KiB of UTF-8.',
           }),
         ),
       },

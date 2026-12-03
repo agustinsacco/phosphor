@@ -15,7 +15,7 @@ Use the `phosphor` tool for Phosphor state. Use normal tools for work in your ow
 
 1. Run `hosts` and choose a ready machine X.
 2. Run `folder list --host X` and choose a registered folder.
-3. Run `lane create --host X --folder <folder> --prompt <task>` with a short reason. Pass the task as one argv item.
+3. Run `lane create --host X --folder <folder>` with the task in the tool's `content` field and a short `reason`. In a shell or on older Hosts, use `--prompt <task>` as one argv item instead.
 4. Run `job status <id> --host X` until the job is done. Copy the qualified ref from the result.
 5. Run `lane wait <ref>`. Wait is not a reply. If the lane needs input, tell the user.
 6. Run `lane read <ref> --part messages --last 3` to read what the lane said.
