@@ -215,10 +215,7 @@ function daemonBinding(
 
 /** The audit's args summary; a command's argv may hold a value the Host knows as secret. */
 function auditSummary(ports: OpsServicePorts): OpsDispatcherDeps['redact'] {
-  return (spec, args) =>
-    spec.name === 'machine.exec' && ports.machineExec
-      ? ports.machineExec.hide(argsSummary(spec, args))
-      : argsSummary(spec, args)
+  return (spec, args) => argsSummary(spec, args, ports.machineExec?.hide)
 }
 
 /** Lane jobs, and a command whose timeout outlasts the inline 25 seconds. */

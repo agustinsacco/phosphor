@@ -146,33 +146,46 @@ function cutUtf8(text: string, bytes: number): string {
 /** Whether a name reads like a credential (`API_TOKEN`, `password`): its value is never kept. */
 export const isCredentialName = (name: string): boolean => CREDENTIAL_KEY.test(name)
 
-/**
- * `machine.exec` keeps its whole command (its argv bound keeps the row under
- * 2 KiB) and the command's hash; a credential-named env value is redacted.
- */
-function execSummary(summary: unknown, args: Readonly<Record<string, unknown>>): unknown {
-  const { argv, env } = args
-  if (!Array.isArray(argv) || summary === null || typeof summary !== 'object') return summary
-  return {
-    ...summary,
-    argv,
-    argvSha256: sha256Hex(JSON.stringify(argv)),
-    ...(Array.isArray(env)
-      ? {
-          env: env.map((entry: unknown) => {
-            const name = typeof entry === 'string' ? entry.split('=', 1)[0]! : ''
-            return isCredentialName(name) ? `${name}=${REDACTED}` : entry
-          }),
-        }
-      : {}),
-  }
+/** `NAME=value` with a credential-named value redacted. */
+function envEntry(entry: unknown): unknown {
+  if (typeof entry !== 'string') return entry
+  const name = entry.split('=', 1)[0]!
+  return isCredentialName(name) ? `${name}=${REDACTED}` : entry
 }
 
-/** The audit row's `args_summary`: redacted canonical JSON, at most 2 KiB. */
-export function argsSummary(spec: Spec, args: Readonly<Record<string, unknown>>): string {
-  const summary = shorten(redactArgs(spec, args))
-  const kept = spec.name === 'machine.exec' ? execSummary(summary, args) : summary
-  return cutUtf8(canonicalJson(kept), REDACT_LIMITS.summaryBytes)
+/**
+ * `machine.exec` keeps its whole command, hidden with `hide` before any JSON
+ * escaping, and the hidden command's hash. `argv` sorts first, so the 2 KiB
+ * budget beyond it cuts only the optional fields after it.
+ */
+function execSummary(
+  spec: Spec,
+  args: Readonly<Record<string, unknown>>,
+  hide: (text: string) => string,
+): string {
+  const strings = (v: readonly unknown[]) => v.map((s) => (typeof s === 'string' ? hide(s) : s))
+  const argv = Array.isArray(args.argv) ? strings(args.argv) : args.argv
+  const env = Array.isArray(args.env) ? strings(args.env).map(envEntry) : args.env
+  const { argv: _argv, env: _env, ...rest } = args
+  const others = shorten(redactArgs(spec, rest)) as Record<string, unknown>
+  const head = canonicalJson({ argv })
+  const summary = canonicalJson({
+    ...others,
+    argv,
+    argvSha256: sha256Hex(JSON.stringify(argv)),
+    ...(env !== undefined ? { env: shorten(env) } : {}),
+  })
+  return cutUtf8(summary, Buffer.byteLength(head) + REDACT_LIMITS.summaryBytes)
+}
+
+/** The audit row's `args_summary`: redacted canonical JSON, at most 2 KiB (plus a command's argv). */
+export function argsSummary(
+  spec: Spec,
+  args: Readonly<Record<string, unknown>>,
+  hide: (text: string) => string = (text) => text,
+): string {
+  if (spec.name === 'machine.exec') return execSummary(spec, args, hide)
+  return cutUtf8(canonicalJson(shorten(redactArgs(spec, args))), REDACT_LIMITS.summaryBytes)
 }
 
 /** True when redaction keeps every byte of `args`: only then may they be stored for replay. */

@@ -115,7 +115,11 @@ it('keeps a routed exec’s output out of this machine’s audit', async () => {
 
 it('answers busy at admission while the same machine’s inline exec runs, without queueing', async () => {
   let finish: (out: OpHandlerResult) => void = () => {}
-  const held = () => new Promise<OpHandlerResult>((resolve) => (finish = resolve))
+  let calls = 0
+  const held = () =>
+    calls++ === 0
+      ? new Promise<OpHandlerResult>((resolve) => (finish = resolve))
+      : Promise.resolve(ran)
   const h = createHarness({ handlers: handlers(held) })
   const first = h.run(machine(), exec())
   await new Promise((r) => setTimeout(r, 0))

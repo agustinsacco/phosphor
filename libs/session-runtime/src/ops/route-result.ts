@@ -15,10 +15,21 @@ export function clipBytes(text: string, bytes: number): string {
   return encoded.toString('utf8', 0, end) + marker
 }
 
+const record = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v)
+
 /** What this machine audits of a routed answer: never a wait's excerpt or a command's output. */
 export function routedAuditText(op: string, result: OpsRunResult): string {
   if (result.status !== 'ok' || op === 'lane.wait') return result.status
-  return op === 'machine.exec' ? (machineExecOutcome(result.data) ?? result.status) : result.text
+  if (op === 'machine.exec') return machineExecOutcome(result.data) ?? result.status
+  const job = result.data
+  if (op === 'job.status' && record(job) && job.op === 'machine.exec') {
+    const outcome = machineExecOutcome(record(job.result) ? job.result.data : undefined)
+    return `Job ${String(job.jobId)}: ${String(job.state)}.${outcome ? ` ${outcome}` : ''}`
+  }
+  // A batch of job reads can hold a command's output in any row.
+  if (op === 'job.status' && record(job) && Array.isArray(job.hosts)) return result.status
+  return result.text
 }
 
 /** A v1 batch lives in the result envelope's data, ordered as requested. */

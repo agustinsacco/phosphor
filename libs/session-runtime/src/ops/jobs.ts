@@ -9,6 +9,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { OPS_LIMITS } from '@phosphor/shared/host-protocol-ops'
 import { OP_CATALOG } from '@phosphor/shared/ops-catalog'
+import { machineExecOutcome } from '@phosphor/shared/ops'
 import { opCommand } from '@phosphor/shared/ops-cli'
 import type { RuntimeLog } from '../file-log'
 import { OpRefusal } from './builtins'
@@ -110,7 +111,8 @@ function recordDone(
 
 /** The jobs port over `agent_jobs` (DDL in the owner's store), with the reads `job.*` serve. */
 export function createJobStore(db: DatabaseSync, ports: JobStorePorts) {
-  const controllers = new Map<string, AbortController>()
+  /** Running jobs: what aborts each, and how its audit row learns it failed. */
+  const controllers = new Map<string, { abort: AbortController; failed?: (text: string) => void }>()
   db.prepare(`UPDATE agent_jobs SET state='interrupted', updated_at=? WHERE state='running'`).run(
     ports.now(),
   )
@@ -128,7 +130,7 @@ export function createJobStore(db: DatabaseSync, ports: JobStorePorts) {
     )
   }
   const port: OpsJobPort = {
-    async start({ creator, op: name, run, completed }) {
+    async start({ creator, op: name, run, completed, failed }) {
       const jobId = ports.newId()
       const at = ports.now()
       db.prepare(`DELETE FROM agent_jobs WHERE state != 'running' AND updated_at < ?`).run(
@@ -138,7 +140,8 @@ export function createJobStore(db: DatabaseSync, ports: JobStorePorts) {
         `INSERT INTO agent_jobs (id, principal, op, state, created_at, updated_at) VALUES (?, ?, ?, 'running', ?, ?)`,
       ).run(jobId, creator, name, at, at)
       const controller = new AbortController()
-      controllers.set(jobId, controller)
+      const entry = { abort: controller, ...(failed ? { failed } : {}) }
+      controllers.set(jobId, entry)
       run(controller.signal)
         .then(
           (out) => {
@@ -147,15 +150,15 @@ export function createJobStore(db: DatabaseSync, ports: JobStorePorts) {
           },
           (error: unknown) => {
             // A cancel already recorded why; the kill that follows is not a second failure.
-            if (controllers.get(jobId) !== controller) return
-            finish(jobId, 'failed', {
-              text: error instanceof Error ? error.message : String(error),
-            })
+            if (controllers.get(jobId) !== entry) return
+            const text = error instanceof Error ? error.message : String(error)
+            finish(jobId, 'failed', { text })
+            failed?.(text)
           },
         )
         .catch((error: unknown) => ports.log('ops', 'job record failed', { error: String(error) }))
         .finally(() => {
-          if (controllers.get(jobId) === controller) controllers.delete(jobId)
+          if (controllers.get(jobId) === entry) controllers.delete(jobId)
         })
       return { jobId }
     },
@@ -165,16 +168,18 @@ export function createJobStore(db: DatabaseSync, ports: JobStorePorts) {
     ...jobReads(db),
     /** Stops a running job: its row reads `failed` with `Cancelled.`, then its work is aborted. */
     cancel(jobId: string): boolean {
-      const controller = controllers.get(jobId)
-      if (!controller) return false
-      controllers.delete(jobId)
+      const entry = controllers.get(jobId)
+      if (!entry) return false
+      // Recorded first: if the write throws, the job stays reachable for another cancel.
       finish(jobId, 'failed', { text: 'Cancelled.' })
-      controller.abort()
+      controllers.delete(jobId)
+      entry.abort.abort()
+      entry.failed?.('Cancelled.')
       return true
     },
     /** Owner shutdown: running jobs are aborted and read `interrupted` on the next open. */
     close() {
-      for (const controller of controllers.values()) controller.abort()
+      for (const entry of controllers.values()) entry.abort.abort()
     },
   }
 }
@@ -201,15 +206,22 @@ export function jobHandlers(jobs: Pick<JobStore, 'get' | 'list' | 'cancel'>) {
       if (!job) throw new OpRefusal('forbidden', `No job ${jobId} that you started.`)
       const done = job.state === 'done' && job.result
       const failure = job.state === 'failed' && job.result ? `\n${job.result.text}` : ''
+      const outcome = job.op === 'machine.exec' ? machineExecOutcome(job.result?.data) : null
       return {
         ...dataResult(job),
         text: `Job ${jobId}: ${job.state}.${done ? `${continuation(job)}\n${done.text}` : failure}`,
+        // A command's output never reaches the audit; its state and exit code do.
+        ...(job.op === 'machine.exec'
+          ? { auditText: `Job ${jobId}: ${job.state}.${outcome ? ` ${outcome}` : ''}` }
+          : {}),
       }
     }),
     'job.list': jobInventory(jobs),
     'job.cancel': op<{ jobId: string }>(({ jobId }, ctx) => {
       const job = jobs.get(jobId, jobReaders(ctx.principal))
       if (!job) throw new OpRefusal('forbidden', `No job ${jobId} that you started.`)
+      if (job.op !== 'machine.exec')
+        throw new OpRefusal('bad-request', 'Only machine exec jobs can be cancelled.')
       if (job.state !== 'running' || !jobs.cancel(jobId))
         return { text: `Job ${jobId} already ${job.state === 'running' ? 'stopping' : job.state}.` }
       return { text: `Cancelled job ${jobId}.` }

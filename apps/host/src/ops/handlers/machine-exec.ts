@@ -20,7 +20,7 @@ import { probe, type ProbeEnvironment, type ProbeResult } from '../../machine/pr
 import type { DaemonHandlerDeps } from './index'
 import { requireFolder } from './lane-folder'
 import { targetLane } from './lane-target'
-import { plainText } from './machine-exec-output'
+import { fitOutput, plainText } from './machine-exec-output'
 
 /** What the Host hands `machine.exec`. */
 export interface MachineExecPorts {
@@ -108,28 +108,28 @@ async function workingFolder(
   return home
 }
 
-function section(name: string, head: string, tail: string, dropped: number): string {
-  const body = dropped > 0 ? `${head}\n[… ${dropped} bytes dropped …]\n${tail}` : head
-  if (body === '') return ''
-  return `${name}:\n${body.endsWith('\n') ? body : `${body}\n`}`
-}
-
-function render(result: ProbeResult, cwd: string, durationMs: number, note: string): string {
+/** The outcome line and both streams, fitted to the tool's display. */
+function render(
+  result: ProbeResult,
+  hide: (text: string) => string,
+  outcome: { cwd: string; durationMs: number; note: string },
+) {
   const how = result.timedOut
     ? 'Timed out and stopped'
     : result.signal
       ? `Killed by ${result.signal}`
       : `Exit code ${result.code}`
   const dropped = result.dropped ?? { stdout: 0, stderr: 0 }
-  const out = (stream: 'stdout' | 'stderr') =>
-    section(
-      stream,
-      plainText(result[stream]),
-      plainText(result.tail?.[stream] ?? ''),
-      dropped[stream],
-    )
-  const streams = out('stdout') + out('stderr')
-  return `${how} after ${durationMs} ms in ${cwd}.${note}\n${streams || '(no output)\n'}`
+  const stream = (name: 'stdout' | 'stderr') => ({
+    head: hide(plainText(result[name])),
+    tail: hide(plainText(result.tail?.[name] ?? '')),
+    dropped: dropped[name],
+  })
+  const { cwd, durationMs, note } = outcome
+  return fitOutput(hide(`${how} after ${durationMs} ms in ${cwd}.${note}`), {
+    stdout: stream('stdout'),
+    stderr: stream('stderr'),
+  })
 }
 
 async function machineExec(
@@ -163,7 +163,8 @@ async function machineExec(
       'bad-request',
       `Could not start ${args.argv[0]}: ${ports.hide(result.error)}.${note}`,
     )
-  const dropped = result.dropped ?? { stdout: 0, stderr: 0 }
+  const shown = render(result, ports.hide, { cwd, durationMs, note })
+  const { dropped } = shown
   const data = {
     exitCode: result.code,
     signal: result.signal,
@@ -174,7 +175,7 @@ async function machineExec(
     cwd,
   }
   return {
-    text: ports.hide(render(result, cwd, durationMs, note)),
+    text: shown.text,
     auditText: machineExecOutcome(data) ?? 'ran',
     data,
   }

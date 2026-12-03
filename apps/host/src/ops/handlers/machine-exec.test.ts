@@ -76,7 +76,7 @@ it('fits the encoded result in the tool’s display, exit code and stderr before
   })
   expect(big.data).toMatchObject({ truncated: { stdout: true, stderr: false } })
   const { stdout } = (big.data as { droppedBytes: { stdout: number } }).droppedBytes
-  expect(stdout).toBeGreaterThan(100004 - 6 * 1024)
+  expect(stdout).toBeGreaterThanOrEqual(100004 - 6 * 1024)
   expect(big.text).toMatch(/^Exit code 0 [^\n]*\nstderr:\noops\nstdout:\n/)
   expect(big.text).toContain('bytes dropped')
   expect(big.text).toContain('END')

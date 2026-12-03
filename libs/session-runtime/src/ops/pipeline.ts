@@ -16,10 +16,20 @@ import {
 import { OP_CATALOG, type CatalogSpec } from '@phosphor/shared/ops-catalog'
 import { MACHINE_EXEC_LOCAL, MACHINE_EXEC_SURFACE } from '@phosphor/shared/ops'
 import type { AuditDecision, LaneEffect, OpFacts } from '@phosphor/shared/ops'
-import { inverse, completed, afterAudit, confirmationArgs, withToast } from './completion'
+import {
+  inverse,
+  completed,
+  afterAudit,
+  confirmationArgs,
+  handlerContext,
+  handlerRefusal,
+  jobFailed,
+  withToast,
+  type ExecSlot,
+} from './completion'
 import type { UndoRecord } from './audit'
 import type { LaneDeferredQueue } from './deferred'
-import { askingLanePending, placeDeferred, reloadPlan } from './pipeline-deferred'
+import { placeDeferred, reloadPlan } from './pipeline-deferred'
 import {
   availability,
   judgeOp,
@@ -49,7 +59,7 @@ import { REDEMPTION } from './confirm-message'
 import { selectDestructiveTargets } from './destructive-targets'
 import { jobStartedText } from './job-start'
 import { explicitLaneRequired, validateLocalLaneArgs } from './self-default'
-import type { OpRunContext, OpsDispatcherDeps } from './ports'
+import type { OpsDispatcherDeps } from './ports'
 import type { OpHandler, OpHandlerResult, OpPrincipal, OpsBinding, OpDeadline } from './types'
 
 /** The pipeline's answer: the wire result plus what only a lane's own tool receives. */
@@ -64,6 +74,8 @@ export interface OpRunExtras extends OpDeadline {
   /** What the asking lane's tool reported; only `runFromTool` has it. */
   readonly facts?: OpFacts
   readonly hosts?: readonly string[] | 'all'
+  /** A `machine.exec` slot the dispatcher took at admission; `handed` once the handler owns it. */
+  readonly execSlot?: ExecSlot
 }
 
 const denied = (code: OpsDenyCode, text: string): OpOutcome => ({
@@ -206,34 +218,15 @@ async function perform(
   env: PipelineEnv,
   j: Judged,
   decision: AuditDecision,
-  signal: AbortSignal,
+  { signal, execSlot: slot }: Pick<OpRunExtras, 'signal' | 'execSlot'>,
 ): Promise<OpOutcome> {
   const handler = env.builtins[j.spec.name] ?? env.binding.handlers[j.spec.name]
   if (!handler) return denied('unsupported', availability(env.binding, j.spec)!.text)
-  const ctx = (s: AbortSignal): OpRunContext => ({
-    principal: j.principal,
-    reason: j.request.reason,
-    signal: s,
-    log: env.deps.log,
-    pending: askingLanePending(env, j),
-    ...(j.createdByAsking ? { createdByAsking: true as const } : {}),
-    ...(j.lane ? { lane: j.lane } : {}),
-    ...(j.request.page !== undefined ? { page: j.request.page } : {}),
-    ...(j.request.limit !== undefined ? { limit: j.request.limit } : {}),
-    ...(j.spec.name === 'help'
-      ? {
-          help: {
-            catalog: [...env.specs.values()],
-            unavailableReason: (spec: CatalogSpec) => availability(env.binding, spec)?.text,
-          },
-        }
-      : {}),
-  })
+  const ctx = (s: AbortSignal) => handlerContext(env, j, s)
   // A running command holds its slot until the handler settles, inline or as a job.
-  const slot = j.spec.name === 'machine.exec' ? env.limits.execSlot(j.key) : null
-  if (slot && typeof slot !== 'function') return refuse(env, j, slot)
   const run = (s: AbortSignal) =>
-    slot ? handler(j.args, ctx(s)).finally(slot) : handler(j.args, ctx(s))
+    slot ? handler(j.args, ctx(s)).finally(slot.release) : handler(j.args, ctx(s))
+  if (slot) slot.handed = true
   try {
     if ((j.spec.job || env.deps.background?.(j.request, j.self)) && env.deps.jobs) {
       const auditId = await audit(env, j, decision, 'Started.')
@@ -243,6 +236,7 @@ async function perform(
         op: j.spec.name,
         run,
         completed: (out) => completed(env, j, auditId, out),
+        failed: (why) => jobFailed(env, j, auditId, why),
       })
       const text = jobStartedText(j, job.jobId)
       return await finish(env, j, decision, { text, data: job, undo: false }, { auditId })
@@ -251,8 +245,8 @@ async function perform(
     if (LANE_CREATING_OPS.has(j.spec.name) && j.governed !== 'surface') env.limits.laneCreated()
     return await finish(env, j, decision, out)
   } catch (error) {
-    slot?.()
-    if (error instanceof OpRefusal) return refuse(env, j, { code: error.code, text: error.message })
+    slot?.release()
+    if (error instanceof OpRefusal) return refuse(env, j, handlerRefusal(j, decision, error))
     const why = error instanceof Error ? error.message : String(error)
     await audit(env, j, decision, `failed: ${why}`)
     return denied('unavailable', `${j.spec.name} failed: ${why}`)
@@ -371,7 +365,7 @@ async function execute(
     const pending = await ask(env, j)
     if (pending) return pending
   }
-  return perform(env, j, verdict.kind === 'ask' ? 'approved' : 'allowed', extras.signal)
+  return perform(env, j, verdict.kind === 'ask' ? 'approved' : 'allowed', extras)
 }
 
 export function createOpPipeline(

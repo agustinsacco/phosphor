@@ -1,4 +1,5 @@
 import type { AuditLog } from './audit'
+import { machineExecOutcome } from '@phosphor/shared/ops'
 import type { AgentJob, JobStore } from './jobs'
 import { requestPage } from './ports'
 import { jobReaders } from './principals'
@@ -38,7 +39,13 @@ function jobSummary({ jobId, op, state, createdAt, updatedAt, result }: AgentJob
     state,
     createdAt,
     updatedAt,
-    resultPreview: result ? compactRowField(result.text) : null,
+    // A command's output stays in `job.status`; the list shows only how it ended.
+    resultPreview:
+      op === 'machine.exec'
+        ? (machineExecOutcome(result?.data) ?? null)
+        : result
+          ? compactRowField(result.text)
+          : null,
   }
 }
 

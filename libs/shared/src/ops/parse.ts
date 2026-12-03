@@ -83,7 +83,10 @@ function setArg(args: Record<string, unknown>, spec: CatalogSpec, key: string, r
     const previous = args[key]
     args[key] = [
       ...(Array.isArray(previous) ? previous : []),
-      ...raw.split(',').map((s) => scalar(schema.items, s, key)),
+      // An env value can hold commas (NO_PROXY); repeat --env instead.
+      ...(spec.name === 'machine.exec' && key === 'env' ? [raw] : raw.split(',')).map((s) =>
+        scalar(schema.items, s, key),
+      ),
     ]
   } else {
     if (Object.hasOwn(args, key)) fail(`Duplicate argument: ${key}.`)

@@ -103,6 +103,8 @@ export interface OpsJobPort {
     readonly op: string
     readonly run: (signal: AbortSignal) => Promise<OpHandlerResult>
     readonly completed?: (result: OpHandlerResult) => void
+    /** The job failed or was cancelled, with why. */
+    readonly failed?: (text: string) => void
   }): Promise<OpsJobData>
 }
 

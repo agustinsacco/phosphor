@@ -7,7 +7,8 @@
 import { record, utf8Length } from '../host-protocol/primitives'
 
 export const MACHINE_EXEC_LIMITS = {
-  argvItems: 64,
+  /** The channel takes 64 items in all; this leaves room for the op, routing flags and `--`. */
+  argvItems: 48,
   /** UTF-8 bytes of every argv item together, so the audit row keeps it whole. */
   argvBytes: 1536,
   envItems: 16,
@@ -18,8 +19,10 @@ export const MACHINE_EXEC_LIMITS = {
   /** Longer runs answer a job at once and report through `job.status`. */
   inlineSeconds: 25,
   /** Kept from the start and the end of each stream; the middle is dropped. */
-  headBytes: 4 * 1024,
-  tailBytes: 20 * 1024,
+  headBytes: 2 * 1024,
+  tailBytes: 4 * 1024,
+  /** The result text, measured as the lane tool shows it: escaped inside its data frame. */
+  displayBytes: 15 * 1024,
 } as const
 
 const L = MACHINE_EXEC_LIMITS

@@ -14,9 +14,11 @@ import {
 } from '@phosphor/shared/ops'
 import { createLaneDeferred, type LaneDeferredQueue } from './deferred'
 import { createLaneWaits } from './lane-waits'
-import { createOpLimits } from './limits'
+import { createOpLimits, type OpLimits } from './limits'
 import { createOpPipeline, type OpOutcome, type OpPipeline, type OpRunExtras } from './pipeline'
 import { principalKey } from './principals'
+import { thrown } from './thrown'
+import type { ExecSlot } from './completion'
 import type { OpsDispatcherDeps } from './ports'
 import type { OpPrincipal, OpsBinding, OpsDispatcher } from './types'
 
@@ -131,6 +133,7 @@ interface DispatcherCore {
   readonly pipeline: OpPipeline
   readonly queues: ReturnType<typeof createOpQueues>
   readonly waits: ReturnType<typeof createLaneWaits>
+  readonly limits: OpLimits
   readonly deferred: LaneDeferredQueue
   /** Tool and run requests of a lane here, so `cancelLane` can abort them. */
   readonly inflight: Map<string, Set<AbortController>>
@@ -158,35 +161,6 @@ function track(
   }
 }
 
-const SAFE_WORD = /^[A-Za-z][\w-]{0,63}$/
-
-/** A V8 frame as `function file:line`, basename only: no path or message reaches the log. */
-function safeFrame(line: string): string | null {
-  const m = /^at (?:(.+?) \()?(.+):(\d+):\d+\)?$/.exec(line.trim())
-  if (!m) return null
-  const name = (m[1] ?? '').replace(/[^\w.$<>]/g, '').slice(0, 80)
-  const file = (m[2]!.split(/[\\/]/).pop() ?? '').replace(/[^\w .@+-]/g, '').slice(0, 80)
-  return [name, `${file}:${m[3]}`].filter(Boolean).join(' ')
-}
-
-/** A thrown value's safe cause for the service log: its class, a known code and sanitized frames. */
-function thrown(error: unknown): { error: string; code?: string; frames?: string[] } {
-  if (!(error instanceof Error)) return { error: typeof error }
-  const code = (error as { code?: unknown }).code
-  // V8 prints `name: message` first, and a message can span lines that look like frames.
-  const head = String(error)
-  const stack = error.stack ?? ''
-  const frames = (stack.startsWith(head) ? stack.slice(head.length) : '')
-    .split('\n')
-    .flatMap((line) => safeFrame(line) ?? [])
-    .slice(0, 5)
-  return {
-    error: SAFE_WORD.test(error.name) ? error.name : 'Error',
-    ...(typeof code === 'string' && SAFE_WORD.test(code) ? { code } : {}),
-    ...(frames.length ? { frames } : {}),
-  }
-}
-
 /** Queued per principal and class; a request aborted while queued never runs. */
 function execute(
   core: DispatcherCore,
@@ -201,6 +175,14 @@ function execute(
   const group =
     request.op === 'audit.undo' ? request.op : (core.pipeline.spec(request.op)?.class ?? 'control')
   const key = `${principalKey(principal)}|${group}`
+  // Another machine's second command answers busy now, rather than queueing behind the first.
+  const execSlot =
+    request.op === 'machine.exec' && principal.kind === 'machine'
+      ? core.limits.execSlot(principalKey(principal))
+      : undefined
+  if (execSlot && typeof execSlot !== 'function')
+    return Promise.resolve({ result: { status: 'denied' as const, ...execSlot } })
+  const held: ExecSlot | undefined = execSlot ? { release: execSlot } : undefined
   const task = async (): Promise<OpOutcome | null> => {
     if (signal.aborted) return null
     onStart?.()
@@ -210,6 +192,7 @@ function execute(
         signal,
         deadlineAt,
         now: core.now,
+        ...(held ? { execSlot: held } : {}),
       })
     } catch (error) {
       core.deps.log('ops', 'op failed', { op: request.op, phase: 'dispatch', ...thrown(error) })
@@ -222,6 +205,7 @@ function execute(
       }
     }
   }
+  if (held) return core.queues.run(key, task).finally(() => held.handed || held.release())
   if (request.op !== 'lane.wait') return core.queues.run(key, task)
   if (signal.aborted) return Promise.resolve(null)
   const slot = core.waits.take(principal, signal)
@@ -341,13 +325,15 @@ async function runFromTool(
 export function createOpsDispatcher(binding: OpsBinding, deps: OpsDispatcherDeps): OpsDispatcher {
   const now = deps.now ?? Date.now
   const deferred = createLaneDeferred(binding, deps.log)
-  const pipeline = createOpPipeline(binding, deps, { limits: createOpLimits(now), deferred, now })
+  const limits = createOpLimits(now)
+  const pipeline = createOpPipeline(binding, deps, { limits, deferred, now })
   const core: DispatcherCore = {
     deps,
     now,
     pipeline,
     queues: createOpQueues(),
     waits: createLaneWaits(),
+    limits,
     deferred,
     inflight: new Map(),
   }
