@@ -12,6 +12,7 @@ import { machineLabel, navigateToLane, useRemoteLanesStore } from '@/stores/remo
 import type { HostAttention } from '@shared/ipc'
 import { laneMarker } from '@/lib/laneMarker'
 import { laneOutcome } from '@/lib/laneNotice'
+import { playFinishSound, type FinishTone } from '@/lib/finishSound'
 import { sessionTitle } from '@/lib/sessionTitle'
 
 /**
@@ -84,6 +85,18 @@ function laneInView(sessionId: string | undefined): boolean {
   return !!sessionId && laneOnScreen(sessionId) && document.hasFocus()
 }
 
+/**
+ * The lane's finish sound, from Settings → Lanes. Out of view it always plays
+ * (unless off); in view only when the user asked for it there too.
+ */
+function soundLane(tone: FinishTone | null, inView: boolean): void {
+  const lanes = useLanePrefsStore.getState().lanes
+  if (!tone || (inView && !lanes.finishSoundAlways)) return
+  const wanted = { done: lanes.soundOnDone, error: lanes.soundOnError, input: lanes.soundOnInput }
+  if (!wanted[tone]) return
+  playFinishSound(lanes.finishSound, tone, { volume: lanes.finishSoundVolume })
+}
+
 /** A settled run's line: the reply's excerpt, or why it stopped. One wording for every machine. */
 function settledNotice(outcome: { kind: 'done' | 'error'; excerpt?: string | null }): {
   kind: Toast['kind']
@@ -125,7 +138,19 @@ export function noticeHostAttention(
   sessionId: string | undefined,
   onOpen: () => Promise<boolean>,
 ): void {
-  if (laneInView(sessionId)) return
+  const notice = attentionNotice(event)
+  const inView = laneInView(sessionId)
+  soundLane(
+    notice.kind === 'success'
+      ? 'done'
+      : notice.kind === 'error'
+        ? 'error'
+        : event.kind === 'needs-input'
+          ? 'input'
+          : null,
+    inView,
+  )
+  if (inView) return
   const lane = useRemoteLanesStore
     .getState()
     .hosts[event.hostId]?.lanes.find((l) => l.laneId === event.laneId)
@@ -133,7 +158,7 @@ export function noticeHostAttention(
   showLaneNotice({
     sessionId,
     title: `${machine} · ${event.title}`,
-    ...attentionNotice(event),
+    ...notice,
     marker: lane ? remoteLaneMarker(lane, useLanePrefsStore.getState().lanes.markers) : '',
     receipt: {
       facts: event.receipt,
@@ -157,8 +182,8 @@ function laneOnScreen(sessionId: string): boolean {
 /**
  * A lane's run just settled. Say so if the user is somewhere else.
  *
- * Nothing for the lane in front of the user (`laneInView`): the transcript
- * already shows it. The caller skips an aborted run, which only the stop
+ * No card for the lane in front of the user (`laneInView`): the transcript
+ * already shows it. The finish sound follows its own setting. The caller skips an aborted run, which only the stop
  * control produces.
  */
 export function noticeLaneSettled(
@@ -167,8 +192,11 @@ export function noticeLaneSettled(
   settledAt = Date.now(),
   settledChat?: Pick<ChatSessionState, 'items' | 'tools'>,
 ): void {
-  if (laneInView(sessionId)) return
   const items = settledChat?.items ?? useChatStore.getState().sessions[sessionId]?.items ?? []
+  const outcome = laneOutcome(items)
+  const inView = laneInView(sessionId)
+  soundLane(outcome.kind === 'error' ? 'error' : 'done', inView)
+  if (inView) return
   const live = useSessionsStore.getState().live[sessionId]
   const chat = useChatStore.getState().sessions[sessionId]
   const facts = laneReceipt({
@@ -191,5 +219,5 @@ export function noticeLaneSettled(
     settledAt,
   })
   const receipt = { facts, machine: localMachineLabel(), at: new Date(settledAt).toISOString() }
-  notifyLane(sessionId, { receipt, ...settledNotice(laneOutcome(items)) })
+  notifyLane(sessionId, { receipt, ...settledNotice(outcome) })
 }

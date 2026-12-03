@@ -1,6 +1,7 @@
 import { NumberField, Row, SectionTitle, Segmented, TextField, Toggle } from '@/components/form'
 import { normalizePrefix, slugifyTitle } from '@shared/branchName'
 import { LANE_PREF_LIMITS, type LanePrefs } from '@shared/models'
+import { FinishSoundSettings } from './FinishSoundSettings'
 import { usePlatform } from '@/platform/Platform'
 import { useLanePrefsStore } from '@/stores/lanePrefs'
 import { useWorktreesStore } from '@/stores/worktrees'
@@ -58,6 +59,8 @@ export function LanesSection(): React.JSX.Element {
           <Toggle on={lanes.prStatus} onChange={(on) => setLanePrefs({ prStatus: on })} />
         </Row>
       </div>
+
+      <FinishSoundSettings />
 
       <SectionTitle small>New lanes</SectionTitle>
       <div className="border-border bg-surface mb-2 rounded-lg border px-4">

@@ -701,6 +701,10 @@ machine's, under Settings → Agent.
 | `autoName`            | `true`  | both naming passes                   |
 | `branchSlugMaxLength` | 40      | `slugifyTitle`, so branch and folder |
 
+The six sound prefs (`finishSound`, `finishSoundVolume`, `soundOnDone`,
+`soundOnError`, `soundOnInput`, `finishSoundAlways`) are described with their
+defaults in [The finish sound](#the-finish-sound).
+
 The branch **prefix** is separate, in `WorktreePrefs.branchPrefix`, beside the
 switch that decides whether a chat gets a branch at all. `WorktreePrefs`
 decides _whether_ a lane gets a branch; `LanePrefs` decides what it _looks
@@ -799,6 +803,29 @@ dropped to the greeting screen for the whole window. On screen it is
 `OpeningLane` with `reason: 'restart'`; the model chip reads
 `Switching to <model>…` and is inert until it settles. A restart of a lane the
 user is **not** looking at never takes the screen.
+
+### The finish sound
+
+**A lane that finishes makes a short sound**, as Claude Code and Claude
+desktop do. `noticeLaneSettled` and `noticeHostAttention` play it through
+`playFinishSound` (`libs/client-ui/src/lib/finishSound.ts`), which synthesizes
+it with Web Audio, so there are no audio files and Desktop and the browser
+sound the same. A finished run rises, a run that stopped on an error falls,
+and a Host lane that needs your input repeats one note. An aborted This Mac
+run and a routine update with no outcome make no sound; an aborted Host run
+still plays the done sound (known issue R17). Lanes that settle within 1.2
+seconds of each other make one sound. A browser that blocks audio until a
+gesture (WebKit, an iOS WebView) stays silent until the first click or key
+press anywhere in the app: `primeFinishSound`, called from settings hydration,
+unlocks audio then. Nothing is scheduled while audio is locked, so a silent
+finish never sounds later.
+
+By default only a lane out of view (`laneInView` is false) plays it. Settings →
+Lanes → Sounds picks one of eight sounds or Off (`LanePrefs.finishSound`), sets
+its volume (`finishSoundVolume`), turns each moment on or off (`soundOnDone`,
+`soundOnError`, `soundOnInput`) and can play it for the lane on screen too
+(`finishSoundAlways`). Every row has a Play button to hear it. Desktop e2e
+mutes Electron (`mute-audio`, set by `tools/scripts/desktop-electron-loader.cjs`).
 
 ## Finding a lane
 

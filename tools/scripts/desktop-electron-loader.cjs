@@ -13,6 +13,10 @@ if (index !== -1) {
   process.argv.splice(index - 1, 2)
 }
 
+// Lane finish sounds stay off the developer's speakers. A switch, not an argv
+// entry, so the app's own argv is unchanged.
+require('electron').app.commandLine.appendSwitch('mute-audio')
+
 const { dirname, join } = require('node:path')
 const loader = join(
   dirname(require.resolve('playwright-core/package.json')),

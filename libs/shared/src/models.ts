@@ -99,10 +99,11 @@ export type { ThemePreference, FontPrefs } from './models/appearance'
 export {
   LANE_PREF_LIMITS,
   DEFAULT_LANE_PREFS,
+  FINISH_SOUNDS,
   normalizeLanePrefs,
   DEFAULT_WORKTREE_PREFS,
 } from './models/lanes'
-export type { LanePrefs, WorktreePrefs } from './models/lanes'
+export type { FinishSound, LanePrefs, WorktreePrefs } from './models/lanes'
 export { DEFAULT_MAINTENANCE_PREFS } from './models/maintenance'
 export type {
   MaintenancePrefs,

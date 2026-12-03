@@ -21,6 +21,7 @@ function runPreload(argv: string[]) {
     require: Object.assign(
       (name: string) => {
         if (name === 'node:path') return require(name)
+        if (name === 'electron') return { app: { commandLine: { appendSwitch: () => {} } } }
         expect(name).toBe(loader)
         delegatedArgv = [...context.process.argv]
       },

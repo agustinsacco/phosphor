@@ -57,6 +57,7 @@ test('Electron harness retains Playwright loader readiness and screenshot switch
       screenshotSurface: app.commandLine.getSwitchValue('enable-features'),
       backgroundTimersDisabled: app.commandLine.hasSwitch('disable-background-timer-throttling'),
       rendererBackgroundingDisabled: app.commandLine.hasSwitch('disable-renderer-backgrounding'),
+      muted: app.commandLine.hasSwitch('mute-audio'),
       argv: process.argv,
     }))
     expect(state).toMatchObject({
@@ -65,6 +66,7 @@ test('Electron harness retains Playwright loader readiness and screenshot switch
       screenshotSurface: 'CDPScreenshotNewSurface',
       backgroundTimersDisabled: true,
       rendererBackgroundingDisabled: true,
+      muted: true,
     })
     expect(state.argv.slice(1)).toEqual([resolve(import.meta.dirname, '..')])
     expect(test.info().outputDir.startsWith(resolve(import.meta.dirname, '../test-results'))).toBe(
