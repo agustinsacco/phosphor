@@ -1,19 +1,13 @@
 import { Button, NumberField, Row, SectionTitle, Select, Toggle } from '@/components/form'
-import { LANE_PREF_LIMITS, type FinishSound, type LanePrefs } from '@shared/models'
+import { FINISH_SOUNDS, LANE_PREF_LIMITS, type LanePrefs } from '@shared/models'
 import { playFinishSound, type FinishTone } from '@/lib/finishSound'
 import { useLanePrefsStore } from '@/stores/lanePrefs'
 
-const FINISH_SOUND_OPTIONS = [
-  { value: 'off', label: 'Off' },
-  { value: 'chime', label: 'Chime' },
-  { value: 'ping', label: 'Ping' },
-  { value: 'pop', label: 'Pop' },
-  { value: 'bell', label: 'Bell' },
-  { value: 'marimba', label: 'Marimba' },
-  { value: 'glass', label: 'Glass' },
-  { value: 'soft', label: 'Soft' },
-  { value: 'retro', label: 'Retro' },
-] as const satisfies ReadonlyArray<{ value: FinishSound; label: string }>
+/** From the one list of sounds, so a new sound is offered without a second edit. */
+const FINISH_SOUND_OPTIONS = FINISH_SOUNDS.map((value) => ({
+  value,
+  label: value[0]!.toUpperCase() + value.slice(1),
+}))
 
 /** The moments that can make a sound, each with its own switch and a way to hear it. */
 const EVENTS = [

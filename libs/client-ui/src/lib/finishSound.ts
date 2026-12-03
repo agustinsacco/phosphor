@@ -115,27 +115,43 @@ function audioContext(): AudioContext | null {
 }
 
 /**
- * Play `sound` in `tone`. Returns false when it did not play: off, too soon
- * after the last one (unless `force`, for the settings preview), or no audio.
+ * Unlock audio on the user's first click or key press. A browser (WebKit, an
+ * iOS WebView) keeps a context made outside a gesture suspended, and a lane
+ * finishes outside one, so the context is made and resumed here instead.
+ * Idempotent; listeners go away once audio runs.
  */
-export function playFinishSound(
-  sound: FinishSound,
+export function primeFinishSound(
+  target: Pick<Window, 'addEventListener' | 'removeEventListener'> = window,
+): void {
+  if (primed || typeof target?.addEventListener !== 'function') return
+  primed = true
+  const unlock = (): void => {
+    const ctx = audioContext()
+    if (!ctx) return stop()
+    ctx.resume().then(
+      () => {
+        if (ctx.state === 'running') stop()
+      },
+      () => {
+        // Not a gesture the browser accepts; the next one tries again.
+      },
+    )
+  }
+  const stop = (): void => {
+    for (const type of UNLOCK_EVENTS) target.removeEventListener(type, unlock, true)
+  }
+  for (const type of UNLOCK_EVENTS) target.addEventListener(type, unlock, true)
+}
+
+const UNLOCK_EVENTS = ['pointerdown', 'keydown'] as const
+let primed = false
+
+function schedule(
+  ctx: AudioContext,
+  sound: Exclude<FinishSound, 'off'>,
   tone: FinishTone,
-  {
-    force = false,
-    now = Date.now(),
-    volume = 100,
-  }: { force?: boolean; now?: number; volume?: number } = {},
-): boolean {
-  if (sound === 'off' || volume <= 0) return false
-  if (!force && now - lastPlayedAt < FINISH_SOUND_GAP_MS) return false
-  const ctx = audioContext()
-  if (!ctx) return false
-  lastPlayedAt = now
-  // A context made before any gesture starts suspended; resume is a no-op otherwise.
-  ctx.resume().catch(() => {
-    // Autoplay is blocked until the user interacts with the page. Stay silent.
-  })
+  volume: number,
+): void {
   const start = ctx.currentTime + 0.01
   const scale = Math.min(volume, 100) / 100
   for (const note of finishNotes(sound, tone)) {
@@ -152,11 +168,52 @@ export function playFinishSound(
     osc.start(t)
     osc.stop(t + note.length + 0.05)
   }
+}
+
+/**
+ * Play `sound` in `tone`. Returns false when it did not play: off, too soon
+ * after the last one (unless `force`, for the settings preview), no audio, or
+ * audio still locked.
+ *
+ * Nothing is scheduled on a suspended context: its clock stands still, so the
+ * notes would wait and sound later on top of whatever plays next. A finish
+ * while audio is locked stays silent; a preview (`force`, from a click) resumes
+ * first and plays once audio runs.
+ */
+export function playFinishSound(
+  sound: FinishSound,
+  tone: FinishTone,
+  {
+    force = false,
+    now = Date.now(),
+    volume = 100,
+  }: { force?: boolean; now?: number; volume?: number } = {},
+): boolean {
+  if (sound === 'off' || volume <= 0) return false
+  if (!force && now - lastPlayedAt < FINISH_SOUND_GAP_MS) return false
+  const ctx = audioContext()
+  if (!ctx) return false
+  if (ctx.state !== 'running') {
+    if (!force) return false
+    ctx.resume().then(
+      () => {
+        if (ctx.state === 'running') schedule(ctx, sound, tone, volume)
+      },
+      () => {
+        // The browser refused; stay silent.
+      },
+    )
+    lastPlayedAt = now
+    return true
+  }
+  lastPlayedAt = now
+  schedule(ctx, sound, tone, volume)
   return true
 }
 
-/** Tests only: forget the last play time and the context. */
+/** Tests only: forget the last play time, the context and the unlock listeners. */
 export function resetFinishSoundForTest(): void {
   context = null
+  primed = false
   lastPlayedAt = Number.NEGATIVE_INFINITY
 }

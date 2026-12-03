@@ -1,3 +1,4 @@
+import { FINISH_SOUNDS } from '@shared/models'
 import { section, type SettingEntry } from '../settingEntry'
 
 /** Lanes: this device's lane display and branch naming, whichever machine is chosen. */
@@ -10,7 +11,7 @@ export const LANES_ROWS: SettingEntry[] = [
     'lanes',
     ['Sounds', 'audio notification'],
     [
-      ['Finish sound', 'chime ping pop bell marimba glass retro done complete audio beep'],
+      ['Finish sound', `${FINISH_SOUNDS.join(' ')} done complete audio beep`],
       ['Volume', 'loud quiet sound audio'],
       ['When a lane finishes', 'sound done complete'],
       ['When a lane stops with an error', 'sound failed'],

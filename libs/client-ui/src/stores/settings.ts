@@ -6,6 +6,7 @@ import { useContextBudgetStore } from './contextBudgetPref'
 import { useContextFilesPrefStore } from './contextFilesPref'
 import { useWritingStore } from './writing'
 import { useWorktreesStore } from './worktrees'
+import { primeFinishSound } from '@/lib/finishSound'
 
 interface SettingsState {
   theme: ThemePreference
@@ -76,6 +77,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     },
 
     hydrate: async () => {
+      // Lane finish sounds need audio unlocked by a gesture before a lane finishes.
+      primeFinishSound()
       const prefs = await window.phosphor.invoke('app:getPrefs')
       const resolved = resolve(prefs.theme)
       applyToDom(resolved)

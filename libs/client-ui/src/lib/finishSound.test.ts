@@ -4,12 +4,14 @@ import {
   FINISH_SOUND_GAP_MS,
   finishNotes,
   playFinishSound,
+  primeFinishSound,
   resetFinishSoundForTest,
 } from './finishSound'
 
 /** Just enough Web Audio to count the notes a sound schedules. */
-function fakeAudio() {
+function fakeAudio(initial: AudioContextState = 'running') {
   const started: number[] = []
+  const state = { value: initial }
   const param = () => ({
     value: 0,
     setValueAtTime: vi.fn(),
@@ -18,7 +20,13 @@ function fakeAudio() {
   class FakeContext {
     currentTime = 0
     destination = {}
-    resume = vi.fn(() => Promise.resolve())
+    get state() {
+      return state.value
+    }
+    resume = vi.fn(() => {
+      state.value = 'running'
+      return Promise.resolve()
+    })
     createOscillator() {
       return {
         type: 'sine',
@@ -32,7 +40,7 @@ function fakeAudio() {
       return { gain: param(), connect: (node: unknown) => node }
     }
   }
-  return { FakeContext, started }
+  return { FakeContext, started, state }
 }
 
 beforeEach(() => resetFinishSoundForTest())
@@ -75,4 +83,42 @@ it('schedules the notes, and lanes settling together make one sound', () => {
   expect(playFinishSound('pop', 'done', { now: 10_001, force: true })).toBe(true)
   expect(playFinishSound('pop', 'done', { now: 10_001 + FINISH_SOUND_GAP_MS })).toBe(true)
   expect(started).toHaveLength(6)
+})
+
+it('schedules nothing on a locked context, so no stale notes play later', () => {
+  const { FakeContext, started } = fakeAudio('suspended')
+  vi.stubGlobal('AudioContext', FakeContext)
+  expect(playFinishSound('chime', 'done', { now: 10_000 })).toBe(false)
+  expect(started).toHaveLength(0)
+  // A silent finish does not use up the gap: the next one may still play.
+  expect(playFinishSound('chime', 'done', { now: 10_001, force: true })).toBe(true)
+})
+
+it('a preview from a click resumes the context first, then plays once', async () => {
+  const { FakeContext, started } = fakeAudio('suspended')
+  vi.stubGlobal('AudioContext', FakeContext)
+  expect(playFinishSound('bell', 'done', { force: true })).toBe(true)
+  expect(started).toHaveLength(0)
+  await Promise.resolve()
+  await Promise.resolve()
+  expect(started.length).toBeGreaterThan(0)
+})
+
+it('unlocks audio on the first gesture and then stops listening', async () => {
+  const { FakeContext, state } = fakeAudio('suspended')
+  vi.stubGlobal('AudioContext', FakeContext)
+  const listeners = new Map<string, () => void>()
+  const target = {
+    addEventListener: vi.fn((type: string, fn: () => void) => listeners.set(type, fn)),
+    removeEventListener: vi.fn((type: string) => listeners.delete(type)),
+  }
+  primeFinishSound(target as never)
+  primeFinishSound(target as never)
+  expect(target.addEventListener).toHaveBeenCalledTimes(2)
+  listeners.get('pointerdown')!()
+  await Promise.resolve()
+  await Promise.resolve()
+  expect(state.value).toBe('running')
+  expect(listeners.size).toBe(0)
+  expect(playFinishSound('chime', 'done', { now: 50_000 })).toBe(true)
 })

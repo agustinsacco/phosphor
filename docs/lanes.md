@@ -701,6 +701,10 @@ machine's, under Settings → Agent.
 | `autoName`            | `true`  | both naming passes                   |
 | `branchSlugMaxLength` | 40      | `slugifyTitle`, so branch and folder |
 
+The six sound prefs (`finishSound`, `finishSoundVolume`, `soundOnDone`,
+`soundOnError`, `soundOnInput`, `finishSoundAlways`) are described with their
+defaults in [The finish sound](#the-finish-sound).
+
 The branch **prefix** is separate, in `WorktreePrefs.branchPrefix`, beside the
 switch that decides whether a chat gets a branch at all. `WorktreePrefs`
 decides _whether_ a lane gets a branch; `LanePrefs` decides what it _looks
@@ -807,10 +811,14 @@ desktop do. `noticeLaneSettled` and `noticeHostAttention` play it through
 `playFinishSound` (`libs/client-ui/src/lib/finishSound.ts`), which synthesizes
 it with Web Audio, so there are no audio files and Desktop and the browser
 sound the same. A finished run rises, a run that stopped on an error falls,
-and a Host lane that needs your input repeats one note. An aborted run and a
-routine update with no outcome make no sound. Lanes that settle within 1.2
-seconds of each other make one sound. A browser that blocks audio until the
-first click stays silent.
+and a Host lane that needs your input repeats one note. An aborted This Mac
+run and a routine update with no outcome make no sound; an aborted Host run
+still plays the done sound (known issue R17). Lanes that settle within 1.2
+seconds of each other make one sound. A browser that blocks audio until a
+gesture (WebKit, an iOS WebView) stays silent until the first click or key
+press anywhere in the app: `primeFinishSound`, called from settings hydration,
+unlocks audio then. Nothing is scheduled while audio is locked, so a silent
+finish never sounds later.
 
 By default only a lane out of view (`laneInView` is false) plays it. Settings →
 Lanes → Sounds picks one of eight sounds or Off (`LanePrefs.finishSound`), sets
