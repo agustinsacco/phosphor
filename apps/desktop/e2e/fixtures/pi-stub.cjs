@@ -464,7 +464,7 @@ function handle(cmd) {
           steeringMode: 'all',
           followUpMode: 'one-at-a-time',
           sessionId: process.env.PHOSPHOR_E2E_OPS === '1' ? `stub-${process.pid}` : 'stub-session',
-          sessionName: SESSION_NAME,
+          sessionName: SESSION_NAME ?? undefined,
           // Real pi always reports the file it persists to. The app stores
           // this as the session's disk path and reopens it on relaunch.
           sessionFile: SESSION_FILE,

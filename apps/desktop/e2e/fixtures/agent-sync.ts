@@ -83,7 +83,9 @@ export async function sendFirstHandoff(
   const before = new Set((await lanes()).map((lane) => lane.laneId))
   await sendOp(page, issuer.sessionId, ['lane.create', '--folder', issuer.repositoryId])
   const child = async () => (await lanes()).find((lane) => !before.has(lane.laneId))
-  await expect.poll(child).toMatchObject({ activity: 'idle', controller: null, title: null })
+  await expect
+    .poll(child)
+    .toMatchObject({ activity: 'idle', control: { controller: null }, title: null })
   const laneId = (await child())!.laneId
   await sendOp(page, issuer.sessionId, [
     'lane.message',

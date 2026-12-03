@@ -164,7 +164,7 @@ it('dispatches the lane tool’s long content as the initial prompt', async () =
       deadlineMs: 60_000,
     }),
   )
-  if (!envelope) throw new Error('invalid tool fixture')
+  if (!envelope || !('deadlineMs' in envelope)) throw new Error('invalid tool fixture')
   expect(await service.dispatcher.runFromTool('pi-live', envelope)).toMatchObject({
     status: 'ok',
     data: { jobId: expect.any(String) },

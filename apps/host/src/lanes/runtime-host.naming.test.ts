@@ -194,7 +194,17 @@ describe('runtime lane binding', () => {
           ? { models: [] }
           : {
               ...state,
-              model: { provider: 'test', id: 'lane-model' },
+              model: {
+                provider: 'test',
+                id: 'lane-model',
+                name: 'Test',
+                api: 'test',
+                reasoning: false,
+                input: ['text'],
+                contextWindow: 200000,
+                maxTokens: 4096,
+                cost: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
+              },
             },
     }))
     const message =

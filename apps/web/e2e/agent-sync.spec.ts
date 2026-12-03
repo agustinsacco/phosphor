@@ -72,5 +72,5 @@ test('PWA projects an agent-created lane and live mutations from a Host', async 
   const handoff = board.getByRole('button', { name: agentHandoffTitle, exact: true })
   await expect(handoff).toBeVisible()
   await handoff.click()
-  await expect(page.getByTestId('transcript-scroll')).toContainText('Write the handoff summary')
+  await expect(page.getByTestId('transcript-scroll')).toContainText('Editing the file now.')
 })

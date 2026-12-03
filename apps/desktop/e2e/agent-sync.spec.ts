@@ -83,7 +83,7 @@ test('service-owned Desktop projects lane, folder, Archive and routine changes m
       const handoff = laneRow(page, daemon, child)
       await expect(handoff).toContainText(agentHandoffTitle)
       await handoff.click()
-      await expect(page.getByTestId('transcript-scroll')).toContainText('Write the handoff summary')
+      await expect(page.getByTestId('transcript-scroll')).toContainText('Editing the file now.')
     } finally {
       await shutdown(harness)
     }
