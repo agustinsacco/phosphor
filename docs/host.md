@@ -1982,7 +1982,13 @@ leaves the lock for 30 s, so the models probe that follows the commands probe
 would wait past its deadline and the model list would fail.
 
 `skills.list {laneId?}` resolves global skills and, when a lane is named, that
-lane's project skills through pi. `skills.read {name, laneId?, file?}` resolves
+lane's project skills through pi. Each skill carries `files`: the paths, relative
+to the skill folder, and sizes of what `skills.export` would copy, at most 500
+(`listSkillFiles` in `libs/session-runtime/src/skills/bundle-files.ts`, which Desktop
+uses too). A loose Markdown skill lists only its own file. Once the lists in one
+answer pass 4 MiB, the remaining skills go without `files`, so the answer stays
+inside the outbound frame limit. Older Hosts never send `files`. Without it the
+Skills page shows no file count and says the list is missing. `skills.read {name, laneId?, file?}` resolves
 again without remembering earlier calls. A project skill wins over a global
 skill of the same name. Without a lane, only global skills are available.
 `file` is relative to the skill bundle; it defaults to the resolved skill's

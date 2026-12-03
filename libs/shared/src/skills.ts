@@ -16,6 +16,9 @@ export interface SkillFileEntry {
   size: number
 }
 
+/** Most files a skill listing reports. A listing this long may be cut short. */
+export const SKILL_FILES_LIMIT = 500
+
 /** Sidecar written by Phosphor installs (`.phosphor-skill.json`) — provenance. */
 export interface SkillProvenance {
   catalogId: string
@@ -29,7 +32,7 @@ export interface SkillProvenance {
 export interface ResolvedSkill {
   name: string
   description: string
-  /** Absolute path of the bundle directory. */
+  /** Absolute path of the bundle directory, or `host:<id>/machine/skill:<name>` on a Host. */
   dir: string
   scope: SkillScope
   /** pi's sourceInfo.source (`auto`, `local`, `npm:<pkg>`) or `scan`. */
@@ -41,6 +44,7 @@ export interface ResolvedSkill {
   borrowed: boolean
   /** `disable-model-invocation: true` — hidden from the system prompt. */
   draft: boolean
+  /** What Export copies, SKILL.md first. Empty when a Host did not send it. */
   files: SkillFileEntry[]
   totalSize: number
   provenance?: SkillProvenance

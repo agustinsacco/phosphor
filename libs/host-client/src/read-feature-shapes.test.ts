@@ -128,11 +128,22 @@ it.each([
     expect(project(channel, method, data)).toEqual(expected)
   },
 )
-it('projectReadFeature projects canonical skill metadata only', () => {
+it('projectReadFeature projects canonical skill metadata and the files the Host lists', () => {
+  const files = [
+    { path: 'SKILL.md', size: 4 },
+    { path: 'references/a.md', size: 3 },
+  ]
   expect(
     project('skills:list', 'skills.list', {
       skills: [
-        { name: 'my-skill', description: 'help', scope: 'user', dir: '/private', writable: true },
+        {
+          name: 'my-skill',
+          description: 'help',
+          scope: 'user',
+          files,
+          dir: '/private',
+          writable: true,
+        },
       ],
     }),
   ).toEqual({
@@ -147,14 +158,21 @@ it('projectReadFeature projects canonical skill metadata only', () => {
         writable: false,
         borrowed: false,
         draft: false,
-        files: [{ path: 'SKILL.md', size: 0 }],
-        totalSize: 0,
+        files,
+        totalSize: 7,
         warnings: [],
       },
     ],
     probe: 'rpc',
     userRoot: root,
   })
+})
+it('projectReadFeature leaves files unknown when an older Host does not list them', () => {
+  expect(
+    project('skills:list', 'skills.list', {
+      skills: [{ name: 'my-skill', description: 'help', scope: 'user' }],
+    }),
+  ).toMatchObject({ skills: [{ files: [], totalSize: 0 }] })
 })
 it.each(['../escape', 'Bad', 'two--hyphens', 'a/b'])(
   'projectReadFeature rejects noncanonical skill name %s',

@@ -3,6 +3,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MarkdownLink } from './MarkdownLink'
+import { MarkdownFileLinks } from './MarkdownFileLinks'
 
 // The real module pulls in monaco-editor's worker entry points, which vitest cannot resolve.
 vi.mock('@/lib/monaco', () => ({ peekMonaco: () => null }))
@@ -86,6 +87,19 @@ describe('MarkdownLink', () => {
     render(<MarkdownLink href="docs/x.md">x</MarkdownLink>)
     expect(link().getAttribute('href')).toBeNull()
     expect(link().dataset.tooltip).toBe('Open in Files pane')
+  })
+
+  it('hands a path to the surrounding opener, not the Files pane, when one is set', async () => {
+    const open = vi.fn()
+    render(
+      <MarkdownFileLinks.Provider value={{ open, title: 'Open in this skill' }}>
+        <MarkdownLink href="./references/a.md#L4">guide</MarkdownLink>
+      </MarkdownFileLinks.Provider>,
+    )
+    expect(link().dataset.tooltip).toBe('Open in this skill')
+    await click(link())
+    expect(open).toHaveBeenCalledWith('references/a.md')
+    expect(invoke).not.toHaveBeenCalled()
   })
 
   it('reveals the line a link names', async () => {

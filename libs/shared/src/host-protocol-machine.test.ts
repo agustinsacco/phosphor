@@ -95,6 +95,20 @@ describe('host-protocol-machine', () => {
     expect(parseMachineSkills(Array(500).fill(skill))).toHaveLength(500)
     expect(parseMachineSkills(Array(501).fill(skill))).toBeNull()
     expect(parseMachineSkills([{ ...skill, scope: 'temporary' }])).toBeNull()
+    const files = [
+      { path: 'SKILL.md', size: 4 },
+      { path: 'references/a.md', size: 0 },
+    ]
+    expect(parseMachineSkills([{ ...skill, files }])).toEqual([{ ...skill, files }])
+    expect(parseMachineSkills([{ ...skill, files: Array(500).fill(files[0]) }])).not.toBeNull()
+    for (const bad of [
+      Array(501).fill(files[0]),
+      [{ path: '../x', size: 1 }],
+      [{ path: 'a', size: -1 }],
+      [{ path: 'a' }],
+      'SKILL.md',
+    ])
+      expect(parseMachineSkills([{ ...skill, files: bad }])).toBeNull()
     expect(parseSkillReadResult({ binary: true, size: 3 })).toEqual({ binary: true, size: 3 })
     expect(parseSkillReadResult({ binary: false, size: 1, content: 'x' })).not.toBeNull()
     for (const r of [

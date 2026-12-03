@@ -25,8 +25,8 @@ function remoteSkill(machine: string, name: string): ResolvedSkill {
     writable: false,
     borrowed: false,
     draft: false,
-    files: [],
-    totalSize: 0,
+    files: [{ path: 'SKILL.md', size: 412 }],
+    totalSize: 412,
     warnings: [],
   }
 }

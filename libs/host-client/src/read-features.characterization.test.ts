@@ -76,7 +76,7 @@ const cases: {
           writable: false,
           borrowed: false,
           draft: false,
-          files: [{ path: 'SKILL.md', size: 0 }],
+          files: [],
           totalSize: 0,
           warnings: [],
         },

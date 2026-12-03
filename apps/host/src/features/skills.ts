@@ -4,6 +4,7 @@ import { isUtf8 } from 'node:buffer'
 import { constants } from 'node:fs'
 import { open, realpath, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative } from 'node:path'
+import { listSkillFiles } from '@phosphor/session-runtime/skills/bundle-files'
 import { readSkillBundle, SkillShareError } from '@phosphor/session-runtime/skills/share-bundle'
 import {
   machineRecord,
@@ -138,6 +139,35 @@ async function readSkill(entry: LocatedSkill, file?: string) {
     await fd.close()
   }
 }
+/** Room for file lists in one `skills.list` answer, well inside the 16 MiB outbound frame. */
+const LIST_FILES_BYTES = 4 * 1024 * 1024
+
+/**
+ * Each skill with the files Export copies; a loose Markdown skill is only its own file. Once
+ * the lists would outgrow `budget` bytes, a skill goes without one, which reads as unknown.
+ */
+export async function skillsWithFiles(
+  skills: LocatedSkill[],
+  budget = LIST_FILES_BYTES,
+): Promise<MachineSkill[]> {
+  const out: MachineSkill[] = []
+  for (const { skill, file, root } of skills) {
+    const files =
+      basename(file) === 'SKILL.md'
+        ? await listSkillFiles(root)
+        : await stat(file).then(
+            ({ size }) => [{ path: basename(file), size }],
+            () => [],
+          )
+    const bytes = Buffer.byteLength(JSON.stringify(files))
+    if (bytes > budget) out.push(skill)
+    else {
+      budget -= bytes
+      out.push({ ...skill, files })
+    }
+  }
+  return out
+}
 /** Only a SKILL.md folder travels: a loose Markdown skill's folder is the whole skills root. */
 async function exportSkill(entry: LocatedSkill) {
   if (basename(entry.file) !== 'SKILL.md' || (await realpath(dirname(entry.file))) !== entry.root)
@@ -255,8 +285,10 @@ async function skillAnswer(
   deadline: number,
   signal?: AbortSignal,
 ): Promise<Awaited<ReturnType<HostFeature['call']>>> {
-  if (method === 'skills.list')
-    return { ok: true, data: { skills: skills.map((entry) => entry.skill) } }
+  if (method === 'skills.list') {
+    const listed = () => skillsWithFiles(skills)
+    return { ok: true, data: { skills: await withinProbe(listed, deadline, 'skill read', signal) } }
+  }
   const entry = skills.find((s) => s.skill.name === parsed.name)
   if (!entry) throw new FeatureFailure('bad-request')
   if (method === 'skills.export') return { ok: true, data: await exportSkill(entry) }

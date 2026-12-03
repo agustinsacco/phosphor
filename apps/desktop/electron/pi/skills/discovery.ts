@@ -19,9 +19,9 @@ import {
   readSidecar,
   replaceKnownSkillDirs,
   skillRoots,
-  walkBundle,
   within,
 } from './bundle'
+import { listSkillFiles } from '@phosphor/session-runtime/skills/bundle-files'
 
 export interface SkillProbeOptions {
   workspacePath?: string
@@ -187,7 +187,7 @@ async function enrichSkill(
     return null
   }
   const { attrs } = parseSkillFrontmatter(skillMd)
-  const files = await walkBundle(dir)
+  const files = await listSkillFiles(dir)
   const claudeUserSkills = join(homedir(), '.claude', 'skills')
   const provenance = await readSidecar(dir)
   return {

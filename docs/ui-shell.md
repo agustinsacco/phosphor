@@ -535,6 +535,11 @@ close it; focus moves into the sheet and returns to the element on close.
   Existing libraries remain expandable and searchable. Add is explicit,
   global, and installs only the skill bundle, not runtimes or dependencies.
   Yours retains source grouping, inspection, draft hiding, updates and deletion.
+  A skill opens on **Preview**, **Source** or **Files**. Files is a folder tree
+  with sizes and per-folder totals, the same files Export copies. A relative link
+  in a skill's Markdown opens that file of the skill, not a workspace file.
+  Preview renders Markdown only; other files show as text. A Host skill shows its
+  files and sizes but no folder path.
   Writable bundles have **Source → Edit source → Save source / Cancel edit**, for
   the main skill and its reference files. Read-only package/foreign skills stay
   read-only. Save failures keep the editor open. Availability changes apply to

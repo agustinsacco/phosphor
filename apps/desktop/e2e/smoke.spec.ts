@@ -5811,14 +5811,14 @@ test('bundled artifact skill is editable, removable across restart and explicitl
     const original = await readFile(file, 'utf8')
     expect(original).toContain('Choose the medium')
     await openSkill()
-    await harness.page.getByRole('button', { name: 'files', exact: true }).click()
+    await harness.page.getByRole('button', { name: 'Files', exact: true }).click()
     await harness.page.getByRole('button', { name: /references\/mermaid.md/ }).click()
-    await harness.page.getByRole('button', { name: 'preview', exact: true }).click()
+    await harness.page.getByRole('button', { name: 'Preview', exact: true }).click()
     await expect(harness.page.getByRole('button', { name: 'Expand Mermaid diagram' })).toHaveCount(
       3,
     )
     await expect(harness.page.getByText(/Mermaid parse error/)).toHaveCount(0)
-    await harness.page.getByRole('button', { name: 'files', exact: true }).click()
+    await harness.page.getByRole('button', { name: 'Files', exact: true }).click()
     await harness.page.getByRole('button', { name: /^SKILL.md/ }).click()
     await harness.page.getByRole('button', { name: 'Edit source', exact: true }).click()
     await harness.page

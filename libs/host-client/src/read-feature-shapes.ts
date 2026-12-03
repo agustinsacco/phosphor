@@ -92,7 +92,7 @@ function projectSkillList(root: string, data: unknown) {
   // The read parser accepts only canonical skill names. Do not expose unusable keys.
   if (skills && skills.every((s) => parseMachineParams('skills.read', { name: s.name })))
     return {
-      skills: skills.map((s) => ({
+      skills: skills.map(({ files = [], ...s }) => ({
         ...s,
         dir: `${root}/skill:${s.name}`,
         source: 'host',
@@ -100,8 +100,8 @@ function projectSkillList(root: string, data: unknown) {
         writable: false,
         borrowed: false,
         draft: false,
-        files: [{ path: 'SKILL.md', size: 0 }],
-        totalSize: 0,
+        files,
+        totalSize: files.reduce((sum, file) => sum + file.size, 0),
         warnings: [],
       })),
       probe: 'rpc',

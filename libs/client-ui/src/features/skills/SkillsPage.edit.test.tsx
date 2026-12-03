@@ -56,7 +56,7 @@ function button(text: string) {
 
 it('edits user skill source, keeps failed edits and supports cancel without writing', async () => {
   const invoke = await render()
-  await act(async () => button('source').click())
+  await act(async () => button('Source').click())
   await act(async () => button('Edit source').click())
   const editor = container.querySelector('textarea')!
   expect(editor.value).toBe('Original guidance')
@@ -84,7 +84,7 @@ it('edits user skill source, keeps failed edits and supports cancel without writ
 
 it('never offers source editing for package/foreign skills', async () => {
   await render(false)
-  await act(async () => button('source').click())
+  await act(async () => button('Source').click())
   expect(button('Edit source')).toBeUndefined()
   expect(button('Delete')).toBeUndefined()
 })

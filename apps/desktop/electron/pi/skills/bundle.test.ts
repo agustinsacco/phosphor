@@ -15,7 +15,6 @@ import {
   requireKnownSkillDir,
   SKILL_SIDECAR,
   skillRoots,
-  walkBundle,
   within,
 } from './bundle'
 import { readZipEntries } from '@phosphor/session-runtime/skills/zip'
@@ -78,7 +77,7 @@ it('falls back only on sidecar read failure, not malformed current provenance', 
   expect(await readSidecar(root)).toBeUndefined()
 })
 
-it('walks files before subdirectories with a shared budget, hiding sidecars and excluded directories', async () => {
+it('reads and zips the files listSkillFiles lists, leaving sidecars and excluded directories behind', async () => {
   for (const child of ['nested', '.hidden', 'node_modules']) {
     await mkdir(join(root, child))
     await writeFile(join(root, child, 'child.txt'), 'child')
@@ -86,12 +85,6 @@ it('walks files before subdirectories with a shared budget, hiding sidecars and 
   await writeFile(join(root, 'SKILL.md'), 'body')
   await writeFile(join(root, SKILL_SIDECAR), '{}')
   await writeFile(join(root, LEGACY_SKILL_SIDECAR), '{}')
-  expect(await walkBundle(root)).toEqual([
-    { path: 'SKILL.md', size: 4 },
-    { path: 'nested/child.txt', size: 5 },
-  ])
-  expect(await walkBundle(root, '', { left: 1 })).toEqual([{ path: 'SKILL.md', size: 4 }])
-  expect(await walkBundle(join(root, 'absent'))).toEqual([])
   registerKnownSkillDir(root)
   expect(await readSkillFileEntry(root, 'SKILL.md')).toEqual({
     content: 'body',

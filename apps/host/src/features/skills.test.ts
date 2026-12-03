@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import type { HostInspection } from '../commands/doctor'
 import type { StoredLane } from '../lanes/store'
 import type { FeatureContext, HostFeature } from './feature'
-import { createSkillsFeature } from './skills'
+import { createSkillsFeature, skillsWithFiles } from './skills'
 import { INSPECTION_DEADLINE_MS } from './machine'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -267,7 +267,16 @@ describe('createSkillsFeature', () => {
     commands.push(command(join(project, 'SKILL.md'), 'project'))
     expect(await feature.call('skills.list', { laneId })).toEqual({
       ok: true,
-      data: { skills: [{ name: 'demo', description: 'Example', scope: 'project' }] },
+      data: {
+        skills: [
+          {
+            name: 'demo',
+            description: 'Example',
+            scope: 'project',
+            files: [{ path: 'SKILL.md', size: 7 }],
+          },
+        ],
+      },
     })
     expect(await read({ name: 'demo', laneId })).toEqual({
       ok: true,
@@ -278,6 +287,53 @@ describe('createSkillsFeature', () => {
     expect(await read({ name: 'demo', laneId })).toEqual({
       ok: true,
       data: { binary: false, size: 7, content: 'project' },
+    })
+  })
+  it('leaves file lists out once an answer would outgrow its budget, never cutting one short', async () => {
+    const located = (name: string) => ({
+      skill: { name, description: 'Example', scope: 'user' as const },
+      file: join(bundle, 'SKILL.md'),
+      root: bundle,
+    })
+    const files = [{ path: 'SKILL.md', size: 6 }]
+    const room = Buffer.byteLength(JSON.stringify(files))
+    expect(await skillsWithFiles([located('a'), located('b')], room)).toEqual([
+      { ...located('a').skill, files },
+      located('b').skill,
+    ])
+  })
+  it('lists every file Export copies, with sizes, and a loose skill as its one file', async () => {
+    await mkdir(join(bundle, 'references', 'deep'), { recursive: true })
+    await writeFile(join(bundle, 'references', 'a.md'), 'abc')
+    await writeFile(join(bundle, 'references', 'deep', 'b.json'), '{}')
+    await mkdir(join(bundle, '.cache'))
+    await writeFile(join(bundle, '.cache', 'x'), 'x')
+    await symlink(repo, join(bundle, 'linked'))
+    const loose = join(root, 'global', 'loose.md')
+    await writeFile(loose, 'loose')
+    commands.push({ ...command(loose), name: 'skill:loose' })
+    expect(await feature.call('skills.list', {})).toEqual({
+      ok: true,
+      data: {
+        skills: [
+          {
+            name: 'demo',
+            description: 'Example',
+            scope: 'user',
+            files: [
+              { path: 'SKILL.md', size: 6 },
+              { path: 'references/a.md', size: 3 },
+              { path: 'references/deep/b.json', size: 2 },
+            ],
+          },
+          {
+            name: 'loose',
+            description: 'Example',
+            scope: 'user',
+            files: [{ path: 'loose.md', size: 5 }],
+          },
+        ],
+      },
     })
   })
   it.each(['../x', '/etc/passwd', 'a/../x', '.git/config', 'a\0b', 'a\\b'])(
