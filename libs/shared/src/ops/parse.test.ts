@@ -398,3 +398,13 @@ it('refuses machine exec without a command after --, or with an oversized or mal
     error: 'env: expected NAME=value, at most 16, each value at most 512 UTF-8 bytes.',
   })
 })
+
+it('takes 48 argv items so routing flags fit the 64-item channel, and never splits --env', () => {
+  const head = ['machine', 'exec', '--host', 'ultron', '--']
+  expect(parseOpArgv([...head, ...Array(48).fill('a')])).toMatchObject({ ok: true })
+  expect(parseOpArgv([...head, ...Array(49).fill('a')])).toMatchObject({ ok: false })
+  expect(parseOpArgv(['machine', 'exec', '--env', 'NO_PROXY=a,b', '--', 'env'])).toMatchObject({
+    ok: true,
+    args: { env: ['NO_PROXY=a,b'] },
+  })
+})

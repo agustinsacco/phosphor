@@ -91,6 +91,7 @@ function newCalls() {
     created: [] as PendingConfirm[],
     consumed: [] as ConfirmAttempt[],
     audit: [] as Omit<AgentOpRow, 'id'>[],
+    completed: [] as { id: string; op: string; text: string }[],
     applied: [] as { sessionId: string; items: readonly LaneDeferred[] }[],
     jobs: [] as Parameters<OpsJobPort['start']>[0][],
     notified: [] as Omit<OpsChangedEvent, 'machine'>[],
@@ -136,6 +137,7 @@ function fakeBinding(
         calls.audit.push(row)
         return `audit-${calls.audit.length}`
       },
+      complete: (id, op, text) => calls.completed.push({ id, op, text }),
       list: async () => [],
       get: () => null,
       markUndone: () => false,

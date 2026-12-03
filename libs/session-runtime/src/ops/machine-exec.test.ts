@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import type { OpsRunRequest, OpsRunResult } from '@phosphor/shared/host-protocol-ops'
 import type { OpHandlerResult } from './types'
+import { OpRefusal } from './builtins'
+import { routedAuditText } from './route-result'
 import {
   agent,
   createHarness,
@@ -109,4 +111,64 @@ it('keeps a routed exec’s output out of this machine’s audit', async () => {
   const routed = await h.tool({ op: 'machine.exec', args: exec().args, hosts: ['ultron'] })
   expect(routed).toMatchObject({ status: 'ok', untrusted: true })
   expect(h.calls.audit).toMatchObject([{ op: 'machine.exec', result: 'exit 2 (7 ms)' }])
+})
+
+it('answers busy at admission while the same machine’s inline exec runs, without queueing', async () => {
+  let finish: (out: OpHandlerResult) => void = () => {}
+  const held = () => new Promise<OpHandlerResult>((resolve) => (finish = resolve))
+  const h = createHarness({ handlers: handlers(held) })
+  const first = h.run(machine(), exec())
+  await new Promise((r) => setTimeout(r, 0))
+  const second = h.run(machine(), exec())
+  const waited = await Promise.race([second, new Promise((r) => setTimeout(() => r('queued'), 50))])
+  expect(waited).toEqual({
+    status: 'denied',
+    code: 'busy',
+    text: 'A machine exec from this caller is still running; wait for it or cancel its job.',
+  })
+  finish(ran)
+  await expect(first).resolves.toMatchObject({ status: 'ok' })
+  expect(await h.run(machine(), exec())).toMatchObject({ status: 'ok' })
+})
+
+it('ends a failed exec job’s audit row with its final state', async () => {
+  const h = createHarness({
+    handlers: handlers(),
+    jobs: true,
+    background: (request) => request.op === 'machine.exec',
+  })
+  expect(await h.run(machine(), exec())).toMatchObject({ status: 'ok' })
+  h.calls.jobs[0]!.failed?.('Cancelled.')
+  expect(h.calls.completed).toEqual([
+    { id: 'audit-1', op: 'machine.exec', text: 'failed: Cancelled.' },
+  ])
+})
+
+it('audits a guardrail refusal on the target', async () => {
+  const refused = async (): Promise<OpHandlerResult> => {
+    throw new OpRefusal('forbidden', 'machine exec does not run sudo.')
+  }
+  const h = createHarness({ handlers: handlers(refused) })
+  expect(await h.run(machine(), exec())).toMatchObject({ status: 'denied', code: 'forbidden' })
+  expect(h.calls.audit).toMatchObject([
+    { op: 'machine.exec', decision: 'denied-policy', result: 'machine exec does not run sudo.' },
+  ])
+})
+
+it('keeps an exec job’s output out of the origin’s audit of job.status', () => {
+  const job = {
+    jobId: 'j1',
+    op: 'machine.exec',
+    state: 'done',
+    result: { text: 'secret output', data: { exitCode: 1, timedOut: false, durationMs: 9 } },
+  }
+  const ok = (data: unknown): OpsRunResult => ({
+    status: 'ok',
+    text: 'Job j1: done.\nsecret output',
+    applies: 'now',
+    data,
+  })
+  expect(routedAuditText('job.status', ok(job))).toBe('Job j1: done. exit 1 (9 ms)')
+  const other = { ...job, op: 'package.update' }
+  expect(routedAuditText('job.status', ok(other))).toBe('Job j1: done.\nsecret output')
 })

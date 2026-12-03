@@ -69,18 +69,29 @@ it('answers a non-zero exit as data with both streams, and audits only the outco
   expect(out.auditText).toMatch(/^exit 3 \(\d+ ms\)$/)
 })
 
-it('keeps the first 4 KiB and the last 20 KiB of a stream and strips terminal controls', async () => {
+it('fits the encoded result in the tool’s display, exit code and stderr before stdout', async () => {
   const run = handler()
-  const big = await run({ argv: ['sh', '-c', 'yes 0123456789abcdef | head -c 100000; echo END'] })
-  expect(big.data).toMatchObject({
-    truncated: { stdout: true, stderr: false },
-    droppedBytes: { stdout: 100004 - 4096 - 20480, stderr: 0 },
+  const big = await run({
+    argv: ['sh', '-c', 'yes 0123456789abcdef | head -c 100000; echo END; echo oops >&2'],
   })
+  expect(big.data).toMatchObject({ truncated: { stdout: true, stderr: false } })
+  const { stdout } = (big.data as { droppedBytes: { stdout: number } }).droppedBytes
+  expect(stdout).toBeGreaterThan(100004 - 6 * 1024)
+  expect(big.text).toMatch(/^Exit code 0 [^\n]*\nstderr:\noops\nstdout:\n/)
   expect(big.text).toContain('bytes dropped')
   expect(big.text).toContain('END')
-  expect(Buffer.byteLength(big.text)).toBeLessThan(26 * 1024)
   const ansi = await run({ argv: ['printf', '\\033[31mred\\033[0m\\007\\tok\\n'] })
   expect(ansi.text).toContain('stdout:\nred\tok\n')
+  // Tabs double in JSON, and angle brackets grow in the tool's data frame.
+  const wide = await run({
+    argv: ['sh', '-c', 'yes "<\t>&" | head -c 60000; yes "<\t>&" | head -c 60000 >&2; exit 4'],
+  })
+  const escaped = wide.text.replace(/[<>&]/g, '&amp;')
+  expect(Buffer.byteLength(escaped)).toBeLessThanOrEqual(15 * 1024)
+  expect(Buffer.byteLength(JSON.stringify({ text: wide.text, data: wide.data }))).toBeLessThan(
+    64 * 1024,
+  )
+  expect(wide.text).toMatch(/^Exit code 4 [^\n]*\nstderr:\n/)
 })
 
 it('kills the whole process group at the timeout', async () => {

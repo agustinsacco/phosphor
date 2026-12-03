@@ -118,3 +118,31 @@ describe('machine.exec', () => {
     )
   })
 })
+
+describe('machine.exec audit before serialization', () => {
+  const secret = 'pa"ss\\word-123'
+  const hide = (text: string) => text.replaceAll(secret, '[redacted]')
+  it('hides a secret that JSON would escape, in argv and env', () => {
+    const summary = argsSummary(
+      spec('machine.exec'),
+      { argv: ['curl', '-u', `me:${secret}`], env: [`PASS=${secret}`] },
+      hide,
+    )
+    expect(summary).not.toContain('pa\\"ss')
+    expect(summary).not.toContain('word-123')
+    expect(JSON.parse(summary)).toMatchObject({
+      argv: ['curl', '-u', 'me:[redacted]'],
+      argvSha256: sha(JSON.stringify(['curl', '-u', 'me:[redacted]'])),
+      env: ['PASS=[redacted]'],
+    })
+  })
+  it('never cuts argv, even when its JSON outgrows 2 KiB', () => {
+    const argv = ['sh', '-c', '\t'.repeat(1250)]
+    const env = Array.from({ length: 16 }, (_, i) => `V${i}=${'x'.repeat(190)}`)
+    const summary = argsSummary(spec('machine.exec'), { argv, env, timeout: 30 })
+    expect(summary.startsWith(JSON.stringify({ argv }).slice(0, -1))).toBe(true)
+    expect(Buffer.byteLength(summary)).toBeLessThanOrEqual(
+      Buffer.byteLength(JSON.stringify(argv)) + 100 + REDACT_LIMITS.summaryBytes,
+    )
+  })
+})
