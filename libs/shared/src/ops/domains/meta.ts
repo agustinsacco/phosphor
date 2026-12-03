@@ -87,4 +87,7 @@ export const metaOps = [
     { positional: ['jobId'], ...untrusted },
   ),
   meta('job.list', 'List background operations.', 'read', undefined, { ...untrusted, ...paged }),
+  meta('job.cancel', 'Cancel a background operation you started.', 'lane', object({ jobId: id }), {
+    positional: ['jobId'],
+  }),
 ]

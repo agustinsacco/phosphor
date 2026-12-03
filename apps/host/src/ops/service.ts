@@ -4,8 +4,10 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { HostReleaseFeature } from '@phosphor/shared/host-release'
 import type { ReadyOpFlag } from '@phosphor/shared/host-protocol'
 import { parseOpArgv } from '@phosphor/shared/ops-cli'
+import { machineExecRunsAsJob } from '@phosphor/shared/ops'
 import { OP_CATALOG, OP_GAPS } from '@phosphor/shared/ops-catalog'
 import type { ExtensionUIResponse } from '@phosphor/shared/rpc'
+import type { OpsRunRequest } from '@phosphor/shared/host-protocol-ops'
 import { AGENT_OPS_SCHEMA, createAuditLog } from '@phosphor/session-runtime/ops/audit'
 import { confirmPort, createConfirmStore } from '@phosphor/session-runtime/ops/confirm'
 import { createOpsDispatcher } from '@phosphor/session-runtime/ops/dispatcher'
@@ -211,6 +213,19 @@ function daemonBinding(
   }
 }
 
+/** The audit's args summary; a command's argv may hold a value the Host knows as secret. */
+function auditSummary(ports: OpsServicePorts): OpsDispatcherDeps['redact'] {
+  return (spec, args) => argsSummary(spec, args, ports.machineExec?.hide)
+}
+
+/** Lane jobs, and a command whose timeout outlasts the inline 25 seconds. */
+function daemonJob(request: OpsRunRequest, self: boolean): boolean {
+  return (
+    laneJob(request.op, self) ||
+    (request.op === 'machine.exec' && machineExecRunsAsJob(request.args))
+  )
+}
+
 function bindOps(ports: OpsServicePorts, db: DatabaseSync, now: () => number): OpsService {
   const { log } = ports
   const { audit, confirms, jobs, policy, notify, changed, bindMachineOps } = opsStores(
@@ -252,8 +267,8 @@ function bindOps(ports: OpsServicePorts, db: DatabaseSync, now: () => number): O
     agentFor: daemonAgentFor(ports, laneBinding.lanes.createdBy),
     surfaceAdmits,
     confirms: confirmPort(confirms, changed),
-    redact: argsSummary,
-    background: (r, self) => !inverseRequests.has(r) && laneJob(r.op, self),
+    redact: auditSummary(ports),
+    background: (r, self) => !inverseRequests.has(r) && daemonJob(r, self),
     archiveIds: () => archiveSelection(domain),
     maintenanceTargets: (plan, signal) => maintenanceTargets(domain, plan, signal),
     undo: { run: (principal, id) => undo(principal, id) },
@@ -309,6 +324,7 @@ export interface RunOpsPorts extends Pick<
   | 'management'
   | 'settingsOps'
   | 'shellEnvironment'
+  | 'machineExec'
   | 'machineHealth'
   | 'reach'
   | 'editing'

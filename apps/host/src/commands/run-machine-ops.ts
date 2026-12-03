@@ -9,6 +9,7 @@ import type { LaneService } from '../lanes/service'
 import type { HostMachine } from '../session/runtime'
 import { daemonLanePorts } from '../ops/lane-ports'
 import { startRunOps } from '../ops/service'
+import type { MachineExecPorts } from '../ops/handlers/machine-exec'
 import type { RunContext } from './run'
 import { publishRoute } from './tailscale-publish'
 import type { createRunAdministration } from './run-administration'
@@ -79,6 +80,21 @@ function reachBoundPort(context: RunContext, parts: RunParts) {
   return parts.api.publish((port, open) => publishRoute(context, port, open))
 }
 
+/** `machine.exec` runs in the lane environment and never names this Host's own folders. */
+function machineExecPorts(
+  context: RunContext,
+  ports: RunMachinePorts,
+  started: { machine: Omit<HostMachine, 'log'>; log: HostLog },
+): MachineExecPorts {
+  const { machine, log } = started
+  return {
+    environment: () =>
+      machine.shellEnvironment?.current() ?? { env: machine.env, secrets: machine.secrets ?? [] },
+    hide: log.hide,
+    privateFolders: [dirname(resolve(context.configPath)), ports.stateDirectory],
+  }
+}
+
 /** Agent control over the started lane service, before routines can start a lane. */
 export async function bindRunOps(
   context: RunContext,
@@ -130,6 +146,7 @@ export async function bindRunOps(
     live,
     command: started.laneCommand,
     shellEnvironment: started.machine.shellEnvironment ?? null,
+    machineExec: machineExecPorts(context, ports, started),
     ...(ports.local ? { reach: () => reachBoundPort(context, parts) } : {}),
     machineHealth: () => ({
       pi: started.machine.pi ? 'ready' : 'unavailable',

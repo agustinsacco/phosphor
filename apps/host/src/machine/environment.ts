@@ -191,12 +191,19 @@ export function buildPiEnvironment(input: {
  * Hide every occurrence of every secret value, overlapping ones included:
  * each run of hidden characters becomes one `[redacted]`. When the text was
  * cut short (`cut`), a trailing piece of a secret is hidden too, since the
- * cut kept that secret's first characters.
+ * cut kept that secret's first characters; when its start was cut
+ * (`cutStart`), a leading piece that ends a secret is hidden the same way.
  */
-export function redact(text: string, secrets: readonly string[], cut = false): string {
+export function redact(
+  text: string,
+  secrets: readonly string[],
+  cut = false,
+  cutStart = false,
+): string {
   const hidden = new Uint8Array(text.length)
   for (const secret of secrets) {
     if (secret.length > 0) hide(text, secret, hidden, cut)
+    if (secret.length > 0 && cutStart) hidden.fill(1, 0, leadingPiece(text, secret))
   }
   let out = ''
   for (let start = 0, end = 0; start < text.length; start = end) {
@@ -204,6 +211,13 @@ export function redact(text: string, secrets: readonly string[], cut = false): s
     out += hidden[start] ? '[redacted]' : text.slice(start, end)
   }
   return out
+}
+
+/** How many characters at the start of `text` are the end of `secret`: the longest such piece. */
+function leadingPiece(text: string, secret: string): number {
+  for (let length = Math.min(secret.length - 1, text.length); length > 0; length--)
+    if (text.startsWith(secret.slice(secret.length - length))) return length
+  return 0
 }
 
 /**

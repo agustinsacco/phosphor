@@ -68,6 +68,7 @@ export interface HarnessOptions {
   readonly lanes?: readonly LaneFacts[]
   readonly createdBy?: Readonly<Record<string, number>>
   readonly jobs?: boolean
+  readonly background?: OpsDispatcherDeps['background']
   readonly remote?: OpsBinding['remote']
   readonly hosts?: OpsHostResolver
   readonly surfaceAdmits?: OpsDispatcherDeps['surfaceAdmits']
@@ -90,6 +91,7 @@ function newCalls() {
     created: [] as PendingConfirm[],
     consumed: [] as ConfirmAttempt[],
     audit: [] as Omit<AgentOpRow, 'id'>[],
+    completed: [] as { id: string; op: string; text: string }[],
     applied: [] as { sessionId: string; items: readonly LaneDeferred[] }[],
     jobs: [] as Parameters<OpsJobPort['start']>[0][],
     notified: [] as Omit<OpsChangedEvent, 'machine'>[],
@@ -135,6 +137,7 @@ function fakeBinding(
         calls.audit.push(row)
         return `audit-${calls.audit.length}`
       },
+      complete: (id, op, text) => calls.completed.push({ id, op, text }),
       list: async () => [],
       get: () => null,
       markUndone: () => false,
@@ -228,6 +231,7 @@ function fakeDeps(
         }
       : {}),
     ...(options.hosts ? { hosts: options.hosts } : {}),
+    ...(options.background ? { background: options.background } : {}),
     log: (scope, message, data) => calls.log.push({ scope, message, data }),
     now: () => clock.now,
   }

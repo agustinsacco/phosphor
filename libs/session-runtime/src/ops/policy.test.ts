@@ -20,6 +20,24 @@ describe('policyDecision', () => {
     expect(decide({}, 'archive.purge', 'destructive')).toBe('ask')
   })
 
+  it('allows machine.exec by default as create; an op or tier ask asks, and read-only refuses', () => {
+    const exec = (over: Partial<AgentPolicy>) =>
+      policyDecision({ op: 'machine.exec', tier: 'create', scope: 'machine', policy: policy(over) })
+    expect(exec({})).toBe('allow')
+    expect(exec({ ops: { 'machine.exec': 'ask' } })).toBe('ask')
+    expect(exec({ tiers: { create: 'ask' } })).toBe('ask')
+    for (const machineOps of ['read', 'off'] as const)
+      expect(
+        gateVerdict({
+          op: 'machine.exec',
+          tier: 'create',
+          scope: 'machine',
+          governed: 'machine',
+          policy: policy({ machineOps }),
+        }),
+      ).toMatchObject({ kind: 'deny', code: 'policy' })
+  })
+
   it('lets a tier entry only tighten', () => {
     expect(decide({ tiers: { lane: 'ask' } }, 'lane.rename', 'lane')).toBe('ask')
     expect(decide({ tiers: { destructive: 'allow' } }, 'archive.purge', 'destructive')).toBe('ask')

@@ -153,7 +153,11 @@ export async function inspectHost(
   const machine = await buildMachine(context, config, base, probes, native)
   return {
     report,
-    machine: machine && shellEnvironment ? { ...machine, shellEnvironment } : machine,
+    machine: machine && {
+      ...machine,
+      secrets: environment.secrets,
+      ...(shellEnvironment ? { shellEnvironment } : {}),
+    },
     secrets: environment.secrets,
     piVersion: pi.launch?.version ?? null,
     claude: claudeLane,

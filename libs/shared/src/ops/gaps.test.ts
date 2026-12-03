@@ -44,7 +44,15 @@ it('offers only the pre-migration subset and explains every other op', () => {
       Object.entries(OP_GAPS.desktop)
         .filter(
           ([op]) =>
-            !['folder.browse', 'job.list', 'job.status', 'lane.message', 'lane.wait'].includes(op),
+            ![
+              'folder.browse',
+              'job.list',
+              'job.status',
+              'job.cancel',
+              'lane.message',
+              'lane.wait',
+              'machine.exec',
+            ].includes(op),
         )
         .map(([, reason]) => reason),
     ),
@@ -57,8 +65,15 @@ it('offers only the pre-migration subset and explains every other op', () => {
 
 it('explains Desktop folder browsing and background-job gaps at the point of use', () => {
   expect(OP_GAPS.desktop['folder.browse']).toMatch(/folder picker/i)
-  for (const op of ['job.list', 'job.status'])
+  for (const op of ['job.list', 'job.status', 'job.cancel'])
     expect(OP_GAPS.desktop[op]).toMatch(/background operations run on the Phosphor service/i)
+})
+
+it('lists machine exec as a Desktop gap that points at another machine', () => {
+  expect(OP_GAPS.desktop['machine.exec']).toBe(
+    'Run it in your own shell; machine exec is for another machine (--host).',
+  )
+  expect(OP_GAPS.daemon['machine.exec']).toBeUndefined()
 })
 
 it('explains why the in-app runtime cannot coordinate lanes', () => {

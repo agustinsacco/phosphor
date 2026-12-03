@@ -40,6 +40,8 @@ export interface HostMachine {
   pi: { binaryPath: string; prefixArgs: string[] }
   /** All of pi's environment, PATH included: what buildPiEnvironment built. */
   env: Record<string, string>
+  /** That environment's secret values, longest first: never in output that leaves the Host. */
+  secrets?: readonly string[]
   /** Real paths of the configured repositories. */
   roots: readonly string[]
   /** The folder holding pi-ext/. */

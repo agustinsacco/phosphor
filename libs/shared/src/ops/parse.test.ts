@@ -351,3 +351,60 @@ it('refuses an empty lane selector, including one an agent quoted as in a shell'
         error: expect.stringContaining('expected a lane ref'),
       })
 })
+
+it('takes machine exec argv verbatim after --, with no comma split and no flag parsing', () => {
+  const head = ['machine', 'exec', '--host', 'ultron', '--timeout', '30']
+  const command = ['kubectl', 'get', 'pods,svc', '-n', 'web', '--json', 'a b', '']
+  expect(parseOpArgv([...head, '--', ...command])).toEqual({
+    ok: true,
+    op: 'machine.exec',
+    args: { timeout: 30, argv: command },
+    hosts: ['ultron'],
+    json: false,
+  })
+  const env = ['--env', 'KUBECONFIG=/etc/rancher/k3s/k3s.yaml', '--env', 'A=1']
+  expect(parseOpArgv(['machine', 'exec', ...env, '--', 'k3s', 'ctr'])).toMatchObject({
+    ok: true,
+    args: { env: ['KUBECONFIG=/etc/rancher/k3s/k3s.yaml', 'A=1'], argv: ['k3s', 'ctr'] },
+  })
+})
+
+it('refuses machine exec without a command after --, or with an oversized or malformed one', () => {
+  const after = /after --/
+  expect(parseOpArgv(['machine', 'exec', 'kubectl'])).toMatchObject({ ok: false, error: after })
+  expect(parseOpArgv(['machine', 'exec', '--'])).toMatchObject({ ok: false, error: after })
+  expect(parseOpArgv(['machine', 'exec', '--argv', 'ls', '--', 'ls'])).toMatchObject({
+    ok: false,
+    error: after,
+  })
+  const big = ['sh', '-c', 'x'.repeat(1600)]
+  expect(parseOpArgv(['machine', 'exec', '--', ...big])).toMatchObject({
+    ok: false,
+    error: 'argv: expected at most 1536 UTF-8 bytes in all.',
+  })
+  expect(parseOpArgv(['machine', 'exec', '--', ...Array(65).fill('a')])).toMatchObject({
+    ok: false,
+  })
+  expect(parseOpArgv(['machine', 'exec', '--', '', 'x'])).toMatchObject({
+    ok: false,
+    error: 'argv: the program name is empty.',
+  })
+  expect(parseOpArgv(['machine', 'exec', '--', 'echo', 'a\u0000b'])).toMatchObject({
+    ok: false,
+    error: 'argv: an argument holds a NUL character.',
+  })
+  expect(parseOpArgv(['machine', 'exec', '--env', 'no-equals', '--', 'ls'])).toMatchObject({
+    ok: false,
+    error: 'env: expected NAME=value, at most 16, each value at most 512 UTF-8 bytes.',
+  })
+})
+
+it('takes 48 argv items so routing flags fit the 64-item channel, and never splits --env', () => {
+  const head = ['machine', 'exec', '--host', 'ultron', '--']
+  expect(parseOpArgv([...head, ...Array(48).fill('a')])).toMatchObject({ ok: true })
+  expect(parseOpArgv([...head, ...Array(49).fill('a')])).toMatchObject({ ok: false })
+  expect(parseOpArgv(['machine', 'exec', '--env', 'NO_PROXY=a,b', '--', 'env'])).toMatchObject({
+    ok: true,
+    args: { env: ['NO_PROXY=a,b'] },
+  })
+})

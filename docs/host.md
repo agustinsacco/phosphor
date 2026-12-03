@@ -1191,6 +1191,19 @@ keeps the last successful capture, or the Host policy alone if there is none.
 values. A capture has a 15-second deadline and timed-out shell process groups
 are killed. Headless Hosts never run a shell for this.
 
+### machine exec
+
+The Phosphor service runs another machine's [`machine exec`](agent-control.md#run-a-command-on-another-machine)
+in this environment: the shell capture's environment when it has one, else the
+built one, with `TERM=dumb`, `NO_COLOR=1`, `PAGER=cat` and
+`GIT_TERMINAL_PROMPT=0` forced and every askpass name left out. The program
+runs with stdin at `/dev/null`, leads its own process group, and the group is
+killed at the timeout or on cancel; a process that leaves the group is not
+followed. Its output is redacted with the same secret
+values as the Host log. The service refuses an argv that names its config or
+state folder, and a privilege, remote-shell, login or agent program as
+`argv[0]`; that check is a guardrail on argv, not a sandbox.
+
 ## doctor
 
 doctor starts no session and calls no provider: every program it runs is asked

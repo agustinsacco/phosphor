@@ -28,7 +28,7 @@ export function opUsage(spec?: CatalogSpec): string {
   const keys = [
     ...positional,
     ...Object.keys(spec.args.properties).filter(
-      (k) => !positional.includes(k) && !(spec.paged && k === 'limit'),
+      (k) => !positional.includes(k) && k !== spec.rest && !(spec.paged && k === 'limit'),
     ),
   ]
   return [
@@ -36,6 +36,7 @@ export function opUsage(spec?: CatalogSpec): string {
     opCommand(spec.name),
     ...keys.map((key) => fieldUsage(spec, key)),
     '[options]',
+    ...(spec.rest ? ['-- <program> [arguments…]'] : []),
   ].join(' ')
 }
 
@@ -62,6 +63,7 @@ const examples: Partial<Record<string, string>> = {
   'mcp.check': 'server-name',
   'routine.edit': `routine-id --revision 1 --patch '{"name":"Daily digest"}'`,
   'files.read': 'README.md --target host:machine/lane:lane-id',
+  'machine.exec': '--host ultron --cwd my-folder -- kubectl get pods,svc -n web',
 }
 
 function note(spec: CatalogSpec): string {

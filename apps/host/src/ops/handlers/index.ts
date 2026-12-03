@@ -37,6 +37,7 @@ import { laneCoordinationHandlers } from './lane-coordination'
 import { laneHandlers } from './lanes'
 import { maintenanceHandlers } from './maintenance'
 import { machineHandlers } from './machine'
+import { machineExecHandlers, type MachineExecPorts } from './machine-exec'
 import type { ServeRoute } from '../../machine/tailscale'
 import { mcpHandlers } from './mcp'
 import { packageHandlers } from './packages'
@@ -71,6 +72,8 @@ export interface DaemonHandlerDeps extends LaneHandlerPorts {
   readonly lanes: LaneService
   /** The login-shell capture on a local-mode daemon; null on a headless Host. */
   readonly shellEnvironment: HostShellEnvironment | null
+  /** `machine.exec`'s environment, redaction and private folders; absent: the op is unserved. */
+  readonly machineExec?: MachineExecPorts
   readonly machineHealth?: () => { pi: string; control: string }
   /** A local service's `machine.reach`: `phosphor tailscale enable`, then the route it reads back. */
   readonly reach?: () => Promise<ReachOutcome>
@@ -120,6 +123,7 @@ export function domainHandlers(deps: DaemonHandlerDeps): Readonly<Record<string,
     ...laneSelfHandlers(deps),
     ...laneEditingHandlers(deps),
     ...machineHandlers(deps),
+    ...machineExecHandlers(deps),
     ...maintenanceHandlers(deps),
     ...fileHandlers(deps),
     ...gitHandlers(deps),

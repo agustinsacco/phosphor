@@ -12,7 +12,7 @@ import { constraint, validateOpArgs } from './constraints'
 import { record } from '../host-protocol/primitives'
 import { parseRemoteLaneKey } from '../remote-host'
 import type { CatalogSpec } from './domains/spec'
-import { opUsage } from './help'
+import { opCommand, opUsage } from './help'
 import { OP_CATALOG } from './index'
 
 type Hosts = readonly string[] | 'all'
@@ -83,7 +83,10 @@ function setArg(args: Record<string, unknown>, spec: CatalogSpec, key: string, r
     const previous = args[key]
     args[key] = [
       ...(Array.isArray(previous) ? previous : []),
-      ...raw.split(',').map((s) => scalar(schema.items, s, key)),
+      // An env value can hold commas (NO_PROXY); repeat --env instead.
+      ...(spec.name === 'machine.exec' && key === 'env' ? [raw] : raw.split(',')).map((s) =>
+        scalar(schema.items, s, key),
+      ),
     ]
   } else {
     if (Object.hasOwn(args, key)) fail(`Duplicate argument: ${key}.`)
@@ -113,6 +116,13 @@ function bindPositionals(spec: CatalogSpec, args: Record<string, unknown>, token
   }
 }
 
+/** A `rest` op takes its command only after `--`. */
+function restHint(spec: CatalogSpec): never {
+  return fail(
+    `Put the command after --, for example: phosphor ${opCommand(spec.name)} --host <machine> -- kubectl get pods.`,
+  )
+}
+
 /** Tokenize only options, never shell text. Quoting and whitespace inside an argv item are data. */
 function readTokens(tokens: readonly string[], spec: CatalogSpec, tool: ToolFields) {
   const args: Record<string, unknown> = {}
@@ -125,10 +135,15 @@ function readTokens(tokens: readonly string[], spec: CatalogSpec, tool: ToolFiel
   }
   let flags = true
   const positionals: string[] = []
+  const rest: string[] = []
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i]!
     if (flags && token === '--') {
       flags = false
+      continue
+    }
+    if (!flags && spec.rest) {
+      rest.push(token)
       continue
     }
     if (!flags || !token.startsWith('--')) {
@@ -144,6 +159,7 @@ function readTokens(tokens: readonly string[], spec: CatalogSpec, tool: ToolFiel
       continue
     }
     if (key === 'host' && spec.routable === false) fail('This operation does not accept --host.')
+    if (key === spec.rest) restHint(spec)
     const commonLimit = key === 'limit' && !Object.hasOwn(spec.args.properties, 'limit')
     if ((key === 'page' || commonLimit) && !spec.paged)
       fail(`This operation does not accept --${key}; only paged operations do.`)
@@ -174,7 +190,10 @@ function readTokens(tokens: readonly string[], spec: CatalogSpec, tool: ToolFiel
       options[key] = value
     } else setArg(args, spec, key, value)
   }
-  bindPositionals(spec, args, positionals)
+  if (spec.rest) {
+    if (positionals.length > 0 || rest.length === 0) restHint(spec)
+    args[spec.rest] = rest
+  } else bindPositionals(spec, args, positionals)
   return { args, options }
 }
 

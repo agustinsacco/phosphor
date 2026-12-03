@@ -37,6 +37,9 @@ export interface ProbeResult {
   timedOut: boolean
   /** Output past the cap was dropped. */
   truncated: boolean
+  /** With `tailBytes`: each stream's last bytes, after `dropped` bytes the result left out. */
+  tail?: { stdout: string; stderr: string }
+  dropped?: { stdout: number; stderr: number }
   /** Why the program could not start (ENOENT, EACCES), when it could not. */
   error?: string
 }
@@ -52,15 +55,28 @@ function killGroup(child: ChildProcess): void {
   }
 }
 
+export interface ProbeOptions extends ProbeEnvironment {
+  timeoutMs?: number
+  /** Bytes kept from the start of each stream. */
+  maxBytes?: number
+  /** Also keep this many bytes from the end of each stream; the middle is dropped. */
+  tailBytes?: number
+  /** `/` when absent. */
+  cwd?: string
+  /** Aborting kills the program's group, as the timeout does. */
+  signal?: AbortSignal
+}
+
 export function probe(
   file: string,
   args: readonly string[],
-  options: ProbeEnvironment & { timeoutMs?: number; maxBytes?: number },
+  options: ProbeOptions,
 ): Promise<ProbeResult> {
+  if (options.signal?.aborted) return Promise.resolve({ ...EMPTY, error: 'aborted' })
   let child: ChildProcess
   try {
     child = spawn(file, args, {
-      cwd: '/',
+      cwd: options.cwd ?? '/',
       env: options.env,
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: true,
@@ -73,28 +89,27 @@ export function probe(
     const kept = { stdout: [] as Buffer[], stderr: [] as Buffer[] }
     const size = { stdout: 0, stderr: 0 }
     const cut = { stdout: false, stderr: false }
+    const tails = createTails(options.tailBytes)
     let timedOut = false
     let settled = false
     let grace: NodeJS.Timeout | undefined
+    const stop = () => {
+      killGroup(child)
+      grace ??= setTimeout(() => settle(null, 'SIGKILL'), CLOSE_GRACE_MS)
+    }
     const timer = setTimeout(() => {
       timedOut = true
-      killGroup(child)
-      grace = setTimeout(() => settle(null, 'SIGKILL'), CLOSE_GRACE_MS)
+      stop()
     }, options.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+    options.signal?.addEventListener('abort', stop, { once: true })
 
-    const text = (stream: 'stdout' | 'stderr') => {
-      const bytes = Buffer.concat(kept[stream])
-      // The cap can split a character. Leave its first bytes out, rather than
-      // decoding them to U+FFFD, so a secret's first characters still end the text.
-      const decoded = cut[stream] ? new StringDecoder('utf8').write(bytes) : bytes.toString('utf8')
-      return options.secrets.length ? redact(decoded, options.secrets, cut[stream]) : decoded
-    }
-
+    const text = (stream: Stream) => streamText(kept[stream], cut[stream], tails, stream, options)
     const settle = (code: number | null, signal: NodeJS.Signals | null, error?: string) => {
       if (settled) return
       settled = true
       clearTimeout(timer)
       clearTimeout(grace)
+      options.signal?.removeEventListener('abort', stop)
       live.delete(child)
       // Whatever the program left running in its group goes with it.
       killGroup(child)
@@ -106,7 +121,10 @@ export function probe(
         stdout: text('stdout'),
         stderr: text('stderr'),
         timedOut,
-        truncated: cut.stdout || cut.stderr,
+        truncated: tails
+          ? tails.dropped.stdout + tails.dropped.stderr > 0
+          : cut.stdout || cut.stderr,
+        ...(tails ? tails.result(options.secrets) : {}),
         ...(error === undefined ? {} : { error }),
       })
     }
@@ -115,6 +133,7 @@ export function probe(
       child[stream]?.on('data', (chunk: Buffer) => {
         const room = (options.maxBytes ?? PROBE_OUTPUT_CAP) - size[stream]
         if (chunk.length > room) cut[stream] = true
+        if (chunk.length > room) tails?.add(stream, chunk.subarray(Math.max(room, 0)))
         if (room <= 0) return
         const part = chunk.subarray(0, room)
         kept[stream].push(part)
@@ -133,6 +152,56 @@ const EMPTY: ProbeResult = {
   stderr: '',
   timedOut: false,
   truncated: false,
+}
+
+type Stream = 'stdout' | 'stderr'
+
+/** One stream's kept head as text, its secrets hidden. */
+function streamText(
+  kept: readonly Buffer[],
+  cut: boolean,
+  tails: ReturnType<typeof createTails>,
+  stream: Stream,
+  { secrets }: ProbeEnvironment,
+): string {
+  // Head and tail that meet are one text, so nothing between them reads as cut.
+  const joined = tails?.dropped[stream] === 0
+  const bytes = Buffer.concat(joined ? [...kept, tails.bytes[stream]] : kept)
+  const cutHere = cut && !joined
+  // The cap can split a character. Leave its first bytes out, rather than
+  // decoding them to U+FFFD, so a secret's first characters still end the text.
+  const decoded = cutHere ? new StringDecoder('utf8').write(bytes) : bytes.toString('utf8')
+  return secrets.length ? redact(decoded, secrets, cutHere) : decoded
+}
+
+/** The last `limit` bytes of each stream past the head, and how many bytes fell between. */
+function createTails(limit: number | undefined) {
+  if (!limit) return undefined
+  const bytes = { stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) }
+  const dropped = { stdout: 0, stderr: 0 }
+  const decode = (stream: Stream, secrets: readonly string[]) => {
+    // Nothing dropped: the head already holds these bytes.
+    if (dropped[stream] === 0) return ''
+    let start = 0
+    // A dropped middle can split a character: leave its last bytes out.
+    while ((bytes[stream][start]! & 0xc0) === 0x80) start++
+    const text = bytes[stream].subarray(start).toString('utf8')
+    return secrets.length ? redact(text, secrets, false, true) : text
+  }
+  return {
+    bytes,
+    dropped,
+    add(stream: Stream, part: Buffer) {
+      const next = Buffer.concat([bytes[stream], part])
+      const over = Math.max(0, next.length - limit)
+      dropped[stream] += over
+      bytes[stream] = next.subarray(over)
+    },
+    result: (secrets: readonly string[]) => ({
+      tail: { stdout: decode('stdout', secrets), stderr: decode('stderr', secrets) },
+      dropped: { ...dropped },
+    }),
+  }
 }
 
 /** SIGKILL every probe still running. For signal handlers on the way out. */

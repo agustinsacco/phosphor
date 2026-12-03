@@ -1,6 +1,7 @@
 /**
  * Agent op limits: ops per minute per principal, agent-created lanes per ten
- * minutes across the machine, and how deep agent-created lanes may nest.
+ * minutes across the machine, how deep agent-created lanes may nest, and
+ * `machine.exec`'s own minute window and running slots.
  * In memory, per owner process: a restart forgets the windows, which only
  * ever loosens a limit for one window. Surfaces are never limited.
  * Living contract: docs/agent-control.md ("Policy and confirmations").
@@ -15,6 +16,9 @@ export const LANE_CREATING_OPS: ReadonlySet<string> = new Set([
   'lane.clone',
   'routine.run',
 ])
+
+/** `machine.exec`: runs a minute per principal, and commands running at once on this owner. */
+export const EXEC_LIMITS = { perMinute: 20, perOwner: 4 } as const
 
 export type EffectiveLimits = Required<NonNullable<AgentPolicy['limits']>>
 
@@ -45,6 +49,8 @@ export interface OpLimits {
   admit(check: LimitCheck): Extract<PolicyVerdict, { kind: 'deny' }> | null
   /** An agent op created a lane: count it toward the machine's ten-minute window. */
   laneCreated(): void
+  /** A running `machine.exec` slot: its release, or why there is none. A caller's own queue runs one at a time. */
+  execSlot(): (() => void) | { readonly code: 'busy'; readonly text: string }
 }
 
 const limited = (text: string): Extract<PolicyVerdict, { kind: 'deny' }> => ({
@@ -62,8 +68,28 @@ function prune(stamps: number[], now: number, windowMs: number): number {
   return stamps.length
 }
 
+/** Commands running now on this owner; a release frees its slot once. */
+function createExecSlots(): OpLimits['execSlot'] {
+  let total = 0
+  return () => {
+    if (total >= EXEC_LIMITS.perOwner)
+      return {
+        code: 'busy',
+        text: `This machine is already running ${EXEC_LIMITS.perOwner} machine exec commands; try again shortly.`,
+      }
+    total++
+    let held = true
+    return () => {
+      if (!held) return
+      held = false
+      total--
+    }
+  }
+}
+
 export function createOpLimits(now: () => number = Date.now): OpLimits {
   const perPrincipal = new Map<string, number[]>()
+  const execs = new Map<string, number[]>()
   const lanes: number[] = []
   return {
     admit(check) {
@@ -73,6 +99,9 @@ export function createOpLimits(now: () => number = Date.now): OpLimits {
         return limited(
           `Too many Phosphor operations; at most ${check.limits.opsPerMinute} a minute.`,
         )
+      const exec = check.op === 'machine.exec' ? (execs.get(check.key) ?? []) : null
+      if (exec && prune(exec, at, MINUTE_MS) >= EXEC_LIMITS.perMinute)
+        return limited(`Too many machine exec calls; at most ${EXEC_LIMITS.perMinute} a minute.`)
       if (
         check.tier === 'create' &&
         check.lineage !== null &&
@@ -90,10 +119,12 @@ export function createOpLimits(now: () => number = Date.now): OpLimits {
         )
       stamps.push(at)
       perPrincipal.set(check.key, stamps)
+      if (exec) execs.set(check.key, [...exec, at])
       return null
     },
     laneCreated() {
       lanes.push(now())
     },
+    execSlot: createExecSlots(),
   }
 }

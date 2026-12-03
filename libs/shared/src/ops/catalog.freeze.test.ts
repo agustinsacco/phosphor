@@ -20,6 +20,7 @@ confirm.approve never machine now - surface local - - 17bd9cb2a6b18bb1290643396d
 confirm.deny never machine now - surface local - - 17bd9cb2a6b18bb1290643396d0d118260dc07f41bb8455880163a89716bc5e7
 job.status read machine now - - - - - 1634ceaab91ed7e7eda4c31f30c5b63ecdf5ef814e15adc64c0a6c92423d7ff6
 job.list read machine now - - - - paged 32062bdb9024160d3b9816f12ba2f337808ee107449f8bf08d55b0026944f51e
+job.cancel lane machine now - - - - - 1634ceaab91ed7e7eda4c31f30c5b63ecdf5ef814e15adc64c0a6c92423d7ff6
 lane.controls read self now - - local - - 32062bdb9024160d3b9816f12ba2f337808ee107449f8bf08d55b0026944f51e
 swarm.on lane self next-request - - local - - 32062bdb9024160d3b9816f12ba2f337808ee107449f8bf08d55b0026944f51e
 swarm.off lane self next-request - - local - - 32062bdb9024160d3b9816f12ba2f337808ee107449f8bf08d55b0026944f51e
@@ -158,6 +159,7 @@ machine.status read machine now - - - - - 32062bdb9024160d3b9816f12ba2f337808ee1
 machine.doctor read machine now - - - - - 32062bdb9024160d3b9816f12ba2f337808ee107449f8bf08d55b0026944f51e
 machine.refreshEnvironment configure machine now - - - - - 32062bdb9024160d3b9816f12ba2f337808ee107449f8bf08d55b0026944f51e
 machine.reach destructive machine now - - - - - 32062bdb9024160d3b9816f12ba2f337808ee107449f8bf08d55b0026944f51e
+machine.exec create machine now - - - - - c7df6ed9e9ad696d882fad42705f69b14f13b45965819259d60ead4a596a5398
 machine.models read machine now - - - - paged 1f53a76be30b0eae49b13e4768c1a87783b7ce6499fd14ed3fdb6a6587355a97
 machine.providers read machine now - - - - paged 32062bdb9024160d3b9816f12ba2f337808ee107449f8bf08d55b0026944f51e
 machine.commands read machine now - - - - paged c57e5987bdbbc8d6bf059cc32f8702b76da3f75ff2e38e6a4d7e9bfebb8d2f48
@@ -250,8 +252,16 @@ it('freezes the workspace lane selector separately from revisions and PR URLs', 
   expect(OP_CATALOG.filter((op) => op.laneArg === 'target').map((op) => op.name)).toEqual(
     `files.list files.read files.search files.write files.create files.mkdir files.trash files.rename files.transfer
      git.info git.status git.diff git.show git.branches git.worktrees git.fetch git.pull git.updateFromMain git.commitAll git.checkout git.renameBranch git.restoreFile git.merge
-     pr.list pr.status pr.detail`.split(/\s+/),
+     pr.list pr.status pr.detail machine.exec`.split(/\s+/),
   )
+})
+
+it('freezes machine.exec: argv only after --, verbatim, and output framed as data', () => {
+  const exec = OP_CATALOG.find((op) => op.name === 'machine.exec')
+  expect(exec).toMatchObject({ rest: 'argv', untrustedResult: true, laneArg: 'target' })
+  expect(OP_CATALOG.filter((op) => op.rest !== undefined).map((op) => op.name)).toEqual([
+    'machine.exec',
+  ])
 })
 
 it('freezes lane tool deadline overrides', () => {
@@ -278,6 +288,7 @@ it('freezes lane tool deadline overrides', () => {
     'maintenance.run': 15_000,
     'routine.check': 15_000,
     'files.search': 20_000,
+    'machine.exec': 60_000,
     'service.update': 600_000,
     'package.list': 600_000,
     'package.checkUpdates': 600_000,

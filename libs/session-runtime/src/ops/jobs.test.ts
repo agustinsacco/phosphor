@@ -225,3 +225,97 @@ it('shows a failed job’s recorded failure in job.status text', async () => {
     `Job ${jobId}: failed.\nCreated lane L, but initialization failed: model unavailable.`,
   )
 })
+
+it('cancels a running job for its creator only, and the row reads failed: Cancelled.', async () => {
+  const jobs = createJobStore(db, ports)
+  let aborted: AbortSignal | undefined
+  const work = deferred<{ text: string }>()
+  const { jobId } = await jobs.port.start({
+    creator: 'local:a',
+    op: 'machine.exec',
+    run: (signal) => {
+      aborted = signal
+      signal.addEventListener('abort', () => work.reject(new Error('killed')))
+      return work.promise
+    },
+  })
+  const cancel = jobHandlers(jobs)['job.cancel']
+  await expect(cancel({ jobId }, ctx('b'))).rejects.toMatchObject({ code: 'forbidden' })
+  expect(aborted?.aborted).toBe(false)
+  await expect(cancel({ jobId }, ctx('a'))).resolves.toMatchObject({
+    text: `Cancelled job ${jobId}.`,
+  })
+  expect(aborted?.aborted).toBe(true)
+  await new Promise((r) => setTimeout(r, 0))
+  expect(jobs.get(jobId, 'local:a')).toMatchObject({
+    state: 'failed',
+    result: { text: 'Cancelled.' },
+  })
+  await expect(cancel({ jobId }, ctx('a'))).resolves.toMatchObject({
+    text: `Job ${jobId} already failed.`,
+  })
+})
+
+it('cancels only machine exec jobs', async () => {
+  const jobs = createJobStore(db, ports)
+  let aborted: AbortSignal | undefined
+  const { jobId } = await jobs.port.start({
+    creator: 'local:a',
+    op: 'service.update',
+    run: (signal) => {
+      aborted = signal
+      return deferred<{ text: string }>().promise
+    },
+  })
+  await expect(jobHandlers(jobs)['job.cancel']({ jobId }, ctx('a'))).rejects.toMatchObject({
+    code: 'bad-request',
+    message: 'Only machine exec jobs can be cancelled.',
+  })
+  expect(aborted?.aborted).toBe(false)
+  expect(jobs.get(jobId, 'local:a')).toMatchObject({ state: 'running' })
+})
+
+it('reports a failed or cancelled job’s final state to its audit row', async () => {
+  const jobs = createJobStore(db, ports)
+  const failed: string[] = []
+  const work = deferred<{ text: string }>()
+  await jobs.port.start({
+    creator: 'local:a',
+    op: 'machine.exec',
+    run: () => work.promise,
+    failed: (text) => failed.push(text),
+  })
+  work.reject(new Error('Could not start x.'))
+  await new Promise((r) => setTimeout(r, 0))
+  const { jobId } = await jobs.port.start({
+    creator: 'local:a',
+    op: 'machine.exec',
+    run: (signal) =>
+      new Promise((_, reject) =>
+        signal.addEventListener('abort', () => reject(new Error('killed'))),
+      ),
+    failed: (text) => failed.push(text),
+  })
+  await jobHandlers(jobs)['job.cancel']({ jobId }, ctx('a'))
+  await new Promise((r) => setTimeout(r, 0))
+  expect(failed).toEqual(['Could not start x.', 'Cancelled.'])
+})
+
+it('keeps an exec job’s output out of job.status and job.list audit text', async () => {
+  const jobs = createJobStore(db, ports)
+  const { jobId } = await jobs.port.start({
+    creator: 'local:a',
+    op: 'machine.exec',
+    run: async () => ({
+      text: 'Exit code 0 after 5 ms in /h.\nstdout:\nsecret output\n',
+      data: { exitCode: 0, signal: null, timedOut: false, durationMs: 5 },
+    }),
+  })
+  await new Promise((r) => setTimeout(r, 0))
+  const handlers = jobHandlers(jobs)
+  const status = await handlers['job.status']({ jobId }, ctx('a'))
+  expect(status.text).toContain('secret output')
+  expect(status.auditText).toBe(`Job ${jobId}: done. exit 0 (5 ms)`)
+  const list = await handlers['job.list']({}, ctx('a'))
+  expect(list.auditText ?? list.text).not.toContain('secret output')
+})

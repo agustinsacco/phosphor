@@ -85,11 +85,28 @@ function originLine(origin: ConfirmInfo['origin'], summary: string): string {
 /** An id as shown: bare when only plain characters, else quoted and escaped. */
 const shownId = (id: string) => (/^[\w.:/@+-]+$/.test(id) ? id : quotedText(id))
 
+/** An asked `machine.exec` shows its exact command, where it runs, and its env names (not values). */
+function execResources(args: Readonly<Record<string, unknown>>) {
+  const { argv, cwd, target, env } = args
+  const word = (a: string) => (/^[\w.,:/=@%+-]+$/.test(a) ? a : JSON.stringify(a))
+  return [
+    ...(Array.isArray(argv)
+      ? [{ arg: 'command', value: argv.map(String).map(word).join(' ') }]
+      : []),
+    ...(typeof cwd === 'string' ? [{ arg: 'folder', value: cwd }] : []),
+    ...(typeof target === 'string' ? [{ arg: 'lane', value: target }] : []),
+    ...(Array.isArray(env) && env.length
+      ? [{ arg: 'env names', value: env.map((e) => String(e).split('=', 1)[0]).join(', ') }]
+      : []),
+  ]
+}
+
 /**
  * The resources an asked op shows in full: a worktree path always, and any
  * resource arg longer than a wire id, which `confirmItems` leaves out of the ids.
  */
 export function exactResources(op: string, args: Readonly<Record<string, unknown>>) {
+  if (op === 'machine.exec') return execResources(args)
   const worktree = op === 'worktree.remove' || op === 'worktree.prune'
   return RESOURCE_ARGS.flatMap((arg) => {
     const value = args[arg]
