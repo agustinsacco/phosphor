@@ -1,4 +1,5 @@
 import { OP_CATALOG } from './domains/catalog'
+import { MACHINE_EXEC_LOCAL } from './machine-exec'
 
 const desktop = new Set([
   'help',
@@ -73,6 +74,8 @@ const desktopGap: Readonly<Record<string, string>> = {
     'Waiting on another lane needs the Phosphor service’s activity stream. ' + moveNotice,
   'job.list': jobNotice,
   'job.status': jobNotice,
+  'job.cancel': jobNotice,
+  'machine.exec': MACHINE_EXEC_LOCAL,
 }
 const hostBrainGap =
   "Brain is owned by Desktop's main-process bridge; serving it from the Host needs a scoped Host credential that hasn't been designed yet."

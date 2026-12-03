@@ -14,6 +14,7 @@ import {
   type OpsRunResult,
 } from '@phosphor/shared/host-protocol-ops'
 import { OP_CATALOG, type CatalogSpec } from '@phosphor/shared/ops-catalog'
+import { MACHINE_EXEC_LOCAL, MACHINE_EXEC_SURFACE } from '@phosphor/shared/ops'
 import type { AuditDecision, LaneEffect, OpFacts } from '@phosphor/shared/ops'
 import { inverse, completed, afterAudit, confirmationArgs, withToast } from './completion'
 import type { UndoRecord } from './audit'
@@ -41,7 +42,7 @@ import {
   routeSelection,
   routeTargets,
 } from './route'
-import { clipBytes } from './route-result'
+import { clipBytes, routedAuditText } from './route-result'
 import { createRouteBatches, type RouteBatches } from './route-batch'
 import { builtinHandlers, confirmItems, OpRefusal } from './builtins'
 import { REDEMPTION } from './confirm-message'
@@ -228,6 +229,11 @@ async function perform(
         }
       : {}),
   })
+  // A running command holds its slot until the handler settles, inline or as a job.
+  const slot = j.spec.name === 'machine.exec' ? env.limits.execSlot(j.key) : null
+  if (slot && typeof slot !== 'function') return refuse(env, j, slot)
+  const run = (s: AbortSignal) =>
+    slot ? handler(j.args, ctx(s)).finally(slot) : handler(j.args, ctx(s))
   try {
     if ((j.spec.job || env.deps.background?.(j.request, j.self)) && env.deps.jobs) {
       const auditId = await audit(env, j, decision, 'Started.')
@@ -235,16 +241,17 @@ async function perform(
       const job = await env.deps.jobs.start({
         creator: jobOwner(j.principal),
         op: j.spec.name,
-        run: (s) => handler(j.args, ctx(s)),
+        run,
         completed: (out) => completed(env, j, auditId, out),
       })
       const text = jobStartedText(j, job.jobId)
       return await finish(env, j, decision, { text, data: job, undo: false }, { auditId })
     }
-    const out = await handler(j.args, ctx(signal))
+    const out = await run(signal)
     if (LANE_CREATING_OPS.has(j.spec.name) && j.governed !== 'surface') env.limits.laneCreated()
     return await finish(env, j, decision, out)
   } catch (error) {
+    slot?.()
     if (error instanceof OpRefusal) return refuse(env, j, { code: error.code, text: error.message })
     const why = error instanceof Error ? error.message : String(error)
     await audit(env, j, decision, `failed: ${why}`)
@@ -298,9 +305,7 @@ async function executeRouted(
   )
   if ('code' in routed) return refuse(env, j, routed)
   const { result } = routed
-  const auditText =
-    result.status === 'ok' && j.spec.name !== 'lane.wait' ? result.text : result.status
-  await audit(env, j, routed.decision, auditText)
+  await audit(env, j, routed.decision, routedAuditText(j.spec.name, result))
   return {
     result: result.status === 'ok' && j.tier === 'read' ? { ...result, read: true } : result,
     ...(j.spec.untrustedResult ? { untrusted: true as const } : {}),
@@ -317,6 +322,8 @@ async function execute(
   if (!spec) return denied('unsupported', `Unknown operation ${request.op}. Run phosphor help.`)
   const invalid = validateLocalLaneArgs(spec, request, principal)
   if (invalid) return denied('bad-request', `${spec.name}: ${invalid}`)
+  const exec = spec.name === 'machine.exec'
+  if (exec && principal.kind === 'surface') return denied('forbidden', MACHINE_EXEC_SURFACE)
   const { policy } = await env.binding.policy.read()
   const selection = routeSelection(
     env.binding,
@@ -336,6 +343,7 @@ async function execute(
       )
     : null
   if (routed) return routed
+  if (exec && principal.kind !== 'machine') return denied('bad-request', MACHINE_EXEC_LOCAL)
   // An audit filter names a historical ref, not an execution target. A gap has no target
   // to discover; let the usual kill/never/gap checks decide without probing disk.
   const args = request.op === 'audit.list' || env.binding.gaps[spec.name] ? {} : request.args

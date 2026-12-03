@@ -8,6 +8,7 @@
  *   characters plus a SHA-256 of the whole text;
  * - every other `sensitive` arg, and any key named like a credential at any
  *   depth, becomes `"[redacted]"`.
+ * - `machine.exec` keeps its whole argv with a SHA-256 of it.
  * The summary also shortens other long strings and is cut at 2 KiB; that is
  * size, not redaction, so it does not stop an undo payload being stored.
  * Living contract: docs/agent-control.md.
@@ -142,9 +143,36 @@ function cutUtf8(text: string, bytes: number): string {
   return `${out}…`
 }
 
+/** Whether a name reads like a credential (`API_TOKEN`, `password`): its value is never kept. */
+export const isCredentialName = (name: string): boolean => CREDENTIAL_KEY.test(name)
+
+/**
+ * `machine.exec` keeps its whole command (its argv bound keeps the row under
+ * 2 KiB) and the command's hash; a credential-named env value is redacted.
+ */
+function execSummary(summary: unknown, args: Readonly<Record<string, unknown>>): unknown {
+  const { argv, env } = args
+  if (!Array.isArray(argv) || summary === null || typeof summary !== 'object') return summary
+  return {
+    ...summary,
+    argv,
+    argvSha256: sha256Hex(JSON.stringify(argv)),
+    ...(Array.isArray(env)
+      ? {
+          env: env.map((entry: unknown) => {
+            const name = typeof entry === 'string' ? entry.split('=', 1)[0]! : ''
+            return isCredentialName(name) ? `${name}=${REDACTED}` : entry
+          }),
+        }
+      : {}),
+  }
+}
+
 /** The audit row's `args_summary`: redacted canonical JSON, at most 2 KiB. */
 export function argsSummary(spec: Spec, args: Readonly<Record<string, unknown>>): string {
-  return cutUtf8(canonicalJson(shorten(redactArgs(spec, args))), REDACT_LIMITS.summaryBytes)
+  const summary = shorten(redactArgs(spec, args))
+  const kept = spec.name === 'machine.exec' ? execSummary(summary, args) : summary
+  return cutUtf8(canonicalJson(kept), REDACT_LIMITS.summaryBytes)
 }
 
 /** True when redaction keeps every byte of `args`: only then may they be stored for replay. */

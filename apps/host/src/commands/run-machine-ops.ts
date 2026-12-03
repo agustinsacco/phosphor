@@ -130,6 +130,15 @@ export async function bindRunOps(
     live,
     command: started.laneCommand,
     shellEnvironment: started.machine.shellEnvironment ?? null,
+    machineExec: {
+      environment: () =>
+        started.machine.shellEnvironment?.current() ?? {
+          env: started.machine.env,
+          secrets: started.machine.secrets ?? [],
+        },
+      hide: started.log.hide,
+      privateFolders: [dirname(resolve(context.configPath)), ports.stateDirectory],
+    },
     ...(ports.local ? { reach: () => reachBoundPort(context, parts) } : {}),
     machineHealth: () => ({
       pi: started.machine.pi ? 'ready' : 'unavailable',

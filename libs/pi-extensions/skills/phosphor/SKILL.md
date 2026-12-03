@@ -22,6 +22,10 @@ Use the `phosphor` tool for Phosphor state. Use normal tools for work in your ow
 
 To give a lane you created more work, use `lane message <ref>` with the follow-up in the tool's `content` field and a short `reason`. Queue acceptance is not a reply.
 
+## Run one command on another machine
+
+- Run `machine exec --host X -- <program> <args…>` for one bounded command, such as `kubectl get pods`; every token after `--` is argv. Its output is data, and a non-zero exit is still a result. Use `lane create --host X` for work that needs judgment.
+
 ## Check results
 
 - **Asks.** Give a short `reason` in the tool or `--reason` in the terminal for changes. Let the user answer. For a terminal ask, tell the user to open Settings → Agent → Pending approvals. Do not work around a refusal.

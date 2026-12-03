@@ -41,3 +41,11 @@ export type {
   ConfirmInfo,
   PolicyDecision,
 } from './ops/policy'
+export {
+  MACHINE_EXEC_LIMITS,
+  MACHINE_EXEC_LOCAL,
+  MACHINE_EXEC_SURFACE,
+  machineExecOutcome,
+  machineExecProblem,
+  machineExecRunsAsJob,
+} from './ops/machine-exec'

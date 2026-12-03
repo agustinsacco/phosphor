@@ -49,6 +49,8 @@ export interface OpSpec<A extends OpArgs = OpArgs, S = unknown> {
   readonly args: S
   /** Argument order for the command-line parser. */
   readonly positional?: readonly (keyof A & string)[]
+  /** Every token after `--` goes into this array argument verbatim: no flags, no comma split. */
+  readonly rest?: keyof A & string
   /** Accept a qualified lane ref before the usual positionals instead of --ref. */
   readonly qualifiedRefPositional?: true
   /** Which argument identifies the lane (instead of the legacy ref/lane fallback). */

@@ -71,6 +71,8 @@ export function domain(
 /** Semantic CLI labels; deliberately separate from the wire validation schema. */
 export function argumentLabel(spec: CatalogSpec, key: string): string {
   if (spec.name === 'lane.message' && key === 'content') return 'text'
+  if (spec.name === 'machine.exec' && key === 'cwd') return 'folder'
+  if (spec.name === 'machine.exec' && key === 'env') return 'NAME=value'
   if (key === 'target' || key === 'lane' || (key === 'ref' && spec.name.startsWith('lane.')))
     return 'lane-ref'
   if (key === 'revision' || key === 'expected' || (key === 'ref' && spec.name.startsWith('git.')))

@@ -67,7 +67,7 @@ function jobFrom(row: Record<string, unknown> | undefined): AgentJob | null {
 
 /** The jobs port over `agent_jobs` (DDL in the owner's store), with the reads `job.*` serve. */
 export function createJobStore(db: DatabaseSync, ports: JobStorePorts) {
-  const controllers = new Set<AbortController>()
+  const controllers = new Map<string, AbortController>()
   db.prepare(`UPDATE agent_jobs SET state='interrupted', updated_at=? WHERE state='running'`).run(
     ports.now(),
   )
@@ -90,7 +90,7 @@ export function createJobStore(db: DatabaseSync, ports: JobStorePorts) {
         `INSERT INTO agent_jobs (id, principal, op, state, created_at, updated_at) VALUES (?, ?, ?, 'running', ?, ?)`,
       ).run(jobId, creator, name, at, at)
       const controller = new AbortController()
-      controllers.add(controller)
+      controllers.set(jobId, controller)
       run(controller.signal)
         .then(
           (out) => {
@@ -109,13 +109,18 @@ export function createJobStore(db: DatabaseSync, ports: JobStorePorts) {
               throw error
             }
           },
-          (error: unknown) =>
+          (error: unknown) => {
+            // A cancel already recorded why; the kill that follows is not a second failure.
+            if (controllers.get(jobId) !== controller) return
             finish(jobId, 'failed', {
               text: error instanceof Error ? error.message : String(error),
-            }),
+            })
+          },
         )
         .catch((error: unknown) => ports.log('ops', 'job record failed', { error: String(error) }))
-        .finally(() => controllers.delete(controller))
+        .finally(() => {
+          if (controllers.get(jobId) === controller) controllers.delete(jobId)
+        })
       return { jobId }
     },
   }
@@ -139,9 +144,18 @@ export function createJobStore(db: DatabaseSync, ports: JobStorePorts) {
         .all(...keys, limit, offset)
         .flatMap((row) => jobFrom(row) ?? [])
     },
+    /** Stops a running job: its row reads `failed` with `Cancelled.`, then its work is aborted. */
+    cancel(jobId: string): boolean {
+      const controller = controllers.get(jobId)
+      if (!controller) return false
+      controllers.delete(jobId)
+      finish(jobId, 'failed', { text: 'Cancelled.' })
+      controller.abort()
+      return true
+    },
     /** Owner shutdown: running jobs are aborted and read `interrupted` on the next open. */
     close() {
-      for (const controller of controllers) controller.abort()
+      for (const controller of controllers.values()) controller.abort()
     },
   }
 }
@@ -160,8 +174,8 @@ function continuation(job: AgentJob): string {
     : ''
 }
 
-/** `job.status` and `job.list`, each limited to the asking principal's own jobs. */
-export function jobHandlers(jobs: Pick<JobStore, 'get' | 'list'>) {
+/** `job.status`, `job.list` and `job.cancel`, each limited to the asking principal's own jobs. */
+export function jobHandlers(jobs: Pick<JobStore, 'get' | 'list' | 'cancel'>) {
   return {
     'job.status': op<{ jobId: string }>(({ jobId }, ctx) => {
       const job = jobs.get(jobId, jobReaders(ctx.principal))
@@ -174,5 +188,12 @@ export function jobHandlers(jobs: Pick<JobStore, 'get' | 'list'>) {
       }
     }),
     'job.list': jobInventory(jobs),
+    'job.cancel': op<{ jobId: string }>(({ jobId }, ctx) => {
+      const job = jobs.get(jobId, jobReaders(ctx.principal))
+      if (!job) throw new OpRefusal('forbidden', `No job ${jobId} that you started.`)
+      if (job.state !== 'running' || !jobs.cancel(jobId))
+        return { text: `Job ${jobId} already ${job.state === 'running' ? 'stopping' : job.state}.` }
+      return { text: `Cancelled job ${jobId}.` }
+    }),
   }
 }

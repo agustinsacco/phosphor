@@ -48,7 +48,7 @@ function handler(env: Record<string, string> = {}, secrets: string[] = []) {
       ...(lane
         ? {
             lane: {
-              ref: lane,
+              ref: `host:h1/lane:${lane}`,
               sessionId: null,
               title: 'L',
               cwd: '',
@@ -122,9 +122,9 @@ it('refuses privilege, remote shells, agents and the Host’s private files', as
     await expect(run({ argv })).rejects.toMatchObject({ code: 'forbidden' })
   for (const path of [join(state, 'agent-policy.json'), '~/.config/phosphor-host/local-key.pem'])
     await expect(run({ argv: ['cat', path] })).rejects.toMatchObject({ code: 'forbidden' })
-  await expect(
-    run({ argv: ['systemctl', '--user', 'status', 'phosphor-host.service'] }),
-  ).resolves.toBeDefined()
+  expect((await run({ argv: ['echo', 'phosphor-host.service'] })).text).toContain(
+    'phosphor-host.service',
+  )
 })
 
 it('runs in the lane environment with no terminal, pager, color or askpass', async () => {

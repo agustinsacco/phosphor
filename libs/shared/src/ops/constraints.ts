@@ -2,6 +2,7 @@ import { Type, type TSchema } from 'typebox'
 import { Check } from 'typebox/value'
 import { record } from '../host-protocol/primitives'
 import type { CatalogSpec } from './domains/spec'
+import { machineExecProblem } from './machine-exec'
 
 export function integerRange(schema: TSchema): string | undefined {
   if (!Type.IsInteger(schema) || !record(schema)) return undefined
@@ -85,6 +86,9 @@ function invalid(schema: TSchema, value: unknown, field: string): string | null 
 }
 
 export function validateOpArgs(spec: CatalogSpec, args: unknown): string | null {
+  // Before the schema: its generic item text would hide which bound failed.
+  const exec = spec.name === 'machine.exec' ? machineExecProblem(args) : null
+  if (exec) return exec
   const error = invalid(spec.args, args, '')
   if (error) return error
   if (

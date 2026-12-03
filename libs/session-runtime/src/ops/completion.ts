@@ -25,7 +25,9 @@ export function completed(
   id: string | undefined,
   out: OpHandlerResult,
 ) {
-  if (id) env.binding.audit.complete?.(id, j.spec.name, out.text, inverse(env, j, out))
+  // A job's audit row takes the handler's audit text: output stays in the job row.
+  if (id)
+    env.binding.audit.complete?.(id, j.spec.name, out.auditText ?? out.text, inverse(env, j, out))
 }
 
 export function afterAudit(

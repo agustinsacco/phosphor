@@ -14,12 +14,33 @@ import {
   paged,
   untrusted,
 } from './spec'
+import { MACHINE_EXEC_ENV_PATTERN, MACHINE_EXEC_LIMITS as EXEC } from '../machine-exec'
 
 const read = domain('machine', caps('sessions.read'), untrusted)
 const machine = domain('machine', configure)
 const inventory = domain('machine', caps('skills.read'), untrusted)
 const lane = domain('self', control, { routable: false, ...untrusted })
 const service = { class: 'service' } as const
+/** One program and its arguments, never shell text; `rest` takes them verbatim after `--`. */
+const exec = object({
+  argv: Type.Array(Type.String({ maxLength: EXEC.argvBytes }), {
+    minItems: 1,
+    maxItems: EXEC.argvItems,
+  }),
+  cwd: optional(path),
+  target: optional(ref),
+  env: optional(
+    Type.Array(
+      Type.String({
+        minLength: 2,
+        maxLength: EXEC.envNameChars + 1 + EXEC.envValueBytes,
+        pattern: MACHINE_EXEC_ENV_PATTERN,
+      }),
+      { maxItems: EXEC.envItems },
+    ),
+  ),
+  timeout: optional(count(EXEC.timeoutSeconds)),
+})
 const query = object({ query: text(2000), limit: optional(count(20)) })
 /** One move: a query, a name to expand (with context names), or a route from one name to another. */
 const search = object({
@@ -42,6 +63,12 @@ export const machineOps = [
     'Publish this machine’s Tailscale Serve route so other devices can reach it.',
     'destructive',
   ),
+  machine('machine.exec', 'Run one command on another machine.', 'create', exec, {
+    rest: 'argv',
+    laneArg: 'target',
+    deadlineMs: 60_000,
+    ...untrusted,
+  }),
   inventory(
     'machine.models',
     'List available models.',
