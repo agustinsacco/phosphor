@@ -103,17 +103,7 @@ export function probe(
     }, options.timeoutMs ?? DEFAULT_TIMEOUT_MS)
     options.signal?.addEventListener('abort', stop, { once: true })
 
-    const text = (stream: 'stdout' | 'stderr') => {
-      // Head and tail that meet are one text, so nothing between them reads as cut.
-      const joined = tails?.dropped[stream] === 0
-      const bytes = Buffer.concat(joined ? [...kept[stream], tails.bytes[stream]] : kept[stream])
-      const cutHere = cut[stream] && !joined
-      // The cap can split a character. Leave its first bytes out, rather than
-      // decoding them to U+FFFD, so a secret's first characters still end the text.
-      const decoded = cutHere ? new StringDecoder('utf8').write(bytes) : bytes.toString('utf8')
-      return options.secrets.length ? redact(decoded, options.secrets, cutHere) : decoded
-    }
-
+    const text = (stream: Stream) => streamText(kept[stream], cut[stream], tails, stream, options)
     const settle = (code: number | null, signal: NodeJS.Signals | null, error?: string) => {
       if (settled) return
       settled = true
@@ -165,6 +155,24 @@ const EMPTY: ProbeResult = {
 }
 
 type Stream = 'stdout' | 'stderr'
+
+/** One stream's kept head as text, its secrets hidden. */
+function streamText(
+  kept: readonly Buffer[],
+  cut: boolean,
+  tails: ReturnType<typeof createTails>,
+  stream: Stream,
+  { secrets }: ProbeEnvironment,
+): string {
+  // Head and tail that meet are one text, so nothing between them reads as cut.
+  const joined = tails?.dropped[stream] === 0
+  const bytes = Buffer.concat(joined ? [...kept, tails.bytes[stream]] : kept)
+  const cutHere = cut && !joined
+  // The cap can split a character. Leave its first bytes out, rather than
+  // decoding them to U+FFFD, so a secret's first characters still end the text.
+  const decoded = cutHere ? new StringDecoder('utf8').write(bytes) : bytes.toString('utf8')
+  return secrets.length ? redact(decoded, secrets, cutHere) : decoded
+}
 
 /** The last `limit` bytes of each stream past the head, and how many bytes fell between. */
 function createTails(limit: number | undefined) {

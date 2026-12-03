@@ -22,7 +22,7 @@ export interface DaemonMetaPorts {
   readonly policy: PolicyStore
   readonly notify: OpsBinding['notifySurfaces']
   readonly undo: OpsDispatcher['undo']
-  readonly jobs: Pick<JobStore, 'get' | 'list'>
+  readonly jobs: Pick<JobStore, 'get' | 'list' | 'cancel'>
 }
 
 /**

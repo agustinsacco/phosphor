@@ -13,6 +13,7 @@ import { opCommand } from '@phosphor/shared/ops-cli'
 import type { RuntimeLog } from '../file-log'
 import { OpRefusal } from './builtins'
 import type { OpsJobPort } from './ports'
+import type { OpHandlerResult } from './types'
 import { jobReaders } from './principals'
 import { jobInventory } from './meta-inventory'
 import { dataResult, op } from './results'
@@ -65,16 +66,63 @@ function jobFrom(row: Record<string, unknown> | undefined): AgentJob | null {
   }
 }
 
+/** The reads `job.*` serve, limited to the creators' own jobs. */
+function jobReads(db: DatabaseSync) {
+  return {
+    /** Null unless one of `creators` (job owner keys, see `jobReaders`) started it. */
+    get(jobId: string, creators: string | readonly string[]): AgentJob | null {
+      const keys = typeof creators === 'string' ? [creators] : creators
+      return jobFrom(
+        db
+          .prepare(`SELECT * FROM agent_jobs WHERE id=? AND principal IN (${marks(keys)})`)
+          .get(jobId, ...keys),
+      )
+    },
+    list(creators: string | readonly string[], offset = 0, limit = LIST_LIMIT): AgentJob[] {
+      const keys = typeof creators === 'string' ? [creators] : creators
+      return db
+        .prepare(
+          `SELECT * FROM agent_jobs WHERE principal IN (${marks(keys)}) ORDER BY created_at DESC, id LIMIT ? OFFSET ?`,
+        )
+        .all(...keys, limit, offset)
+        .flatMap((row) => jobFrom(row) ?? [])
+    },
+  }
+}
+
+/** A done job's result and its audit completion, in one transaction. */
+function recordDone(
+  db: DatabaseSync,
+  finish: () => void,
+  out: OpHandlerResult,
+  completed?: (out: OpHandlerResult) => void,
+) {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    completed?.(out)
+    finish()
+    db.exec('COMMIT')
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
+}
+
 /** The jobs port over `agent_jobs` (DDL in the owner's store), with the reads `job.*` serve. */
 export function createJobStore(db: DatabaseSync, ports: JobStorePorts) {
   const controllers = new Map<string, AbortController>()
   db.prepare(`UPDATE agent_jobs SET state='interrupted', updated_at=? WHERE state='running'`).run(
     ports.now(),
   )
-  function finish(jobId: string, state: AgentJobState, result: AgentJob['result']) {
+  function finish(jobId: string, state: AgentJobState, result: NonNullable<AgentJob['result']>) {
+    const kept = {
+      text: result.text,
+      ...(result.data !== undefined ? { data: result.data } : {}),
+      ...(result.next !== undefined ? { next: result.next } : {}),
+    }
     db.prepare('UPDATE agent_jobs SET state=?, result=?, updated_at=? WHERE id=?').run(
       state,
-      JSON.stringify(result),
+      JSON.stringify(kept),
       ports.now(),
       jobId,
     )
@@ -94,20 +142,8 @@ export function createJobStore(db: DatabaseSync, ports: JobStorePorts) {
       run(controller.signal)
         .then(
           (out) => {
-            if (controller.signal.aborted) return
-            db.exec('BEGIN IMMEDIATE')
-            try {
-              completed?.(out)
-              finish(jobId, 'done', {
-                text: out.text,
-                ...(out.data !== undefined ? { data: out.data } : {}),
-                ...(out.next !== undefined ? { next: out.next } : {}),
-              })
-              db.exec('COMMIT')
-            } catch (error) {
-              db.exec('ROLLBACK')
-              throw error
-            }
+            if (!controller.signal.aborted)
+              recordDone(db, () => finish(jobId, 'done', out), out, completed)
           },
           (error: unknown) => {
             // A cancel already recorded why; the kill that follows is not a second failure.
@@ -126,24 +162,7 @@ export function createJobStore(db: DatabaseSync, ports: JobStorePorts) {
   }
   return {
     port,
-    /** Null unless one of `creators` (job owner keys, see `jobReaders`) started it. */
-    get(jobId: string, creators: string | readonly string[]): AgentJob | null {
-      const keys = typeof creators === 'string' ? [creators] : creators
-      return jobFrom(
-        db
-          .prepare(`SELECT * FROM agent_jobs WHERE id=? AND principal IN (${marks(keys)})`)
-          .get(jobId, ...keys),
-      )
-    },
-    list(creators: string | readonly string[], offset = 0, limit = LIST_LIMIT): AgentJob[] {
-      const keys = typeof creators === 'string' ? [creators] : creators
-      return db
-        .prepare(
-          `SELECT * FROM agent_jobs WHERE principal IN (${marks(keys)}) ORDER BY created_at DESC, id LIMIT ? OFFSET ?`,
-        )
-        .all(...keys, limit, offset)
-        .flatMap((row) => jobFrom(row) ?? [])
-    },
+    ...jobReads(db),
     /** Stops a running job: its row reads `failed` with `Cancelled.`, then its work is aborted. */
     cancel(jobId: string): boolean {
       const controller = controllers.get(jobId)

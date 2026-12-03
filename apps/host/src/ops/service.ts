@@ -7,6 +7,7 @@ import { parseOpArgv } from '@phosphor/shared/ops-cli'
 import { machineExecRunsAsJob } from '@phosphor/shared/ops'
 import { OP_CATALOG, OP_GAPS } from '@phosphor/shared/ops-catalog'
 import type { ExtensionUIResponse } from '@phosphor/shared/rpc'
+import type { OpsRunRequest } from '@phosphor/shared/host-protocol-ops'
 import { AGENT_OPS_SCHEMA, createAuditLog } from '@phosphor/session-runtime/ops/audit'
 import { confirmPort, createConfirmStore } from '@phosphor/session-runtime/ops/confirm'
 import { createOpsDispatcher } from '@phosphor/session-runtime/ops/dispatcher'
@@ -212,6 +213,22 @@ function daemonBinding(
   }
 }
 
+/** The audit's args summary; a command's argv may hold a value the Host knows as secret. */
+function auditSummary(ports: OpsServicePorts): OpsDispatcherDeps['redact'] {
+  return (spec, args) =>
+    spec.name === 'machine.exec' && ports.machineExec
+      ? ports.machineExec.hide(argsSummary(spec, args))
+      : argsSummary(spec, args)
+}
+
+/** Lane jobs, and a command whose timeout outlasts the inline 25 seconds. */
+function daemonJob(request: OpsRunRequest, self: boolean): boolean {
+  return (
+    laneJob(request.op, self) ||
+    (request.op === 'machine.exec' && machineExecRunsAsJob(request.args))
+  )
+}
+
 function bindOps(ports: OpsServicePorts, db: DatabaseSync, now: () => number): OpsService {
   const { log } = ports
   const { audit, confirms, jobs, policy, notify, changed, bindMachineOps } = opsStores(
@@ -253,14 +270,8 @@ function bindOps(ports: OpsServicePorts, db: DatabaseSync, now: () => number): O
     agentFor: daemonAgentFor(ports, laneBinding.lanes.createdBy),
     surfaceAdmits,
     confirms: confirmPort(confirms, changed),
-    // A command's argv may hold a value the Host knows as secret.
-    redact: (spec, args) =>
-      spec.name === 'machine.exec' && ports.machineExec
-        ? ports.machineExec.hide(argsSummary(spec, args))
-        : argsSummary(spec, args),
-    background: (r, self) =>
-      !inverseRequests.has(r) &&
-      (laneJob(r.op, self) || (r.op === 'machine.exec' && machineExecRunsAsJob(r.args))),
+    redact: auditSummary(ports),
+    background: (r, self) => !inverseRequests.has(r) && daemonJob(r, self),
     archiveIds: () => archiveSelection(domain),
     maintenanceTargets: (plan, signal) => maintenanceTargets(domain, plan, signal),
     undo: { run: (principal, id) => undo(principal, id) },
