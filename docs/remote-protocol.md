@@ -545,6 +545,12 @@ keys. `op` is one to three dot-separated camelCase words, at most 64 characters.
 A local lane tool can omit the supported self selectors; the owner resolves them
 before execution. `ops.run` over Host connections still requires the explicit
 selectors for those operations. No attribution field supplies a default.
+For `lane.message`, the receiving Host matches the authenticated sender lane
+against the target's recorded creator (a remote lane must belong to the
+machine authenticated by the grant). It renders the existing prompt's escaped
+`<phosphor-agent-message>` with `authority="creator"` for that match and
+`authority="none"` otherwise. Earlier Hosts use `none` for all senders. There
+is no caller-supplied authority field.
 For `lane.read` with `args.part: 'messages'`, optional `args.last` selects the
 newest 1–50 messages before paging. Omit it for owners without tail support.
 The first submission of an asked op answers `{status: 'confirm', confirmId, digest,

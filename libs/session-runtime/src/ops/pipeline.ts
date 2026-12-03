@@ -215,6 +215,7 @@ async function perform(
     signal: s,
     log: env.deps.log,
     pending: askingLanePending(env, j),
+    ...(j.createdByAsking ? { createdByAsking: true as const } : {}),
     ...(j.lane ? { lane: j.lane } : {}),
     ...(j.request.page !== undefined ? { page: j.request.page } : {}),
     ...(j.request.limit !== undefined ? { limit: j.request.limit } : {}),

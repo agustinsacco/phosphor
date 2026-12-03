@@ -17,11 +17,12 @@ type WaitArgs = { until?: 'idle' | 'settled'; timeout?: number }
 type WaitState = LaneActivity | 'removed'
 type WaitReason = 'reached' | 'needs-input' | 'ended' | 'timeout'
 
-function agentFrame(from: string, body: string) {
+function agentFrame(from: string, body: string, createdByAsking?: true) {
   const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
   const sender = from.replace(/[&<>"]/g, (c) => entities[c]!)
   const text = body.replace(/[&<>]/g, (c) => entities[c]!)
-  return `<phosphor-agent-message from="${sender}" authority="none">\n${text}\n</phosphor-agent-message>`
+  const authority = createdByAsking ? 'creator' : 'none'
+  return `<phosphor-agent-message from="${sender}" authority="${authority}">\n${text}\n</phosphor-agent-message>`
 }
 
 async function messageLane(deps: DaemonHandlerDeps, args: MessageArgs, c: OpHandlerContext) {
@@ -44,7 +45,7 @@ async function messageLane(deps: DaemonHandlerDeps, args: MessageArgs, c: OpHand
       client,
       {
         type: 'prompt',
-        message: agentFrame(sender, args.content),
+        message: agentFrame(sender, args.content, c.createdByAsking),
         streamingBehavior: mode === 'steer' ? 'steer' : 'followUp',
       },
       { laneId: id, fence: target.control.fence },
