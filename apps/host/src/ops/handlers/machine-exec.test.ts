@@ -108,6 +108,23 @@ it('keeps both ends of a stream it has to shrink, so the last line still shows',
   expect(display).toBeLessThanOrEqual(15 * 1024)
 })
 
+it('gives a short stream its whole share when the other expands on escaping', async () => {
+  const out = await handler()({
+    argv: [
+      'sh',
+      '-c',
+      'echo short output line; { printf START; head -c 6000 /dev/zero | tr "\\0" "&"; echo ERREND; } >&2',
+    ],
+  })
+  expect(out.text).toContain('stdout:\nshort output line\n')
+  expect(out.text).toContain('stderr:\nSTART&')
+  expect(out.text).toContain('ERREND\n')
+  expect(out.text).toContain('bytes dropped')
+  expect(out.data).toMatchObject({ truncated: { stdout: false, stderr: true } })
+  const display = Buffer.byteLength(out.text) + 4 * (out.text.match(/[<>&]/g)?.length ?? 0)
+  expect(display).toBeLessThanOrEqual(15 * 1024)
+})
+
 it('redacts a secret from a failure, such as a program that cannot start', async () => {
   const run = handler({}, ['hunter2hunter2'])
   const failed = run({ argv: [join(root, 'hunter2hunter2')] })
