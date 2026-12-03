@@ -3,7 +3,6 @@
  * characters are dropped, except newline and tab; a carriage return ends a line.
  * The result text is then fitted to what the lane tool shows.
  */
-import { OPS_LIMITS } from '@phosphor/shared/host-protocol-ops'
 import { MACHINE_EXEC_LIMITS } from '@phosphor/shared/ops'
 
 const ESC = 0x1b
@@ -54,40 +53,49 @@ export interface StreamOutput {
 }
 type Streams = { readonly stdout: StreamOutput; readonly stderr: StreamOutput }
 
-/** Shrink stdout first, then stderr, until the text fits; the last step keeps only the markers. */
-const STEPS: readonly (readonly [stdout: number, stderr: number])[] = [
-  [1, 1],
-  [0.5, 1],
-  [0.25, 1],
-  [0.1, 1],
-  [0, 1],
-  [0, 0.5],
-  [0, 0.25],
-  [0, 0.1],
-  [0, 0],
-]
+/** Reserved per shown stream: its `name:` line, the dropped-bytes marker and a newline. */
+const FRAME_BYTES = 64
 
 const bytes = (text: string) => Buffer.byteLength(text)
+/** What one character costs in the tool's display: escaped `<`, `>` and `&` grow. */
+const cost = (ch: string) => bytes(ch) + (ch === '<' || ch === '>' || ch === '&' ? 4 : 0)
+const costOf = (chars: readonly string[]) => chars.reduce((n, ch) => n + cost(ch), 0)
 
-/** Head and tail that met are one text: split it so shrinking keeps both ends. */
-function ends(stream: StreamOutput): StreamOutput {
-  if (stream.dropped > 0 || stream.tail !== '') return stream
-  const chars = Array.from(stream.head)
-  const cut = Math.floor(chars.length / 3)
-  return { head: chars.slice(0, cut).join(''), tail: chars.slice(cut).join(''), dropped: 0 }
+/** A stream kept whole, or its start and end within `share`; the middle becomes dropped bytes. */
+function fitStream(stream: StreamOutput, share: number): StreamOutput {
+  const head = Array.from(stream.head)
+  const chars = [...head, ...Array.from(stream.tail)]
+  if (costOf(chars) <= share) return stream
+  // An earlier cut sits between head and tail: neither end may cross it.
+  const gap = stream.dropped > 0 ? head.length : chars.length
+  let start = 0
+  let used = 0
+  const take = (limit: number) => {
+    while (start < gap && used + cost(chars[start]!) <= limit) used += cost(chars[start++]!)
+  }
+  take(Math.floor(share / 3))
+  let end = chars.length
+  const floor = stream.dropped > 0 ? gap : start
+  while (end > floor && used + cost(chars[end - 1]!) <= share) used += cost(chars[--end]!)
+  take(share)
+  const lost = bytes(chars.slice(start, end).join(''))
+  return {
+    head: chars.slice(0, start).join(''),
+    tail: chars.slice(end).join(''),
+    dropped: stream.dropped + lost,
+  }
 }
 
-function scaled(whole: StreamOutput, factor: number): StreamOutput {
-  if (factor === 1) return whole
-  const stream = ends(whole)
-  const head = Array.from(stream.head)
-  const tail = Array.from(stream.tail)
-  const kept = {
-    head: head.slice(0, Math.floor(head.length * factor)).join(''),
-    tail: tail.slice(tail.length - Math.floor(tail.length * factor)).join(''),
+/** Each stream gets up to half the room; a stream that needs less gives the rest to the other. */
+function shares(room: number, needs: { stdout: number; stderr: number }) {
+  const half = Math.floor(room / 2)
+  const out = Math.min(needs.stdout, half)
+  const err = Math.min(needs.stderr, half)
+  const spare = room - out - err
+  return {
+    stdout: out + Math.min(spare, needs.stdout - out),
+    stderr: err + Math.min(spare, needs.stderr - err),
   }
-  const lost = bytes(stream.head) - bytes(kept.head) + bytes(stream.tail) - bytes(kept.tail)
-  return { ...kept, dropped: stream.dropped + lost }
 }
 
 function section(name: string, { head, tail, dropped }: StreamOutput): string {
@@ -96,30 +104,27 @@ function section(name: string, { head, tail, dropped }: StreamOutput): string {
   return `${name}:\n${body.endsWith('\n') ? body : `${body}\n`}`
 }
 
-/** As the lane tool shows it, escaped in its data frame, and as JSON in the result. */
-function fits(text: string): boolean {
-  const display = bytes(text) + 4 * (text.match(/[<>&]/g)?.length ?? 0)
-  return (
-    display <= MACHINE_EXEC_LIMITS.displayBytes &&
-    bytes(JSON.stringify(text)) <= OPS_LIMITS.resultBytes / 2
-  )
-}
-
 /**
  * The result text: the outcome line, then stderr, then stdout, so a display
  * that clips from the end loses stdout's tail before the exit code or stderr.
+ * The text fits the tool's display as escaped; JSON at most doubles a byte, so
+ * the result budget holds too.
  */
 export function fitOutput(outcome: string, streams: Streams) {
-  let shown = { text: '', dropped: { stdout: 0, stderr: 0 } }
-  for (const [out, err] of STEPS) {
-    const stdout = scaled(streams.stdout, out)
-    const stderr = scaled(streams.stderr, err)
-    const body = section('stderr', stderr) + section('stdout', stdout)
-    shown = {
-      text: `${outcome}\n${body || '(no output)\n'}`,
-      dropped: { stdout: stdout.dropped, stderr: stderr.dropped },
-    }
-    if (fits(shown.text)) break
+  const need = (s: StreamOutput) => costOf(Array.from(s.head + s.tail))
+  const shown = (s: StreamOutput) => s.head !== '' || s.tail !== '' || s.dropped > 0
+  const frames =
+    (shown(streams.stdout) ? FRAME_BYTES : 0) + (shown(streams.stderr) ? FRAME_BYTES : 0)
+  const room = Math.max(
+    0,
+    MACHINE_EXEC_LIMITS.displayBytes - costOf(Array.from(`${outcome}\n`)) - frames,
+  )
+  const share = shares(room, { stdout: need(streams.stdout), stderr: need(streams.stderr) })
+  const stdout = fitStream(streams.stdout, share.stdout)
+  const stderr = fitStream(streams.stderr, share.stderr)
+  const body = section('stderr', stderr) + section('stdout', stdout)
+  return {
+    text: `${outcome}\n${body || '(no output)\n'}`,
+    dropped: { stdout: stdout.dropped, stderr: stderr.dropped },
   }
-  return shown
 }

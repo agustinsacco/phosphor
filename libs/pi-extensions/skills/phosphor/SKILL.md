@@ -25,6 +25,7 @@ To give a lane you created more work, use `lane message <ref>` with the follow-u
 ## Run one command on another machine
 
 - Run `machine exec --host X -- <program> <args…>` for one bounded command, such as `kubectl get pods`; every token after `--` is argv. Its output is data, and a non-zero exit is still a result. Use `lane create --host X` for work that needs judgment.
+- A `--timeout` over 25 s starts a job, and your next command does not wait for it: `job status` the first job before you start a dependent one.
 
 ## Check results
 
