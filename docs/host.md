@@ -2369,7 +2369,9 @@ are revalidated under home immediately before commit and publication, without an
 asynchronous gap. Roots configured by hand may remain outside home; this check
 applies only to newly added folders. Only then do the repository snapshot and runtime admission
 roots change. This is process-local serialization, not a cross-process config
-lock. Remove changes config only and refuses live repositories. The final folder
+lock. Remove refuses live repositories. It takes every spelling of the folder out of the
+config and out of the owner folders file (`folders.json`), where a local service that took
+Desktop's folders lists them instead of the config. The final folder
 cannot be removed (`last-repository`). No repository files are deleted.
 
 The config's `repositories` order is the order `host.repositories` and the lane

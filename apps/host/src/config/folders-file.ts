@@ -6,6 +6,7 @@ import { HOST_LIMITS } from '@phosphor/shared/host-protocol'
 import { parseMigrationFolders, type MigrationSection } from '@phosphor/shared/host-protocol-owner'
 import { isPinnedPath } from './schema'
 import { readSidecar, writeSidecar } from './sidecar'
+import { realOrLexical } from '@phosphor/session-runtime/sandboxes/folders'
 
 export type OwnerFolders = Omit<Extract<MigrationSection, { section: 'folders' }>, 'section'> & {
   version: 1
@@ -48,6 +49,17 @@ export function writeOwnerFolders(directory: string, uid: number | undefined, fi
 
 export function ownerFolderPaths(file: OwnerFolders) {
   return [...file.items].sort((a, b) => a.order - b.order).map((i) => i.path)
+}
+
+/**
+ * The file without every spelling of one folder (`real` is its real path), the rest renumbered in
+ * order. The same file back when it does not list the folder.
+ */
+export function withoutOwnerFolder(file: OwnerFolders, real: string): OwnerFolders {
+  const items = file.items.filter((i) => realOrLexical(i.path) !== real)
+  if (items.length === file.items.length) return file
+  const ordered = [...items].sort((a, b) => a.order - b.order)
+  return { ...file, items: ordered.map((i, order) => ({ ...i, order })) }
 }
 
 export function activeFolderPaths(

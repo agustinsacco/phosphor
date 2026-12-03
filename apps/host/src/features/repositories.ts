@@ -66,7 +66,8 @@ async function executeRepository(
     const canonical = await Promise.all(paths.map((p) => realpath(p).catch(() => p)))
     paths = paths.filter((_p, i) => canonical[i] !== repository.path)
     if (!allowed() || options.live(repository.id)) return { ok: false, code: 'busy' }
-    await publishRepositoryConfig(options, paths, () => allowed() && !options.live(repository.id))
+    const settled = () => allowed() && !options.live(repository.id)
+    await publishRepositoryConfig(options, paths, settled, undefined, repository.path)
     return { ok: true }
   } catch (error) {
     return {
