@@ -21,6 +21,8 @@ const expectedDefaults = {
     branchSlugMaxLength: 40,
     prStatus: true,
     lowPriority: false,
+    finishSound: 'chime',
+    finishSoundAlways: false,
   },
   fonts: {
     uiScale: 1,
@@ -128,6 +130,8 @@ describe('models public preferences', () => {
       branchSlugMaxLength: 80,
       prStatus: true,
       lowPriority: false,
+      finishSound: 'chime',
+      finishSoundAlways: false,
     })
     expect(models.normalizeLanePrefs({ branchSlugMaxLength: 0 }).branchSlugMaxLength).toBe(12)
   })

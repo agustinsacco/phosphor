@@ -800,6 +800,23 @@ dropped to the greeting screen for the whole window. On screen it is
 `Switching to <model>…` and is inert until it settles. A restart of a lane the
 user is **not** looking at never takes the screen.
 
+### The finish sound
+
+**A lane that finishes makes a short sound**, as Claude Code and Claude
+desktop do. `noticeLaneSettled` and `noticeHostAttention` play it through
+`playFinishSound` (`libs/client-ui/src/lib/finishSound.ts`), which synthesizes
+it with Web Audio, so there are no audio files and Desktop and the browser
+sound the same. A finished run rises, a run that stopped on an error falls,
+and a Host lane that needs your input repeats one note. An aborted run and a
+routine update with no outcome make no sound. Lanes that settle within 1.2
+seconds of each other make one sound. A browser that blocks audio until the
+first click stays silent.
+
+By default only a lane out of view (`laneInView` is false) plays it. Settings →
+Lanes → Sounds picks the sound or turns it off (`LanePrefs.finishSound`) and
+can play it for the lane on screen too (`finishSoundAlways`). Desktop e2e
+launches Electron with `--mute-audio`.
+
 ## Finding a lane
 
 A magnifier in the workspace header opens a search field **under** that

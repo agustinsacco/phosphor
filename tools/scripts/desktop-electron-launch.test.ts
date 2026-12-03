@@ -37,7 +37,7 @@ describe('Desktop Electron Playwright launcher', () => {
     const options = desktopElectronLaunchOptions(args)
     expect(options).toEqual({
       executablePath: createRequire(join(root, 'apps/desktop/package.json'))('electron'),
-      args: ['-r', preload, ...args],
+      args: ['-r', preload, ...args, '--mute-audio'],
     })
     expect(args).toEqual([join(root, 'apps/desktop'), '--disable-gpu'])
     expect(require('playwright-core/package.json').version).toBe('1.62.1')

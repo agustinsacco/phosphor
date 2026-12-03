@@ -54,3 +54,21 @@ it('lanes preserves marker fallback, boolean coercion and worktree defaults', ()
     branchSlugMaxLength: { min: 12, max: 80 },
   })
 })
+
+it('normalizeLanePrefs keeps a known finish sound and falls back to the chime', () => {
+  expect(DEFAULT_LANE_PREFS.finishSound).toBe('chime')
+  expect(DEFAULT_LANE_PREFS.finishSoundAlways).toBe(false)
+  for (const finishSound of ['off', 'chime', 'ping', 'pop'] as const) {
+    expect(normalizeLanePrefs({ finishSound }).finishSound).toBe(finishSound)
+  }
+  for (const finishSound of ['beep', '', null, 3, undefined]) {
+    expect(normalizeLanePrefs({ finishSound } as unknown as Partial<LanePrefs>).finishSound).toBe(
+      'chime',
+    )
+  }
+  for (const value of [1, 'true', {}, null]) {
+    const prefs = normalizeLanePrefs({ finishSoundAlways: value } as unknown as Partial<LanePrefs>)
+    expect(prefs.finishSoundAlways).toBe(false)
+  }
+  expect(normalizeLanePrefs({ finishSoundAlways: true }).finishSoundAlways).toBe(true)
+})

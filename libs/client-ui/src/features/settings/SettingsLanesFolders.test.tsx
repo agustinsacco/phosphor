@@ -113,6 +113,8 @@ it('shows Lanes in the browser, without the switch only This Mac’s lanes have'
   expect(rowTitles()).toEqual([
     'Lane markers',
     'PR status on lanes',
+    'Finish sound',
+    'Sound for the lane on screen',
     'Branch prefix',
     'Branch name length',
   ])
@@ -129,4 +131,16 @@ it('shows Lanes in the browser, without the switch only This Mac’s lanes have'
 it("offers This Mac's worktree switch on Desktop, whichever machine is chosen", async () => {
   await show('lanes', HOST_SETTINGS_PLATFORM, 'local')
   expect(rowTitles()).toContain('Give each chat its own branch')
+})
+
+it('saves the finish sound the user picks', async () => {
+  await show('lanes', COMPACT_PLATFORM, null)
+  const ping = [...container.querySelectorAll<HTMLButtonElement>('[role=radio]')].find(
+    (radio) => radio.textContent === 'Ping',
+  )
+  await act(async () => ping?.click())
+  expect(invoke).toHaveBeenCalledWith(
+    'app:setLanePrefs',
+    expect.objectContaining({ finishSound: 'ping' }),
+  )
 })

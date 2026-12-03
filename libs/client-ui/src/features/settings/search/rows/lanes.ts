@@ -8,6 +8,14 @@ export const LANES_ROWS: SettingEntry[] = [
   ]),
   ...section(
     'lanes',
+    ['Sounds', 'audio notification'],
+    [
+      ['Finish sound', 'chime ping pop done complete notification audio beep'],
+      ['Sound for the lane on screen', 'audio notification focused'],
+    ],
+  ),
+  ...section(
+    'lanes',
     ['New lanes', 'sessions workspaces'],
     [
       ['Give each chat its own branch', 'worktree git isolate', 'localLanes'],

@@ -36,7 +36,15 @@ export interface LanePrefs {
   prStatus: boolean
   /** New lanes run at a lower CPU priority so a busy lane cannot starve the desktop. */
   lowPriority: boolean
+  /** The short sound a lane makes when its run finishes, fails or needs input. */
+  finishSound: FinishSound
+  /** Play it for the lane on screen too. Off plays it only for lanes out of view. */
+  finishSoundAlways: boolean
 }
+
+/** The sounds Settings → Lanes offers. Each is synthesized; there are no audio files. */
+export const FINISH_SOUNDS = ['off', 'chime', 'ping', 'pop'] as const
+export type FinishSound = (typeof FINISH_SOUNDS)[number]
 
 /** Bounds the settings UI enforces, and the store clamps to. */
 export const LANE_PREF_LIMITS = {
@@ -49,6 +57,8 @@ export const DEFAULT_LANE_PREFS: LanePrefs = {
   branchSlugMaxLength: 40,
   prStatus: true,
   lowPriority: false,
+  finishSound: 'chime',
+  finishSoundAlways: false,
 }
 
 /**
@@ -74,6 +84,10 @@ export function normalizeLanePrefs(input: Partial<LanePrefs> | undefined): LaneP
     ),
     prStatus: Boolean(merged.prStatus),
     lowPriority: merged.lowPriority === true,
+    finishSound: FINISH_SOUNDS.includes(merged.finishSound)
+      ? merged.finishSound
+      : DEFAULT_LANE_PREFS.finishSound,
+    finishSoundAlways: merged.finishSoundAlways === true,
   }
 }
 
