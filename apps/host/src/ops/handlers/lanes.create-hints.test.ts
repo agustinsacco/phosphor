@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
@@ -44,6 +45,7 @@ afterEach(() => {
   service.close()
   f.cleanup()
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
 })
 
 function ok(r: OpsRunResult) {
@@ -83,10 +85,65 @@ it('names the registered folders, not --fresh, when the folder is unknown', asyn
   expect(status.text).not.toContain('--fresh')
 })
 
-it('refuses --fresh without a worktree on its own', async () => {
-  const { status } = await create({ folder: repo().id, fresh: true })
-  expect(status.text).toContain('--fresh needs --worktree <branch>.')
+function seedGit(...branches: string[]) {
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
+  vi.stubEnv('GIT_CONFIG_GLOBAL', '/dev/null')
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repo().path })
+  git('init', '-q', '-b', 'main')
+  git(
+    '-c',
+    'user.name=Fixture',
+    '-c',
+    'user.email=fixture@example.com',
+    'commit',
+    '-qm',
+    'seed',
+    '--allow-empty',
+  )
+  for (const branch of branches) git('branch', branch)
+}
+
+it('names a fresh worktree from the first prompt and retries a taken branch like the composer', async () => {
+  seedGit('phosphor/fix-the-cafe-composer')
+  const prompt = 'Fix the café composer'
+  const { status } = await create({ folder: repo().id, fresh: true, prompt })
+  expect(status.data).toMatchObject({ state: 'done' })
+  expect(f.store.listLanes()).toContainEqual(
+    expect.objectContaining({
+      worktree: true,
+      branch: 'phosphor/fix-the-cafe-composer-2',
+      cwd: join(repo().path, '.phosphor', 'worktrees', 'phosphor-fix-the-cafe-composer-2'),
+    }),
+  )
+  expect(f.command).toHaveBeenCalledWith(
+    'new-session',
+    expect.objectContaining({ type: 'prompt', message: prompt }),
+  )
 })
+
+it('does not retry with a new name when the caller chose an exact fresh branch', async () => {
+  seedGit('explicit-branch')
+  const { status } = await create({
+    folder: repo().id,
+    fresh: true,
+    worktree: 'explicit-branch',
+    prompt: 'Fix the café composer',
+  })
+  expect(status.data).toMatchObject({ state: 'failed' })
+  expect(status.text).toContain('lane.create: unavailable.')
+  expect(f.sent.map(({ receipt }) => receipt)).toContainEqual(
+    expect.objectContaining({ status: 'rejected', code: 'branch-exists' }),
+  )
+  expect(f.ports.sessions.start).not.toHaveBeenCalled()
+})
+
+it.each([{}, { name: 'A named lane', prompt: 'A task' }])(
+  'refuses --fresh without a branch or an unnamed prompt (%j)',
+  async (args) => {
+    const { status } = await create({ folder: repo().id, fresh: true, ...args })
+    expect(status.text).toContain('--fresh needs --worktree <branch>')
+  },
+)
 
 it('says to add a provider when a bare model ID fails to start', async () => {
   vi.mocked(f.ports.sessions.start).mockRejectedValueOnce(new Error('unknown model'))
