@@ -77,7 +77,7 @@ layouts the navigation is a column beside the open section, with Send feedback p
 to its bottom. There **Configure** is a label with the machine selector on its own row
 under it, as wide as the column, so the whole machine name shows; a name longer than
 that is cut with an ellipsis and its full text is the selector's tooltip. Desktop's
-Settings dialog is up to 1200px wide and never wider than 94% of the window. The compact
+Settings dialog is up to 1040px wide and never wider than 94% of the window. The compact
 shell (the PWA and the phone app, by `formFactor`, whatever the width) keeps the selector
 inline in its strip, capped so the machine sections stay on screen.
 
