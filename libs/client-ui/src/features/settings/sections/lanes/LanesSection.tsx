@@ -67,32 +67,7 @@ export function LanesSection(): React.JSX.Element {
         </Row>
       </div>
 
-      <SectionTitle small>Sounds</SectionTitle>
-      <div className="border-border bg-surface mb-2 rounded-lg border px-4">
-        <Row
-          title="Finish sound"
-          description="Plays when a lane finishes, stops with an error or needs your input. Picking a sound plays it."
-        >
-          <Segmented
-            value={lanes.finishSound}
-            options={FINISH_SOUND_OPTIONS}
-            onChange={(finishSound) => {
-              setLanePrefs({ finishSound })
-              playFinishSound(finishSound, 'done', { force: true })
-            }}
-          />
-        </Row>
-        <Row
-          title="Sound for the lane on screen"
-          description="Also play it when you are watching the lane. Off plays it only for lanes you are not looking at."
-        >
-          <Toggle
-            on={lanes.finishSoundAlways}
-            disabled={lanes.finishSound === 'off'}
-            onChange={(on) => setLanePrefs({ finishSoundAlways: on })}
-          />
-        </Row>
-      </div>
+      <FinishSoundRows />
 
       <SectionTitle small>New lanes</SectionTitle>
       <div className="border-border bg-surface mb-2 rounded-lg border px-4">
@@ -137,5 +112,41 @@ export function LanesSection(): React.JSX.Element {
         </Row>
       </div>
     </div>
+  )
+}
+
+/** Settings → Lanes → Sounds: the sound a lane makes when it finishes. Picking one plays it. */
+function FinishSoundRows(): React.JSX.Element {
+  const lanes = useLanePrefsStore((s) => s.lanes)
+  const setLanePrefs = useLanePrefsStore((s) => s.setLanePrefs)
+  return (
+    <>
+      <SectionTitle small>Sounds</SectionTitle>
+      <div className="border-border bg-surface mb-2 rounded-lg border px-4">
+        <Row
+          title="Finish sound"
+          description="Plays when a lane finishes, stops with an error or needs your input. Picking a sound plays it."
+        >
+          <Segmented
+            value={lanes.finishSound}
+            options={FINISH_SOUND_OPTIONS}
+            onChange={(finishSound) => {
+              setLanePrefs({ finishSound })
+              playFinishSound(finishSound, 'done', { force: true })
+            }}
+          />
+        </Row>
+        <Row
+          title="Sound for the lane on screen"
+          description="Also play it when you are watching the lane. Off plays it only for lanes you are not looking at."
+        >
+          <Toggle
+            on={lanes.finishSoundAlways}
+            disabled={lanes.finishSound === 'off'}
+            onChange={(on) => setLanePrefs({ finishSoundAlways: on })}
+          />
+        </Row>
+      </div>
+    </>
   )
 }
