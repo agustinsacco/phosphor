@@ -57,7 +57,7 @@ function handler(env: Record<string, string> = {}, secrets: string[] = []) {
             },
           }
         : {}),
-    } as OpHandlerContext)
+    } as unknown as OpHandlerContext)
 }
 
 it('answers a non-zero exit as data with both streams, and audits only the outcome', async () => {
