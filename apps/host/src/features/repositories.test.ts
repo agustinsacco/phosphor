@@ -2,6 +2,7 @@ import { mkdtemp, mkdir, writeFile, readFile, rm, symlink, stat, realpath } from
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
+import { readOwnerFolders, writeOwnerFolders } from '../config/folders-file'
 import { openStore, type HostStore } from '../lanes/store'
 import { createRepositories, homeDirectory } from './repositories'
 import * as fs from 'node:fs/promises'
@@ -344,3 +345,42 @@ it('runs other folder-record writers in the same queue as folder changes', async
   await Promise.all([first, add])
   expect(order).toEqual(['sandbox', 'add'])
 })
+
+it.each([true, false])(
+  'removes a folder that only the owner folders file lists (local: %s)',
+  async (local) => {
+    // The shape a Mac Host has after Desktop moved its folders to the service:
+    // the config lists none, and folders.json lists every folder.
+    const config = JSON.parse(await readFile(configPath, 'utf8')) as Record<string, unknown>
+    await writeFile(configPath, JSON.stringify({ ...config, repositories: [] }), { mode: 0o600 })
+    const original = join(home, 'original')
+    const projects = join(home, 'Projects')
+    writeOwnerFolders(home, process.getuid?.(), {
+      version: 1,
+      items: [
+        { path: original, name: 'original', order: 0 },
+        { path: projects, name: 'Projects', order: 1 },
+      ],
+    })
+    store.syncRepositories([original, projects])
+    const owned = createRepositories({
+      home,
+      configPath,
+      uid: process.getuid?.(),
+      store,
+      local,
+      live: () => false,
+      changed,
+    })
+    const id = store.listRepositories().find((r) => r.path === projects)?.id
+    if (!id) throw new Error('fixture')
+    expect(
+      await owned.execute({ type: 'host.repositories.remove', repositoryId: id }, () => true),
+    ).toEqual({ ok: true })
+    expect(store.listRepositories().map((r) => r.path)).toEqual([original])
+    expect(readOwnerFolders(home, process.getuid?.())?.items).toEqual([
+      { path: original, name: 'original', order: 0 },
+    ])
+    expect(JSON.parse(await readFile(configPath, 'utf8')).repositories).toEqual([])
+  },
+)
