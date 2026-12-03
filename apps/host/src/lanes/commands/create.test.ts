@@ -201,6 +201,28 @@ describe('runCreation releases the hold on every path', () => {
     ])
   })
 
+  it('keeps one Git preparation budget across automatic branch retries', async () => {
+    const prepare = vi.mocked(folders.prepareLaneFolder)
+    prepare.mockImplementationOnce(() => {
+      vi.advanceTimersByTime(1000)
+      return Promise.reject(new folders.LaneFolderError('taken', 'branch-exists'))
+    })
+    const current = job()
+    current.client = { ...current.client, freshWorktreePrompt: 'Write a handoff' }
+    expect(
+      await runCreation(createCommandState(), f.ports, current, {
+        op: op(),
+        root: f.lane.cwd,
+        creation: {},
+        execute: noJobs,
+      }),
+    ).toMatchObject({ kind: 'created' })
+    const deadlines = prepare.mock.calls.map(([input]) => input.deadline)
+    expect(deadlines).toHaveLength(2)
+    expect(deadlines[0]).toEqual(expect.any(Number))
+    expect(deadlines[1]).toBe(deadlines[0])
+  })
+
   it('never holds when the start or the store fails before a row exists', async () => {
     vi.mocked(f.ports.sessions.start).mockRejectedValueOnce(new Error('start failed'))
     const started = await run()
