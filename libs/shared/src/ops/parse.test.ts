@@ -144,6 +144,24 @@ it('maps separate tool fields without parsing or truncating the content', () => 
   })
 })
 
+it('maps a lane create’s separate tool content to the legacy prompt argument', () => {
+  const argv = ['lane', 'create', '--host', 'Destination', '--folder', 'project']
+  const prompt = 'Long first line\n' + 'é'.repeat(5000)
+  expect(parseOpArgv(argv, undefined, { content: prompt })).toMatchObject({
+    ok: true,
+    op: 'lane.create',
+    args: { folder: 'project', prompt },
+    hosts: ['Destination'],
+  })
+  expect(
+    parseOpArgv([...argv, '--prompt', 'another task'], undefined, { content: prompt }),
+  ).toMatchObject({ ok: false, error: 'Duplicate argument: prompt.' })
+  expect(parseOpArgv(argv, undefined, { content: 'x'.repeat(32001) })).toMatchObject({
+    ok: false,
+    error: expect.stringContaining('32000'),
+  })
+})
+
 it.each(
   [
     [],
