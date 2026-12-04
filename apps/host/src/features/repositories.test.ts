@@ -441,3 +441,30 @@ it('keeps the owner order when a local service also lists a folder in the config
   expect(await configured()).toEqual([join(home, 'e'), join(home, 'd')])
   expect(store.listRepositories().map((r) => r.name)).toEqual(['e', 'a', 'd', 'b', 'c'])
 })
+
+it('publishes the requested order when a folder the config lists is offline', async () => {
+  const { owned, idOf, configured } = await ownerOnly(true, ['a', 'b'])
+  for (const path of ['d', 'e', 'f']) {
+    await mkdir(join(home, path))
+    expect((await owned.execute({ type: 'host.repositories.add', path }, () => true)).ok).toBe(true)
+  }
+  await rm(join(home, 'e'), { recursive: true })
+  store.syncRepositories(['a', 'b', 'd', 'f'].map((n) => join(home, n)))
+  const repositoryIds = ['d', 'f', 'a', 'b'].map(idOf)
+  expect(
+    await owned.execute({ type: 'host.repositories.order', repositoryIds }, () => true),
+  ).toEqual({ ok: true })
+  expect(store.listRepositories().map((r) => r.name)).toEqual(['d', 'f', 'a', 'b'])
+  expect(await configured()).toEqual(['d', 'f', 'e'].map((n) => join(home, n)))
+})
+
+it('refuses to add a folder the owner folders file lists while it is offline', async () => {
+  const { owned } = await ownerOnly(true, ['original', 'Projects'])
+  const projects = join(home, 'Projects')
+  await rm(projects, { recursive: true })
+  store.syncRepositories([join(home, 'original')])
+  await mkdir(projects)
+  expect(
+    await owned.execute({ type: 'host.repositories.add', path: 'Projects' }, () => true),
+  ).toEqual({ ok: false, code: 'conflict' })
+})
