@@ -317,8 +317,11 @@ it('precomputes a reduced-motion layout and uses zero-duration focus, fit and zo
 })
 
 it('stops idle frames after cooling and camera motion, and wakes for input, drag and data updates', async () => {
-  await render()
+  // Faked before the mount: the hold deadline is then taken from the same clock
+  // the test advances. Mounted first, it is taken from the real one, and only a
+  // fast machine still reaches the pause inside the advance below.
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  await render()
   setting<() => void>('onEngineStop')()
   vi.advanceTimersByTime(10000)
   expect(graph.pauseAnimation).toHaveBeenCalled()
@@ -497,8 +500,9 @@ it('refits with the measured pane shape, not the camera aspect the library has y
 })
 
 it('keeps drawing after a resize until the library has applied the new canvas size', async () => {
-  await render()
+  // Faked before the mount, as above.
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  await render()
   setting<() => void>('onEngineStop')()
   vi.advanceTimersByTime(10000)
   graph.pauseAnimation.mockClear()
