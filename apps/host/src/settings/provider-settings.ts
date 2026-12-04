@@ -89,6 +89,7 @@ export async function readProviderSettings(
       mode: accounts.prefs.mode,
       pinnedId: accounts.prefs.pinnedId,
       authenticating: options.authenticating(),
+      startAccount: true,
       accounts: accountViews(state, accounts),
     },
   }

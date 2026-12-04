@@ -74,6 +74,20 @@ it('reads automatic naming at each call, so the next lane sees a saved change', 
   expect(read()).toBe(true)
 })
 
+it('allows checkpoints only for exact named transcripts and fails closed on damaged config', async () => {
+  const started = JSON.parse(config()) as Parameters<typeof hostLivePolicy>[1]
+  const { checkpointEnabled } = hostLivePolicy(configPath, started)
+  const file = '/lanes/work.jsonl'
+  expect(checkpointEnabled(file)).toBe(false)
+  await writeFile(configPath, config({ quotaCheckpointSessions: [file] }), { mode: 0o600 })
+  expect(checkpointEnabled(file)).toBe(true)
+  expect(checkpointEnabled('/other/work.jsonl')).toBe(false)
+  await writeFile(configPath, config({ quotaCheckpointSessions: [file, '../other.jsonl'] }))
+  expect(checkpointEnabled(file)).toBe(false)
+  await writeFile(configPath, '{')
+  expect(checkpointEnabled(file)).toBe(false)
+})
+
 it('reads lane priority at each lane start, off when absent or never valid', async () => {
   await writeFile(configPath, config(), { mode: 0o600 })
   const started = JSON.parse(config()) as Parameters<typeof hostLivePolicy>[1]

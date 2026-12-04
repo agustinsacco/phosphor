@@ -34,6 +34,8 @@ export interface PlanUsageWindow {
   label: string
   /** Derived from Claude's label or Codex's window duration. */
   kind: 'five_hour' | 'weekly' | 'weekly_model' | 'other'
+  /** Present for a named Codex meter, never inferred from the lane model. */
+  limit?: { id: string | null; name: string }
   /** Percentage of the window consumed. */
   percentUsed: number
   /** When the window resets, Unix ms; null when the reset didn't parse. */

@@ -3,6 +3,7 @@ import type { AgentDirectivePrefs, ClaudeRoutingMode, ClaudeUsageSnapshot } from
 import type { GlobalInstructions } from './global-instructions'
 import type { ThinkingLevel } from './rpc'
 import type { MachineAgentBehavior } from './machine-agent-behavior'
+import type { RolePreset } from './subagent-presets'
 import type { WebAccessKey } from './web-access'
 import { machineRecord, type MachineClaude, type MachineProvider } from './host-protocol-machine'
 import { MCP_SERVER_NAME, type McpExposure, type McpServerConfig } from './mcp'
@@ -77,6 +78,8 @@ export type MachineSettings = {
     mode: ClaudeRoutingMode
     pinnedId?: string
     authenticating: boolean
+    /** `lane.create` honours `claudeAccountId`. Absent from Hosts that predate it. */
+    startAccount?: true
   }
   connectors?: {
     servers: {
@@ -117,6 +120,7 @@ export type MachineSettings = {
      * pi-web-access's provider keys in the Host's `web-search.json`: which are
      * configured, by name. Values never leave the Host. Absent from Hosts that predate it.
      */
+    rolePresets?: true
     webAccess?: { configured: WebAccessKey[]; exists: boolean; malformed: boolean }
   }
   /** pi's global context file in the Host's agent directory; `revision` is the file's. */
@@ -136,6 +140,7 @@ export type MachineSettings = {
   }
 }
 export type MachineSettingsChange =
+  | { type: 'subagents.preset'; preset: RolePreset }
   | { type: 'claude.routing'; mode: ClaudeRoutingMode; pinnedId?: string }
   | { type: 'claude.remove'; accountId: string }
   | { type: 'claude.reorder'; ids: string[] }

@@ -75,6 +75,11 @@ export type LaneOp =
       readonly provider?: string
       readonly model?: string
       readonly thinkingLevel?: string
+      /**
+       * Start on this Claude account, once. Sent only to a Host whose providers
+       * settings carry `startAccount`: an older Host drops unknown fields.
+       */
+      readonly claudeAccountId?: string
     }
   | { readonly type: 'claude.account'; readonly accountId: string }
   | { readonly type: 'lane.resume' }

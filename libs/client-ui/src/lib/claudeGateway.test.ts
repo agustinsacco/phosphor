@@ -62,6 +62,24 @@ describe('moveTargets', () => {
     expect(targets.map((t) => t.id)).toEqual(['c'])
   })
 
+  it('shows each destination’s own cached windows without treating a stale reading as a hold', () => {
+    const usage = {
+      fetchedAt: NOW - 120_000,
+      stale: true,
+      contributing: null,
+      windows: [
+        {
+          kind: 'weekly_model' as const,
+          label: 'Current week (Fable)',
+          percentUsed: 98,
+          resetsAt: NOW + 60_000,
+        },
+      ],
+    }
+    const [target] = moveTargets([view('source'), view('reserve', { usage })], 'source', NOW)
+    expect(target).toMatchObject({ id: 'reserve', held: false, usage })
+  })
+
   it('treats an expired cooldown as free', () => {
     const [target] = moveTargets([view('a'), view('b', { cooldownUntil: NOW - 1 })], 'a', NOW)
     expect(target?.held).toBe(false)

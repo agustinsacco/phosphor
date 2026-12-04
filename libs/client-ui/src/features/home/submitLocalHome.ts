@@ -13,6 +13,7 @@ export async function submitLocalHome(
   message: string,
   images: PendingAttachment[],
   swarm: boolean,
+  claudeAccountId?: string,
 ): Promise<void> {
   const prompt = composePrompt(message, images)
   const sent = toImageContents(images)
@@ -27,6 +28,7 @@ export async function submitLocalHome(
       prompt,
       images: sent,
       swarm,
+      ...(claudeAccountId ? { claudeAccountId } : {}),
       nav,
       onPhase: (next) => useStartingChatStore.getState().setPhase(next),
       onWarning: (reason) => useExtensionUiStore.getState().pushToast(reason, 'warning'),

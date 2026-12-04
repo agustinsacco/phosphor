@@ -18,6 +18,7 @@ import { isReservedPath } from './reserved-lanes'
 import type { Delivery, RuntimeState } from './runtime-state'
 import { hostSpawnContributions } from './contributions'
 import { HOST_PID_ENV } from '../update/host-pid'
+import { hostClaudeUsageReader } from '../providers/accounts'
 
 const ignore: Delivery = () => {}
 /** The extension UI requests that wait for an answer. */
@@ -29,28 +30,35 @@ const NO_ROUTINES = {
   cancel: async () => {},
 }
 
+/** The parser resolves this first. A reserved folder belongs only to its own lane. */
+const resolveWorkspace =
+  (state: RuntimeState): Parameters<typeof createSessionStartup>[0]['resolveWorkspace'] =>
+  (workspace, { reserved }) => {
+    const real = realpathSync.native(workspace)
+    if (reserved) {
+      if (state.reserved.includes(reserved) && real === reserved.folder) return real
+      throw new Error('the folder is not this reserved lane’s')
+    }
+    if (!isReservedPath(state, real) && state.roots.some((root) => isInside(root, real)))
+      return real
+    throw new Error('the folder is outside the configured repositories')
+  }
+
 /** `laneReload` is for a caller that reloads lanes on config changes; the Host binds none yet. */
 export function wireRuntimeStartup(
   state: RuntimeState,
   laneReload?: Pick<LaneReload, 'capture' | 'track'>,
 ) {
-  const { machine, options, roots, machineContext, registry, budget, agentDir, accounts } = state
+  const { machine, options, machineContext, registry, budget, agentDir, accounts } = state
   return createSessionStartup({
     registry,
-    log: machine.log.write,
-    // The parser resolved it already. This holds for a caller that skipped it, too. A reserved
-    // folder belongs only to its own lane's spawn.
-    resolveWorkspace: (workspace, { reserved }) => {
-      const real = realpathSync.native(workspace)
-      if (reserved) {
-        if (state.reserved.includes(reserved) && real === reserved.folder) return real
-        throw new Error('the folder is not this reserved lane’s')
-      }
-      if (isReservedPath(state, real))
-        throw new Error('the folder is outside the configured repositories')
-      if (roots.some((root) => isInside(root, real))) return real
-      throw new Error('the folder is outside the configured repositories')
+    checkpoint: options.checkpoint,
+    usageReaders: {
+      codex: state.codexUsage,
+      claude: hostClaudeUsageReader(options.claudeAccounts),
     },
+    log: machine.log.write,
+    resolveWorkspace: resolveWorkspace(state),
     launch: () =>
       prepareSessionLaunch({
         resolveExecutable: async () => ({ stub: false, ...machine.pi }),

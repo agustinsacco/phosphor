@@ -31,6 +31,9 @@ export interface HostConfigV1 {
   autoNameLanes?: boolean
   /** New lanes start at a lower CPU priority. Absent is off. Read at each lane start. */
   lowPriorityLanes?: boolean
+  quotaCheckpointSessions?: string[]
+  /** After a checkpoint settles, move the lane to another eligible Claude account. Absent is off. */
+  quotaHandoff?: boolean
   contextBudget?: string
   contextFiles?: ContextFilePrefs
   /** The generated blocks lanes get at start; an absent key is on. Read at each lane start. */
@@ -61,7 +64,7 @@ export type ConfigValidation =
 /** The HostHello identifier pattern, so a configured id is always presentable. */
 export const HOST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/
 const NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/
-const LIMITS = { repositories: 64, pass: 64, path: 32 }
+const LIMITS = { repositories: 64, pass: 64, path: 32, quotaCheckpointSessions: 64 }
 const KEYS = {
   root: [
     'version',
@@ -73,6 +76,8 @@ const KEYS = {
     'contextFiles',
     'autoNameLanes',
     'lowPriorityLanes',
+    'quotaCheckpointSessions',
+    'quotaHandoff',
     'agentDirectives',
     'agentDirectivesByProject',
     'allowRepositoryChanges',
@@ -115,14 +120,28 @@ export function resolveHostId(config: Pick<HostConfigV1, 'hostId'>, hostname: st
   return id || 'host'
 }
 
+function checkpointErrors(files: unknown): ConfigError[] {
+  if (files === undefined) return []
+  const key = 'quotaCheckpointSessions'
+  const max = LIMITS.quotaCheckpointSessions
+  if (!Array.isArray(files) || files.length > max)
+    return [{ pointer: pointer(key), message: `must be a list of up to ${max} session paths` }]
+  return files.flatMap((file: unknown, index) =>
+    isPinnedPath(file) && file.endsWith('.jsonl')
+      ? []
+      : [{ pointer: pointer(key, index), message: 'must be an absolute, normalized .jsonl path' }],
+  )
+}
+
 /** The lane policy switches: automatic naming and the directive blocks. */
 function policyErrors(config: Record<string, unknown>): ConfigError[] {
   const errors: ConfigError[] =
     config.autoNameLanes !== undefined && typeof config.autoNameLanes !== 'boolean'
       ? [{ pointer: '/autoNameLanes', message: 'must be a boolean' }]
       : []
-  if (config.lowPriorityLanes !== undefined && typeof config.lowPriorityLanes !== 'boolean')
-    errors.push({ pointer: '/lowPriorityLanes', message: 'must be a boolean' })
+  for (const key of ['lowPriorityLanes', 'quotaHandoff'])
+    if (config[key] !== undefined && typeof config[key] !== 'boolean')
+      errors.push({ pointer: `/${key}`, message: 'must be a boolean' })
   if (config.contextFiles !== undefined && !isContextFilePrefs(config.contextFiles))
     errors.push({
       pointer: '/contextFiles',
@@ -201,7 +220,7 @@ export function validateHostConfig(value: unknown): ConfigValidation {
     else path(repository, pointer('repositories', index))
   })
 
-  errors.push(...policyErrors(value))
+  errors.push(...policyErrors(value), ...checkpointErrors(value.quotaCheckpointSessions))
   if (
     value.allowRepositoryChanges !== undefined &&
     typeof value.allowRepositoryChanges !== 'boolean'

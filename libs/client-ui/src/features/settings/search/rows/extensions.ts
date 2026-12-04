@@ -31,6 +31,14 @@ export const SUBAGENTS_ROWS: SettingEntry[] = [
   ...section('subagents', ['Context and permissions', 'fresh fork sandbox safety tools']),
   ...section(
     'subagents',
+    ['Role presets', 'delegate preset models opus fable sol astra'],
+    [
+      ['Role', 'worker implementation oracle reasoning scout recon'],
+      ['Thinking', 'low medium high effort'],
+    ],
+  ),
+  ...section(
+    'subagents',
     ['Configuration sources', 'settings json overrides runtime timeout concurrency'],
     [
       ['Pi settings', 'defaultModel defaultProvider agentOverrides'],

@@ -52,9 +52,9 @@ export function namedProvider(provider: string | undefined): string | undefined 
   return provider !== undefined && !NATIVE_PROVIDERS.has(provider) ? provider : undefined
 }
 
-const CHIP_CLASS = 'h-8 px-2 text-base transition-colors'
+export const CHIP_CLASS = 'h-8 px-2 text-base transition-colors'
 
-function chipTone(active: boolean): string {
+export function chipTone(active: boolean): string {
   return active
     ? 'bg-bg-secondary text-text'
     : 'text-text-secondary hover:bg-bg-secondary hover:text-text'

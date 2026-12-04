@@ -99,6 +99,13 @@ it('prepares, starts, stores with the creator, then attaches', async () => {
   expect(sessions.attach).toHaveBeenCalledWith(lane.laneId, 'session')
   expect(undo).not.toHaveBeenCalled()
 })
+it('starts on the one-time Claude account the create named', async () => {
+  const op = { ...input.op, claudeAccountId: 'default' }
+  await createLane(ports(), { ...input, op })
+  expect(sessions.start).toHaveBeenCalledWith(
+    expect.objectContaining({ claudeAccountId: 'default' }),
+  )
+})
 it.each(['folder', 'start', 'ensure', 'attach'])(
   'cleans up after %s failure and preserves the original error',
   async (step) => {

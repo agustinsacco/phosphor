@@ -14,22 +14,47 @@ const resetTime = (value: unknown): number | null =>
 
 /** OpenAI's Codex client uses this same read-only endpoint. Do not infer a
  * window's duration from primary/secondary: some plans have only a weekly primary. */
-export function parseCodexUsage(value: unknown, now = Date.now()): CodexUsageResult {
-  const data = record(value)
-  const limits = record(data.rate_limit)
-  const windows: PlanUsageWindow[] = []
+function appendWindows(
+  windows: PlanUsageWindow[],
+  value: unknown,
+  limit?: PlanUsageWindow['limit'],
+): void {
+  const limits = record(value)
   for (const key of ['primary_window', 'secondary_window']) {
     const w = record(limits[key])
     const seconds = w.limit_window_seconds
     if (!finite(w.used_percent) || w.used_percent < 0 || w.used_percent > 100) continue
     if (!finite(seconds) || seconds <= 0) continue
     const kind = seconds === 18_000 ? 'five_hour' : seconds === 604_800 ? 'weekly' : 'other'
+    const duration = kind === 'weekly' ? 'Weekly' : `${seconds / 3600}-hour`
     windows.push({
-      label: kind === 'weekly' ? 'Weekly' : `${seconds / 3600}-hour`,
+      label: limit ? `${limit.name} · ${duration}` : duration,
+      ...(limit && { limit }),
       kind,
       percentUsed: w.used_percent,
       resetsAt: resetTime(w.reset_at),
     })
+  }
+}
+
+/** Only forward the two display fields; never the raw upstream bucket. */
+function meterText(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const text = value.trim()
+  return text.length > 0 && text.length <= 160 && !/\p{Cc}/u.test(text) ? text : null
+}
+
+export function parseCodexUsage(value: unknown, now = Date.now()): CodexUsageResult {
+  const data = record(value)
+  const windows: PlanUsageWindow[] = []
+  appendWindows(windows, data.rate_limit)
+  if (Array.isArray(data.additional_rate_limits)) {
+    for (const raw of data.additional_rate_limits) {
+      const bucket = record(raw)
+      const id = meterText(bucket.metered_feature)
+      const name = meterText(bucket.limit_name) ?? id
+      if (name) appendWindows(windows, bucket.rate_limit, { id, name })
+    }
   }
   const individual = record(record(data.spend_control).individual_limit)
   const amount = (value: unknown): number | null => {

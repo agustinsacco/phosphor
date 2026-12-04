@@ -9,11 +9,12 @@
  */
 import { activeHold } from '@shared/claude-session-account'
 import type { MachineAccount } from '@shared/machine-settings'
-import type { ClaudeAccountView } from '@shared/models'
+import type { ClaudeAccountView, ClaudeUsageSnapshot } from '@shared/models'
 
 export interface MoveTarget {
   id: string
   label: string
+  usage?: Pick<ClaudeUsageSnapshot, 'windows' | 'fetchedAt' | 'stale'>
   /** Held back from NEW sessions — still selectable, because a hold is advisory. */
   held: boolean
 }
@@ -22,6 +23,7 @@ export interface MoveTarget {
 export interface MoveCandidate {
   id: string
   label: string
+  usage?: MoveTarget['usage'] | null
   /** `null`: the sign-in could not be checked, which is not "signed out". */
   signedIn: boolean | null
   cooldownUntil: number | null
@@ -48,6 +50,7 @@ export function moveTargets(
       id: account.id,
       label: account.label,
       held: activeHold(account.cooldownUntil, nowMs) !== null,
+      ...(account.usage ? { usage: account.usage } : {}),
     }))
     .sort((a, b) => Number(a.held) - Number(b.held))
 }
@@ -57,6 +60,7 @@ export const viewCandidate = (view: ClaudeAccountView): MoveCandidate => ({
   id: view.account.id,
   label: view.auth.email ?? view.account.email ?? view.account.label,
   signedIn: view.auth.loggedIn ?? null,
+  ...(view.usage ? { usage: view.usage } : {}),
   cooldownUntil: view.cooldownUntil,
 })
 
@@ -65,6 +69,7 @@ export const machineCandidate = (account: MachineAccount): MoveCandidate => ({
   id: account.id,
   label: account.email ?? account.label,
   signedIn: account.loggedIn,
+  ...(account.usage ? { usage: account.usage } : {}),
   cooldownUntil: account.cooldownUntil,
 })
 

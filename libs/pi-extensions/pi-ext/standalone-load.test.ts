@@ -84,7 +84,8 @@ describe('standalone extension registration', () => {
           'phosphor-swarm',
         ])
       }
-      if (file === 'lane-reload.ts') expect(registered.commands).toEqual(['phosphor-reload'])
+      if (file === 'lane-reload.ts')
+        expect(registered.commands).toEqual(['phosphor-reload', 'phosphor-liveness'])
     },
   )
 

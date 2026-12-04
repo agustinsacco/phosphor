@@ -55,7 +55,14 @@ export function parseResources(
     })
   }
   const webAccess = parseWebAccess(r.webAccess)
-  return { ...base, resources: { packages, ...(webAccess ? { webAccess } : {}) } }
+  return {
+    ...base,
+    resources: {
+      packages,
+      ...(r.rolePresets === true ? { rolePresets: true } : {}),
+      ...(webAccess ? { webAccess } : {}),
+    },
+  }
 }
 /** Names only: anything that is not an allowlisted key name is dropped, as is a bad shape. */
 function parseWebAccess(

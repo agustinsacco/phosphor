@@ -39,6 +39,7 @@ export function usageStroke(percent: number): string {
  * they are, and passes unknown labels through verbatim rather than guessing.
  */
 export function windowTitle(window: ClaudeUsageWindow): string {
+  if (window.limit) return window.label
   switch (window.kind) {
     case 'five_hour':
       return '5-hour window'
@@ -60,6 +61,7 @@ export function windowTitle(window: ClaudeUsageWindow): string {
  * because that is the only thing distinguishing it from the plain weekly one.
  */
 export function windowShortTitle(window: ClaudeUsageWindow): string {
+  if (window.limit) return window.label
   switch (window.kind) {
     case 'five_hour':
       return '5-hour'

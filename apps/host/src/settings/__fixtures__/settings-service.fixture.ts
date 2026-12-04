@@ -38,7 +38,10 @@ export async function settingsServiceFixture(changed?: (change: HostResourceChan
     changed,
     context: { store, home, env: { ...env, TEST_SECRET: 'private-value' }, log: () => {} },
     store,
-    runtime: { accountForSession: () => undefined },
+    runtime: {
+      accountForSession: () => undefined,
+      codexUsage: async () => ({ ok: false, error: 'auth-unavailable' }),
+    },
     configPath,
     env,
     accounts,

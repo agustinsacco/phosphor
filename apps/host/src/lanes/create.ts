@@ -12,6 +12,7 @@ export interface LaneSessions {
     model?: string
     thinkingLevel?: string
     name?: string
+    claudeAccountId?: string
   }): Promise<{ sessionId: string; sessionFile: string | null }>
   attach(laneId: string, sessionId: string): Promise<void>
   stop(sessionId: string): Promise<void>
@@ -65,6 +66,7 @@ async function startInFolder(
       ...(op.model === undefined ? {} : { model: op.model }),
       ...(op.thinkingLevel === undefined ? {} : { thinkingLevel: op.thinkingLevel }),
       ...(op.name === undefined ? {} : { name: op.name }),
+      ...(op.claudeAccountId === undefined ? {} : { claudeAccountId: op.claudeAccountId }),
     })
     sessionId = session.sessionId
     if (ports.closed?.()) throw new Error('lane commands closed')

@@ -14,6 +14,16 @@ export async function prepareProviderAccount(
   stub: boolean,
   runtime: ProviderRuntime,
 ) {
+  const { claudeAccountId } = options
+  if (claudeAccountId !== undefined) {
+    if (stub || options.provider !== 'pi-claude-cli' || options.sessionPath || options.forkFrom)
+      throw new Error('A starting account requires a new Claude lane.')
+    assertClaudeContextProvider(await runtime.packages(options.workspacePath))
+    const account = await runtime.account({ claudeAccountId })
+    if (account?.id !== claudeAccountId)
+      throw new Error('Cannot verify the selected Claude account.')
+    return account
+  }
   // Explicit CLI model/provider options take precedence over a saved transcript.
   const restored =
     !stub && options.sessionPath && !options.provider && !options.model

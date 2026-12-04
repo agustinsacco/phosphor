@@ -4,6 +4,8 @@ import { createLaneCalls } from '../lanes/calls'
 import { createLaneCommands } from '../lanes/commands'
 import { hostLanePausePorts } from '../lanes/pause'
 import { createRuntimeLanes } from '../lanes/runtime-host'
+import { createQuotaHandoff } from '../settings/quota-handoff'
+import { hostClaudeUsageReader } from '../providers/accounts'
 import type { LaneService } from '../lanes/service'
 import type { HostStore } from '../lanes/store'
 import { createHostLog, hostLogDirectory } from '../machine/log'
@@ -84,6 +86,26 @@ function runRepositories(
   })
 }
 
+/** The checkpoint's settled step, once lane moves exist (`settings/quota-handoff.ts`). */
+function bindQuotaHandoff(
+  parts: RunParts,
+  ports: RunMachinePorts,
+  { accounts, runtime, live }: StartedRuntime,
+  move: Parameters<typeof createQuotaHandoff>[0]['move'],
+  log: HostLog,
+): void {
+  parts.quotaHandoff = createQuotaHandoff({
+    enabled: parts.quotaHandoffEnabled ?? (() => false),
+    store: ports.store,
+    accounts,
+    readUsage: hostClaudeUsageReader(accounts),
+    runtime,
+    sessionFor: live.sessionFor,
+    move,
+    log: log.write,
+  })
+}
+
 /** Lane commands over the runtime, with terminals, repositories and machine administration. */
 export function createMachineCommands(
   context: RunContext,
@@ -125,6 +147,7 @@ export function createMachineCommands(
     hide: log.hide,
     log: log.write,
   })
+  bindQuotaHandoff(parts, ports, started, administration.moveClaudeAccount, log)
   const commands = createLaneCommands({
     ...administration,
     leases: started.leases,

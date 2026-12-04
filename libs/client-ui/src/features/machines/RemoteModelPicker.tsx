@@ -2,6 +2,7 @@ import { useCompactPresentation, usePlatform } from '@/platform/Platform'
 import { supportedThinkingLevels } from '@shared/thinking'
 import { useSignInAction } from '@/features/chat/useSignInAction'
 import { StartModelPicker, type StartModelSource } from '@/features/home/StartModelPicker'
+import type { StartAccountSource } from '@/features/home/StartAccountPicker'
 import type { useRemoteModel } from './useRemoteModel'
 
 type HostModelSelection = ReturnType<typeof useRemoteModel>
@@ -9,8 +10,10 @@ type HostModelSelection = ReturnType<typeof useRemoteModel>
 /** A Host's new-lane model picker: its catalogue, with the picks remembered for it. */
 export function RemoteModelPicker({
   selection,
+  account,
 }: {
   selection: HostModelSelection
+  account?: StartAccountSource
 }): React.JSX.Element {
   const signIn = useSignInAction(selection.hostId)
   const compact = useCompactPresentation()
@@ -19,7 +22,7 @@ export function RemoteModelPicker({
   if (compact && !machineSettings)
     source.actions = source.actions.filter((action) => action !== signIn)
   if (compact && !selection.model) source.chip = { ...source.chip, text: 'Model' }
-  return <StartModelPicker source={source} />
+  return <StartModelPicker source={source} {...(account ? { account } : {})} />
 }
 
 /** Sign in goes where the chat's sign-in remedy goes: Settings → Accounts for the Host. */

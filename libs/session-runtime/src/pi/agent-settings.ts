@@ -1,3 +1,8 @@
+import {
+  SUBAGENT_PRESETS,
+  validRolePreset,
+  type RolePreset,
+} from '@phosphor/shared/subagent-presets'
 import { join } from 'node:path'
 import { readJsonFile, type JsonFileRead } from './json-config'
 import { piAgentDir } from './pi-paths'
@@ -58,6 +63,44 @@ export async function readAgentSettings(
     }
   }
   return merged
+}
+
+/** Apply just model and thinking for one role on each supported parent provider. */
+export function applyRolePreset(
+  current: Record<string, unknown>,
+  choice: RolePreset,
+): Record<string, unknown> {
+  if (!validRolePreset(choice))
+    throw new SettingsFailure('bad-request', 'Invalid subagent role preset.')
+  const object = (value: unknown): Record<string, unknown> => {
+    if (value === undefined) return {}
+    if (!machineRecord(value))
+      throw new SettingsFailure(
+        'bad-request',
+        'Invalid subagent settings. Nothing was overwritten.',
+      )
+    return value
+  }
+  const subagents = object(current.subagents)
+  if (subagents.disableBuiltins === true)
+    throw new SettingsFailure('bad-request', 'Built-in roles are disabled. No preset was applied.')
+  const map = { ...object(subagents.agentOverridesByProvider) }
+  const preset = SUBAGENT_PRESETS[choice.role]
+  for (const [provider, id] of [
+    ['pi-claude-cli', preset.claude],
+    ['openai-codex', preset.codex],
+  ] as const) {
+    const roles = object(map[provider])
+    map[provider] = {
+      ...roles,
+      [choice.role]: {
+        ...object(roles[choice.role]),
+        model: id === 'inherit' ? id : provider + '/' + id,
+        thinking: choice.thinking,
+      },
+    }
+  }
+  return { ...current, subagents: { ...subagents, agentOverridesByProvider: map } }
 }
 
 /** pi's settings groups an editor patches field by field. */

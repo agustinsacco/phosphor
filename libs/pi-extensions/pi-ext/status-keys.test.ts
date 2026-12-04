@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { SWARM_COMMAND, SWARM_STATUS_KEY } from './swarm'
-import { LANE_RELOAD_COMMAND, LANE_RELOAD_STATUS_KEY } from './lane-reload'
+import { LANE_LIVENESS_COMMAND, LANE_RELOAD_COMMAND, LANE_RELOAD_STATUS_KEY } from './lane-reload'
 import { HEADROOM_STATUS_KEY } from './headroom'
 import { SNAPSHOT_COMMAND, SNAPSHOT_WIDGET, SNAPSHOT_PREFIX } from './subagent-snapshot'
 import { CONTEXT_FILES_COMMAND } from './context-files'
@@ -35,6 +35,7 @@ const goldenInventory = {
   SNAPSHOT_COMMAND: 'phosphor-save-subagent-snapshot',
   SWARM_COMMAND: 'phosphor-swarm',
   LANE_RELOAD_COMMAND: 'phosphor-reload',
+  LANE_LIVENESS_COMMAND: 'phosphor-liveness',
 } as const
 
 const root = resolve(import.meta.dirname, '../../..')
@@ -72,6 +73,7 @@ describe('status-keys existing wire inventory', () => {
       SNAPSHOT_COMMAND,
       SWARM_COMMAND,
       LANE_RELOAD_COMMAND,
+      LANE_LIVENESS_COMMAND,
     }).toEqual(goldenInventory)
     // The breakdown emitter's key is private to its original entry point.
     expect(source('libs/pi-extensions/pi-ext/context-breakdown.ts')).toContain(

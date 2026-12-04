@@ -282,6 +282,8 @@ export interface RemoteLaneCreate {
   provider?: string
   model?: string
   thinkingLevel?: string
+  /** One-time starting Claude account; only for a Host whose providers carry `startAccount`. */
+  claudeAccountId?: string
 }
 
 /** How far one `hosts:fileDownload` has got, pushed while it runs. */

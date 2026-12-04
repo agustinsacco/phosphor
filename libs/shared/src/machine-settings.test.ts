@@ -148,6 +148,24 @@ describe('machine settings boundaries', () => {
       ).ok,
     ).toBe(false)
   })
+  it('keeps a Host’s starting-account support and drops it for older or malformed Hosts', () => {
+    const read = (extra: Record<string, unknown>) =>
+      parseMachineSettings({
+        section: 'providers',
+        revision,
+        providers: {
+          providers: [],
+          claude: { provider: 'ok', cli: 'ok', auth: 'ok' },
+          accounts: [],
+          mode: 'ordered',
+          authenticating: false,
+          ...extra,
+        },
+      })
+    expect(read({ startAccount: true })?.providers?.startAccount).toBe(true)
+    expect(read({})?.providers).not.toHaveProperty('startAccount')
+    expect(read({ startAccount: 'yes' })).toBeNull()
+  })
   it('never reads credential-bearing npm sources back to the renderer', () => {
     const result = parseMachineSettings({
       section: 'resources',

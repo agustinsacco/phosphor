@@ -12,6 +12,7 @@ import {
 } from './laneRemovalState'
 import { create } from 'zustand'
 import type {
+  CreateSessionOptions,
   GitInfo,
   SessionMeta,
   SessionScanStatus,
@@ -223,6 +224,8 @@ interface SessionsState {
       firstImages?: ImageContent[]
       /** Explicit new-lane draft choice. Never applied to a resume or fork. */
       swarm?: boolean
+      /** One-time starting Claude account for a new lane. */
+      claudeAccountId?: string | undefined
       /**
        * Generate a title for this session once its first message exists.
        * Defaults to true. `startChat` sets it false because it owns naming for
@@ -797,6 +800,21 @@ const edited = (...fields: HydratedField[]): void => {
   for (const field of fields) localEdits[field]++
 }
 
+/** What main is asked to start: the caller's session fields, never its UI options. */
+function createRequest(
+  workspacePath: string,
+  options: Parameters<SessionsState['createSession']>[1] = {},
+): CreateSessionOptions {
+  const { sessionPath, forkFrom, name, claudeAccountId } = options
+  return {
+    workspacePath,
+    sessionPath,
+    forkFrom,
+    name,
+    ...(claudeAccountId ? { claudeAccountId } : {}),
+  }
+}
+
 export const useSessionsStore = create<SessionsState>((set, get) => ({
   activeSessionId: null,
   navSeq: 0,
@@ -955,12 +973,10 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
     /** Is this session still the one the user is waiting for? */
     const claimed = (): boolean => get().navSeq === nav
     try {
-      const info = await window.phosphor.invoke('pi:createSession', {
-        workspacePath: requestedPath,
-        sessionPath: options.sessionPath,
-        forkFrom: options.forkFrom,
-        name: options.name,
-      })
+      const info = await window.phosphor.invoke(
+        'pi:createSession',
+        createRequest(requestedPath, options),
+      )
       const phosphorId = info.sessionId
       if (get().live[phosphorId]) {
         if (claimed()) get().activate(phosphorId)

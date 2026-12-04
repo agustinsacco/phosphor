@@ -3,7 +3,12 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { piAgentDir, webSearchConfigPath } from './pi-paths'
 import { type CatalogueModel } from './model-catalogue'
-import { mergeAgentPatch, type PiAgentSettings } from '@phosphor/session-runtime/pi/agent-settings'
+import { validRolePreset } from '@phosphor/shared/subagent-presets'
+import {
+  applyRolePreset,
+  mergeAgentPatch,
+  type PiAgentSettings,
+} from '@phosphor/session-runtime/pi/agent-settings'
 import { configuredWebAccessKeys, type WebAccessConfigState } from '@phosphor/shared/web-access'
 import { readJsonFile, type JsonFileRead } from '@phosphor/session-runtime/pi/json-config'
 import {
@@ -155,6 +160,14 @@ export async function patchAgentSettings(
   const dir = scope === 'global' ? piAgentDir() : join(workspacePath ?? '', '.pi')
   const fix =
     ' and lose your existing settings — fix it in Settings → Advanced → pi settings.json, then try again.'
+  if (Object.hasOwn(patch, 'subagentRolePreset')) {
+    const preset = patch.subagentRolePreset
+    if (scope !== 'global' || Object.keys(patch).length !== 1 || !validRolePreset(preset))
+      throw new Error('Invalid subagent role preset.')
+    return patchConfigFile(join(dir, 'settings.json'), fix, (current) =>
+      applyRolePreset(current, preset),
+    )
+  }
   await patchConfigFile(join(dir, 'settings.json'), fix, (current) =>
     mergeAgentPatch(current, patch),
   )

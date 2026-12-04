@@ -1,7 +1,9 @@
 import { randomBytes } from 'node:crypto'
 import {
+  LANE_LIVENESS_COMMAND,
   LANE_RELOAD_COMMAND,
   LANE_RELOAD_STATUS_KEY,
+  type LaneLivenessOutcome,
   type LaneReloadOutcome,
 } from '@phosphor/pi-extensions/lane-reload'
 import type { ExtensionUIRequest } from '@shared/rpc'
@@ -51,50 +53,68 @@ function track(
   client.on('exit', () => state.loaded.delete(sessionId))
 }
 
-async function sendReload(
-  log: RuntimeLog,
-  sessionId: string,
+/** Run one of the extension's host-control commands and read its tokened outcome. */
+async function sendLaneCommand<T extends string>(
+  command: string,
   client: ReloadClient,
-): Promise<LaneReloadOutcome> {
+): Promise<T | 'failed'> {
   const token = randomBytes(8).toString('hex')
-  let outcome: LaneReloadOutcome | undefined
+  let outcome: T | undefined
   const onStatus = (request: ExtensionUIRequest): void => {
     if (request.method !== 'setStatus' || request.statusKey !== LANE_RELOAD_STATUS_KEY) return
     try {
       const status = JSON.parse(request.statusText ?? '') as { token?: string; outcome?: string }
-      if (status.token === token) outcome = status.outcome as LaneReloadOutcome
+      if (status.token === token) outcome = status.outcome as T
     } catch {
       // Not ours.
     }
   }
   client.on('extension-ui', onStatus)
-  const started = Date.now()
   try {
     // Answered only once the command handler returns, reload included; the
     // status lines it published arrive on stdout before the answer.
-    const response = await client.request({
-      type: 'prompt',
-      message: `/${LANE_RELOAD_COMMAND} ${token}`,
-    })
-    if (!response.success) outcome = 'failed'
+    const response = await client.request({ type: 'prompt', message: `/${command} ${token}` })
+    if (!response.success) return 'failed'
   } finally {
     client.off('extension-ui', onStatus)
   }
-  const result = outcome ?? 'failed'
-  log('pi', 'lane reload', { sessionId, outcome: result, ms: Date.now() - started })
-  return result
+  return outcome ?? 'failed'
 }
 
 /** An unknown slash command is sent to the model as text, so ask pi for the command first. */
+async function hasCommand(client: ReloadClient, name: string): Promise<boolean | 'failed'> {
+  const commands = await client.request({ type: 'get_commands' })
+  if (!commands.success) return 'failed'
+  return commands.data?.commands.some((c) => c.name === name) === true
+}
+
 async function reloadOnce(
   log: RuntimeLog,
   sessionId: string,
   client: ReloadClient,
 ): Promise<BeforePromptResult> {
-  const commands = await client.request({ type: 'get_commands' })
-  if (!commands.success) return 'failed'
-  if (!commands.data?.commands.some((c) => c.name === LANE_RELOAD_COMMAND)) return 'unsupported'
-  return sendReload(log, sessionId, client)
+  const known = await hasCommand(client, LANE_RELOAD_COMMAND)
+  if (known !== true) return known === false ? 'unsupported' : 'failed'
+  const started = Date.now()
+  const result = await sendLaneCommand<LaneReloadOutcome>(LANE_RELOAD_COMMAND, client)
+  log('pi', 'lane reload', { sessionId, outcome: result, ms: Date.now() - started })
+  return result
+}
+
+/**
+ * Whether stopping this lane now would cut a turn or live sub-agent work, as
+ * pi's own liveness registry says. Anything but `idle` must keep the lane running.
+ */
+export async function probeLaneLiveness(
+  client: ReloadClient,
+): Promise<LaneLivenessOutcome | 'failed' | 'unsupported'> {
+  try {
+    const known = await hasCommand(client, LANE_LIVENESS_COMMAND)
+    if (known !== true) return known === false ? 'unsupported' : 'failed'
+    return await sendLaneCommand<LaneLivenessOutcome>(LANE_LIVENESS_COMMAND, client)
+  } catch {
+    return 'failed'
+  }
 }
 
 async function reloadIfChanged(

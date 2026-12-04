@@ -134,6 +134,22 @@ describe('portable startup', () => {
     await h.registry.disposeAll()
   })
 
+  it('disposes the process rather than accepting a provider fallback for an explicit account', async () => {
+    const h = sessionFixture()
+    vi.mocked(h.runtime.policy.packages).mockResolvedValue([
+      { name: '@saccolabs/pi-claude-cli', version: '0.10.0', installed: true },
+    ])
+    vi.mocked(h.runtime.policy.account).mockResolvedValue({ id: 'default', env: {} })
+    await expect(
+      h.spawn(
+        { workspacePath: '/repo', provider: 'pi-claude-cli', claudeAccountId: 'default' },
+        h.sink,
+      ),
+    ).rejects.toThrow('Pi did not select Claude')
+    expect(h.registry.list()).toEqual([])
+    expect(h.runtime.accounts.remember).not.toHaveBeenCalled()
+  })
+
   it('adds Brain recall to a lane, and starts the lane without it when recall fails', async () => {
     const h = sessionFixture()
     const legacyResources = {

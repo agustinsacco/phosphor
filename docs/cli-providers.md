@@ -110,6 +110,22 @@ Historical native-tool markers may contain only previews; missing historical
 results cannot be recovered from those pi records. New tool calls/results are
 normal pi messages. Legacy markers remain readable for old records.
 
+### Quota checkpoints on a Host
+
+A Host operator can opt in individual saved sessions with `quotaCheckpointSessions` in the Host config. The value is a list of absolute pi session `.jsonl` paths. The default is empty. A fork or another lane in the same folder does not inherit this choice.
+
+For an opted-in interactive Claude lane, the first applicable reading at or above 95% after a tool batch can send one native pi `steer` request. It asks the agent to record completed work, identify uncertain actions, and yield. The request does not stop tools. An agent can ignore it. Phosphor does not retry an uncertain delivery or treat `agent_end` as a safe stop. The Host never takes this action for an unreadable config or a stale reading. Codex usage stays advisory because stock pi does not report the account that billed a turn.
+
+With `quotaHandoff: true` the Host also moves the lane, Claude to Claude, once the checkpoint run settles. Without it, review the transcript after `agent_settled` and switch accounts manually. The automatic move, in order:
+
+1. Skip it if the run was aborted.
+2. Ask pi with `/phosphor-liveness` whether a turn or sub-agent work is live. pi-subagents reports into the same liveness registry `/phosphor-reload` reads. Anything but `idle`, an unknown command, or a new run since the settle leaves the lane where it is.
+3. Pick the first account in routing order that is signed in, not held, and has a reading under 15 minutes old with every window under 80%. A candidate without such a reading is read once, up to three of them. Unknown usage never qualifies.
+4. Post "Moving this lane to …" to the lane, then run the same fenced stop, rebind and resume as **Switch account**. The move checks the switch and the no-new-run condition before and after the stop.
+5. Send one prompt asking the agent to continue from its checkpoint without repeating completed tool calls. It is never retried.
+
+A refusal leaves the lane running on its current account with a notice. A failed move leaves the lane stopped, as a manual move does, and logs `quota.handoff_failed` with a token code. The model, transcript and lane stay the same; nothing crosses providers.
+
 ### One context budget
 
 Interactive sessions share a **context budget** (Settings → Agent → Context
@@ -248,8 +264,25 @@ On a Host it needs lane control, asks for settings access if the client lacks it
 reads the Host's accounts for its targets when opened (and again after the
 reconnect that grant causes, or on Retry), and sends the same `claude.account`
 move. With access already held it also shows This Mac's one-account gate and
-cooldown summary, from a providers read kept a minute per Host connection. Losing lane
+cooldown summary, from a providers read kept a minute per Host connection. Each switch
+target shows its cached usage windows, reset countdowns and reading age. An absent
+reading says “No cached usage”; opening the target list does not start a usage probe. Losing lane
 control while picking hides the list until control returns.
+A new lane can start on a chosen account. When the new-lane composer's model is
+Claude and the machine has two or more signed-in accounts that are not held, an
+account chip appears beside the model chip. It reads **Auto account** until the
+user picks one. Each row shows that account's cached windows, reset countdowns
+and reading age; opening the chip runs no usage probe. The choice belongs to
+the unsent draft, in memory only. It is sent once with the start
+(`CreateSessionOptions.claudeAccountId` on This Mac in-app,
+`lane.create.claudeAccountId` on a Host or This Mac's service) and then
+forgotten. It does not change routing or the pinned account. The start fails if
+that account is unknown, held, unverifiable, or if pi did not select Claude; it
+never falls back to another account. Choosing a non-Claude model drops the
+choice. A Host offers the chip only when the client already holds its
+configuration grant and its providers settings carry `startAccount: true`.
+An older Host drops unknown `lane.create` fields, so without that flag the chip
+stays hidden.
 Its selected account also feeds readiness and `doctor`; inspection never advances
 the routing cursor. Claude CLI default sign-in and a private selected account are
 distinct. Reauthentication runs in a fresh credential slot so running processes
@@ -301,6 +334,22 @@ in `libs/shared/src/subscription-providers.ts`, each id verified against
 Claude logins are a separate set, under Extensions → Claude Code on every machine
 ([settings.md](settings.md#claude-code-pi-claude-cli)), because they are
 config directories, not pi credentials.
+
+### Usage checks during interactive work
+
+After pi reports a completed tool batch (`turn_end` with tool results), the execution
+machine checks a local timestamp for the account that ran the assistant turn. A due
+read runs in the background. Lanes using the same Claude slot, or the one native
+Codex provider slot, share the read. There is no polling while a command is running
+or the lane is idle. Checks do not add a prompt, compact, or change accounts.
+
+The normal interval is five minutes. At 80% used in an applicable window, the
+interval drops to one minute. Stale or failed reads back off to five minutes.
+At a subsequent batch boundary the lane status strip and its model menu show the
+last high reading, including the provider, limiting window and percent used. A
+healthy or unavailable reading clears it. Opening the picker runs no usage probe.
+Fable's weekly limit applies only to Fable; Codex named meters remain visible in
+usage detail but do not trigger a warning without a verified model mapping.
 
 ### Catalog inspection on the Host
 

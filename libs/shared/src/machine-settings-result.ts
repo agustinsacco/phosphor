@@ -128,7 +128,8 @@ function parseProviders(
     !list(p.accounts, 16) ||
     !['specific', 'ordered', 'round-robin'].includes(String(p.mode)) ||
     (p.pinnedId !== undefined && !isMachineAccountId(p.pinnedId)) ||
-    typeof p.authenticating !== 'boolean'
+    typeof p.authenticating !== 'boolean' ||
+    (p.startAccount !== undefined && p.startAccount !== true)
   )
     return null
   const providers = parseMachineProviders(p.providers),
@@ -144,6 +145,7 @@ function parseProviders(
       mode: p.mode as 'specific' | 'ordered' | 'round-robin',
       ...(p.pinnedId ? { pinnedId: p.pinnedId as string } : {}),
       authenticating: p.authenticating,
+      ...(p.startAccount === true ? { startAccount: true as const } : {}),
     },
   }
 }

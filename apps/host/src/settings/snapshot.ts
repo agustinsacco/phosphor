@@ -20,6 +20,7 @@ async function readResources(state: SettingsContext, cwd?: string) {
   const packages = await listPackages(cwd, state.agentDir)
   return {
     resources: {
+      rolePresets: true as const,
       webAccess: readWebAccessSettings(state),
       packages: packages.map((p) => ({
         spec: p.kind === 'npm' && isMachinePackageSpec(p.spec) ? p.spec : 'Source managed on Host',

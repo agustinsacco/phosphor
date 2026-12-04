@@ -1,3 +1,4 @@
+import { validRolePreset } from './subagent-presets'
 import { isContextFilePrefs } from './context-files'
 import { machineRecord } from './host-protocol-machine'
 import { isMcpExposure, MCP_SERVER_NAME } from './mcp'
@@ -189,6 +190,11 @@ function validWebAccessChange(c: Record<string, unknown>, read: Scope): boolean 
 
 export function validSettingsChange(c: Record<string, unknown>, read: Scope): boolean {
   return (
+    (c.type === 'subagents.preset' &&
+      read.section === 'resources' &&
+      !read.repositoryId &&
+      keys(c, ['type', 'preset']) &&
+      validRolePreset(c.preset)) ||
     validClaudeChange(c, read) ||
     validAgentPatch(c, read) ||
     validConnectorChange(c, read) ||

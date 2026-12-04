@@ -86,6 +86,7 @@ function execute(env: Record<string, string>, owner?: (event: OpChannelRequestEv
     remove: vi.fn<HostRuntime['remove']>(),
     list: vi.fn<HostRuntime['list']>().mockReturnValue([]),
     accountForSession: vi.fn<HostRuntime['accountForSession']>(),
+    codexUsage: vi.fn<HostRuntime['codexUsage']>(),
     startRoutine: vi.fn<HostRuntime['startRoutine']>().mockImplementation(async (_, deliver) => {
       bindSessionEvents(
         { sessionId, workspacePath: root, client },

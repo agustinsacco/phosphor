@@ -28,6 +28,9 @@
  */
 
 export const LANE_RELOAD_COMMAND = 'phosphor-reload'
+/** Probe only: whether a stop now would cut a turn or live sub-agent work. Reports on the same key. */
+export const LANE_LIVENESS_COMMAND = 'phosphor-liveness'
+export type LaneLivenessOutcome = 'idle' | 'busy' | 'subagents'
 export const LANE_RELOAD_STATUS_KEY = 'phosphor-reload'
 
 export type LaneReloadOutcome = 'applied' | 'busy' | 'subagents' | 'failed'
@@ -107,7 +110,7 @@ interface LaneReloadApi {
 function report(
   ui: ReloadContext['ui'] | undefined,
   token: string,
-  outcome: LaneReloadOutcome,
+  outcome: LaneReloadOutcome | LaneLivenessOutcome,
 ): void {
   try {
     ui?.setStatus(LANE_RELOAD_STATUS_KEY, JSON.stringify({ token, outcome }))
@@ -139,6 +142,20 @@ export default function laneReload(pi: LaneReloadApi, slots: object = globalThis
           report(ui, token, 'failed')
         }
       }
+    },
+  })
+
+  pi.registerCommand?.(LANE_LIVENESS_COMMAND, {
+    description: 'Host control: report whether this lane has a turn or sub-agent work running',
+    async handler(args, ctx) {
+      const token = args.trim()
+      if (!TOKEN.test(token)) throw new Error('Invalid liveness request.')
+      const outcome: LaneLivenessOutcome = !ctx.isIdle()
+        ? 'busy'
+        : hasLiveWork(registry, ctx.sessionManager.getSessionId())
+          ? 'subagents'
+          : 'idle'
+      report(ctx.ui, token, outcome)
     },
   })
 

@@ -3,7 +3,7 @@ import { setFolderDirective, readDirectiveOverrides } from './folder-directives'
 import { changeAgentConnector } from './connector-settings'
 import { SettingsContext, type MachineSettingsOptions } from './context'
 import { createSettingsFeature } from './feature'
-import { hostCodexUsage, usageAccounts } from '../providers/machine-usage'
+import { usageAccounts } from '../providers/machine-usage'
 import { readAccountSettings } from './provider-settings'
 import { createSettingsSnapshot } from './snapshot'
 
@@ -19,7 +19,7 @@ export function createMachineSettings(options: MachineSettingsOptions) {
     snapshot,
     accountMetadata: readAccountSettings.bind(null, state),
     usageAccounts: usageAccounts.bind(null, options.accounts),
-    codexUsage: hostCodexUsage(options.pi, options.env),
+    codexUsage: options.runtime.codexUsage,
     resourceChanged: options.changed,
     workspace: state.workspace,
     agentDir: state.agentDir,
