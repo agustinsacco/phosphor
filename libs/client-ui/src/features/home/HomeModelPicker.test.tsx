@@ -72,7 +72,7 @@ afterEach(() => {
 
 describe('HomeModelPicker', () => {
   it("shows pi's default model and thinking level", async () => {
-    await draw(<HomeModelPicker />)
+    await draw(<HomeModelPicker draftKey="home:/w" />)
     expect(chip().textContent).toBe('Model One')
     expect(chip().disabled).toBe(false)
     expect(thinkingChip()?.textContent).toBe('High')
@@ -84,7 +84,7 @@ describe('HomeModelPicker', () => {
         ? { defaultProvider: 'p', defaultModel: 7, defaultThinkingLevel: 'extreme' }
         : {},
     )
-    await draw(<HomeModelPicker override={{ provider: 'p', id: 'one' }} />)
+    await draw(<HomeModelPicker draftKey="home:/w" override={{ provider: 'p', id: 'one' }} />)
     expect(chip().textContent).toBe('Model One')
     expect(thinkingChip()?.textContent).toBe('No thinking')
   })
@@ -93,12 +93,12 @@ describe('HomeModelPicker', () => {
     invoke.mockImplementation(async (channel: string) =>
       channel === 'pi:agentSettings' ? { defaultProvider: 'p', defaultModel: 7 } : {},
     )
-    await draw(<HomeModelPicker />)
+    await draw(<HomeModelPicker draftKey="home:/w" />)
     expect(chip().textContent).toBe('Select model')
   })
 
   it("prefers the draft's model over pi's default", async () => {
-    await draw(<HomeModelPicker override={{ provider: 'p', id: 'two' }} />)
+    await draw(<HomeModelPicker draftKey="home:/w" override={{ provider: 'p', id: 'two' }} />)
     expect(chip().textContent).toBe('Model Two')
     // A model without reasoning has one level: no thinking chip.
     expect(thinkingChip()).toBeNull()
@@ -106,7 +106,7 @@ describe('HomeModelPicker', () => {
 
   it("writes a picked model to pi's defaults and tells the draft", async () => {
     const onPick = vi.fn()
-    await draw(<HomeModelPicker onPick={onPick} />)
+    await draw(<HomeModelPicker draftKey="home:/w" onPick={onPick} />)
     act(() => chip().click())
     const row = [...document.querySelectorAll<HTMLElement>('[data-testid="model-row"]')].find((r) =>
       r.textContent?.includes('Model Two'),
@@ -120,7 +120,7 @@ describe('HomeModelPicker', () => {
   })
 
   it("writes a picked thinking level to pi's defaults", async () => {
-    await draw(<HomeModelPicker />)
+    await draw(<HomeModelPicker draftKey="home:/w" />)
     act(() => thinkingChip()!.click())
     const low = [...document.querySelectorAll<HTMLElement>('button')].find(
       (b) => b.textContent === 'Low',
@@ -132,7 +132,7 @@ describe('HomeModelPicker', () => {
 
   it('opens before the catalogue lands and refreshes a cached list in place', async () => {
     catalogue({ status: 'loading', models: [] })
-    await draw(<HomeModelPicker />)
+    await draw(<HomeModelPicker draftKey="home:/w" />)
     act(() => chip().click())
     const list = document.querySelector('[data-testid="model-list"]')
     expect(list?.textContent).toContain('Loading models…')
@@ -155,7 +155,7 @@ describe('HomeModelPicker', () => {
 
   it('names a degraded catalogue and asks pi again when opened', async () => {
     catalogue({ source: 'config', models: [MODELS[1]!] })
-    await draw(<HomeModelPicker />)
+    await draw(<HomeModelPicker draftKey="home:/w" />)
     expect(chip().textContent).toBe('one · pi unreachable')
     act(() => chip().click())
     expect(refresh).toHaveBeenCalledTimes(1)
@@ -164,7 +164,7 @@ describe('HomeModelPicker', () => {
 
   it('warns about a default pi no longer offers', async () => {
     catalogue({ models: [MODELS[1]!] })
-    await draw(<HomeModelPicker />)
+    await draw(<HomeModelPicker draftKey="home:/w" />)
     expect(chip().textContent).toBe('one · unavailable')
     expect(chip().getAttribute('data-tooltip')).toBe("one is not in pi's catalogue")
   })
@@ -177,7 +177,7 @@ describe('HomeModelPicker', () => {
       throw new Error(`${channel} failed`)
     })
     try {
-      await draw(<HomeModelPicker override={{ provider: 'p', id: 'one' }} />)
+      await draw(<HomeModelPicker draftKey="home:/w" override={{ provider: 'p', id: 'one' }} />)
       act(() => chip().click())
       act(() =>
         [...document.querySelectorAll<HTMLElement>('[data-testid="model-row"]')]
@@ -193,13 +193,13 @@ describe('HomeModelPicker', () => {
   })
 
   it('offers no source action while the catalogue has models', async () => {
-    await draw(<HomeModelPicker />)
+    await draw(<HomeModelPicker draftKey="home:/w" />)
     expect(actions()).toEqual([])
   })
 
   it('offers Retry models when the catalogue failed, as a Host does', async () => {
     catalogue({ status: 'error', models: [] })
-    await draw(<HomeModelPicker />)
+    await draw(<HomeModelPicker draftKey="home:/w" />)
     expect(actions().map((b) => b.textContent)).toEqual(['Retry models'])
     act(() => chip().click())
     const list = document.querySelector('[data-testid="model-list"]')!
@@ -218,7 +218,7 @@ describe('HomeModelPicker', () => {
       return channel === 'pi:subscriptionAuth' ? [] : {}
     })
     await act(async () => refreshCatalogue())
-    await draw(<HomeModelPicker />)
+    await draw(<HomeModelPicker draftKey="home:/w" />)
     await act(async () => chip().click())
     const list = document.querySelector('[data-testid="model-list"]')!
     expect(list.textContent).toContain('Could not read models.')
@@ -235,7 +235,7 @@ describe('HomeModelPicker', () => {
     const navigate = vi.fn<(next: Location) => void>()
     await draw(
       <NavigationProvider value={{ location: { to: 'home' } as never, navigate }}>
-        <HomeModelPicker />
+        <HomeModelPicker draftKey="home:/w" />
       </NavigationProvider>,
     )
     expect(actions().map((b) => b.textContent)).toEqual([`Sign in on ${localMachineLabel()}`])

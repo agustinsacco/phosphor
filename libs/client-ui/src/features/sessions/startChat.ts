@@ -65,6 +65,8 @@ export interface StartChatOptions {
   images?: ImageContent[]
   /** Apply this draft's authorization before delivering its first prompt. */
   swarm?: boolean
+  /** One-time starting Claude account; the start fails rather than bill another. */
+  claudeAccountId?: string
   /**
    * Navigation this send belongs to (`claimNav`), taken when the user hit
    * Enter. Everything that would take the screen is checked against it, so a
@@ -92,8 +94,8 @@ export interface StartChatResult {
  * transcript streams in on its own after that, and so does the name.
  */
 export async function startChat(options: StartChatOptions): Promise<StartChatResult> {
-  const { workspacePath, prompt, images, nav, swarm } = options
-  const initial = { firstPrompt: prompt, firstImages: images, nav, swarm }
+  const { workspacePath, prompt, images, nav, swarm, claudeAccountId } = options
+  const initial = { firstPrompt: prompt, firstImages: images, nav, swarm, claudeAccountId }
   /** Is the user still waiting on this send, or have they moved on? */
   const claimed = (): boolean => nav === undefined || useSessionsStore.getState().navSeq === nav
   const startInPlace = async (): Promise<StartChatResult> => {

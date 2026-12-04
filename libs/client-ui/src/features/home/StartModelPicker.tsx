@@ -5,6 +5,7 @@ import { ModelMenu, type ModelMenuEntry } from '@/features/chat/composer/ModelMe
 import { ThinkingMenu, thinkingLabel } from '@/features/chat/composer/ThinkingMenu'
 import { ModelChip, ModelChipSkeleton, ThinkingChip } from '@/features/chat/composer/ModelChip'
 import { ModelActionButtons, type ModelAction } from '@/features/chat/composer/ModelActionButtons'
+import { StartAccountPicker, type StartAccountSource } from './StartAccountPicker'
 import './startModelPicker.css'
 
 /**
@@ -49,7 +50,14 @@ export interface StartModelSource {
  * It grows into the toolbar's free width, so a long model name is not clipped
  * to the chip's floor.
  */
-export function StartModelPicker({ source }: { source: StartModelSource }): React.JSX.Element {
+export function StartModelPicker({
+  source,
+  account,
+}: {
+  source: StartModelSource
+  /** The starting Claude account, where the machine offers a choice. */
+  account?: StartAccountSource
+}): React.JSX.Element {
   const [open, setOpen] = useState<'model' | 'thinking' | null>(null)
   const { chip, levels, current } = source
   const cold = source.loading && source.models.length === 0
@@ -109,6 +117,7 @@ export function StartModelPicker({ source }: { source: StartModelSource }): Reac
           />
         )}
       </div>
+      {account && <StartAccountPicker source={account} />}
       <ModelActionButtons actions={source.actions} />
     </div>
   )

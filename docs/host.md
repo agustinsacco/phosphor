@@ -1609,6 +1609,11 @@ the ref with `git update-ref` against an absent value. An existing or racing ref
 returns `branch-exists`; it never reuses that branch. Older Hosts that ignore the
 additive `fresh` field can reuse an existing branch when no lane or checked-out
 worktree excludes it.
+`lane.create.claudeAccountId` (`default` or an account UUID) starts the new lane
+on that Claude account once. The Host advertises support with
+`providers.startAccount: true` in its providers settings; clients send the field
+only then. The Host refuses the start rather than bill another account
+([cli-providers.md](cli-providers.md#accounts-in-phosphor)).
 The Desktop and PWA [composer's bounded name retries](remote-desktop.md#machine-context-and-lane-creation)
 use its device branch preferences. An unnamed catalog `lane create --fresh on`
 with a prompt but no explicit branch uses the same prompt slug with the default

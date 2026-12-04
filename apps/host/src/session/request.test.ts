@@ -54,6 +54,17 @@ describe('a session request', () => {
     })
   })
 
+  it('takes a one-time Claude account id and refuses any other value without repeating it', async () => {
+    expect(await parse({ repository: repo, claudeAccountId: 'default' })).toEqual({
+      ok: true,
+      options: { workspacePath: repo, claudeAccountId: 'default' },
+    })
+    const found = await errors({ repository: repo, claudeAccountId: '--secret-account' })
+    expect(found).toEqual([
+      { pointer: '/claudeAccountId', message: 'must be default or an account id' },
+    ])
+  })
+
   it("resumes a file in pi's session folder for that repository, by its real path", async () => {
     expect(await parse({ repository: repo, sessionPath: session })).toEqual({
       ok: true,

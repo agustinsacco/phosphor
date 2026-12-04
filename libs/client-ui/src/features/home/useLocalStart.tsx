@@ -13,6 +13,7 @@ import { HomeModelPicker } from './HomeModelPicker'
 import { useStartCommands } from './useStartCommands'
 import { IsolateToggle } from './IsolateToggle'
 import { submitLocalHome } from './submitLocalHome'
+import { takeStartAccount } from './startAccounts'
 import type { StartTarget } from './StartComposer'
 
 const EMPTY_ATTACHMENTS: PendingAttachment[] = []
@@ -55,7 +56,13 @@ export function useLocalStart(
     files,
     ...commands,
     swarm: { enabled: swarm, onChange: (enabled) => patch({ swarm: enabled }) },
-    modelPicker: <HomeModelPicker override={draft?.model} onPick={(model) => patch({ model })} />,
+    modelPicker: (
+      <HomeModelPicker
+        draftKey={draftKey}
+        override={draft?.model}
+        onPick={(model) => patch({ model })}
+      />
+    ),
     targets: (
       <>
         <WorkspaceChip workspacePath={workspacePath} />
@@ -72,7 +79,15 @@ export function useLocalStart(
       if (readOnly || (!text.trim() && !images.length) || useStartingChatStore.getState().starting)
         return
       setWarning(null)
-      await submitLocalHome(workspacePath, text.trim(), images, swarm)
+      const account = takeStartAccount(draftKey)
+      // Only a chosen account is passed: the start's arguments are otherwise unchanged.
+      await submitLocalHome(
+        workspacePath,
+        text.trim(),
+        images,
+        swarm,
+        ...(account ? [account] : []),
+      )
     },
     locked: readOnly,
     waiting: null,

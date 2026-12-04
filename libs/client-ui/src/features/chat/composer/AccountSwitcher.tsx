@@ -94,7 +94,8 @@ export function AccountSwitcher(props: {
   )
 }
 
-function TargetUsage({ usage }: { usage: MoveTarget['usage'] }) {
+/** An account's cached windows and their age; never a fresh read. */
+export function TargetUsage({ usage }: { usage: MoveTarget['usage'] }) {
   if (!usage?.windows.length)
     return <span className="text-text-tertiary block text-2xs">No cached usage</span>
   const age = Math.max(0, Math.floor((Date.now() - usage.fetchedAt) / 60_000))

@@ -78,6 +78,8 @@ export type MachineSettings = {
     mode: ClaudeRoutingMode
     pinnedId?: string
     authenticating: boolean
+    /** `lane.create` honours `claudeAccountId`. Absent from Hosts that predate it. */
+    startAccount?: true
   }
   connectors?: {
     servers: {

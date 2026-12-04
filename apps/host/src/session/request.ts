@@ -3,6 +3,7 @@ import { basename, dirname, isAbsolute, join } from 'node:path'
 import type { CreateSessionOptions } from '@phosphor/shared/models'
 import type { ThinkingLevel } from '@phosphor/shared/rpc'
 import { ALL_THINKING_LEVELS } from '@phosphor/shared/thinking'
+import { isMachineAccountId } from '@phosphor/shared/machine-settings'
 import { sessionDirForCwd } from '@phosphor/session-runtime/pi/pi-paths'
 import { pointer, type ConfigError } from '../config/schema'
 import { errnoIs } from '@phosphor/session-runtime/fs-safety'
@@ -23,12 +24,22 @@ export interface HostSessionRequest {
   thinkingLevel?: ThinkingLevel
   /** Up to 120 characters: no control or text-direction characters, no leading `-`. */
   name?: string
+  /** A new lane's one-time Claude account; the start fails rather than bill another. */
+  claudeAccountId?: string
 }
 
 export type ParsedRequest =
   { ok: true; options: CreateSessionOptions } | { ok: false; errors: ConfigError[] }
 
-const FIELDS = ['repository', 'sessionPath', 'provider', 'model', 'thinkingLevel', 'name']
+const FIELDS = [
+  'repository',
+  'sessionPath',
+  'provider',
+  'model',
+  'thinkingLevel',
+  'name',
+  'claudeAccountId',
+]
 /** A deletion names a session file and nothing else. */
 const DELETION_FIELDS = ['repository', 'sessionPath']
 /** Spawn controls the Host sets itself. Named, so the refusal says why. */
@@ -109,6 +120,11 @@ export async function parseSessionRequest(
       fail('name', 'must not hold control or text-direction characters')
     else if (name.startsWith('-')) fail('name', 'must not start with -')
     else parsed.name = name
+  }
+  const claudeAccountId = text('claudeAccountId')
+  if (claudeAccountId !== undefined) {
+    if (isMachineAccountId(claudeAccountId)) parsed.claudeAccountId = claudeAccountId
+    else fail('claudeAccountId', 'must be default or an account id')
   }
 
   // The paths last: they are the checks that read the disk.

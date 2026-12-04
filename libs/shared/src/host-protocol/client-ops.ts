@@ -79,7 +79,8 @@ function createOp(v: OpFields): LaneOp | null {
     (v.name !== undefined && !label(v.name)) ||
     (v.provider !== undefined && !text(v.provider, 200)) ||
     (v.model !== undefined && !text(v.model, 200)) ||
-    (v.thinkingLevel !== undefined && !member(v.thinkingLevel, thinking))
+    (v.thinkingLevel !== undefined && !member(v.thinkingLevel, thinking)) ||
+    (v.claudeAccountId !== undefined && !isMachineAccountId(v.claudeAccountId))
   )
     return null
   return {
@@ -96,6 +97,7 @@ function createOp(v: OpFields): LaneOp | null {
     ...(v.provider !== undefined ? { provider: v.provider } : {}),
     ...(v.model !== undefined ? { model: v.model } : {}),
     ...(v.thinkingLevel !== undefined ? { thinkingLevel: v.thinkingLevel } : {}),
+    ...(v.claudeAccountId !== undefined ? { claudeAccountId: v.claudeAccountId } : {}),
   }
 }
 

@@ -258,6 +258,21 @@ cooldown summary, from a providers read kept a minute per Host connection. Each 
 target shows its cached usage windows, reset countdowns and reading age. An absent
 reading says “No cached usage”; opening the target list does not start a usage probe. Losing lane
 control while picking hides the list until control returns.
+A new lane can start on a chosen account. When the new-lane composer's model is
+Claude and the machine has two or more signed-in accounts that are not held, an
+account chip appears beside the model chip. It reads **Auto account** until the
+user picks one. Each row shows that account's cached windows, reset countdowns
+and reading age; opening the chip runs no usage probe. The choice belongs to
+the unsent draft, in memory only. It is sent once with the start
+(`CreateSessionOptions.claudeAccountId` on This Mac in-app,
+`lane.create.claudeAccountId` on a Host or This Mac's service) and then
+forgotten. It does not change routing or the pinned account. The start fails if
+that account is unknown, held, unverifiable, or if pi did not select Claude; it
+never falls back to another account. Choosing a non-Claude model drops the
+choice. A Host offers the chip only when the client already holds its
+configuration grant and its providers settings carry `startAccount: true`.
+An older Host drops unknown `lane.create` fields, so without that flag the chip
+stays hidden.
 Its selected account also feeds readiness and `doctor`; inspection never advances
 the routing cursor. Claude CLI default sign-in and a private selected account are
 distinct. Reauthentication runs in a fresh credential slot so running processes

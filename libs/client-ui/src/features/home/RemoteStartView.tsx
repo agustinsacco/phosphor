@@ -83,7 +83,7 @@ function useHostStart(
     files,
     ...(offersCommands ? commands : { slash: null }),
     swarm: { enabled: c.swarm, onChange: c.setSwarm },
-    modelPicker: <RemoteModelPicker key={generation} selection={c.selection} />,
+    modelPicker: <RemoteModelPicker key={generation} selection={c.selection} account={c.account} />,
     modelStatus: !c.selection.model && <StartModelStatus selection={c.selection} />,
     targets: <HostStartTargets hostId={hostId} controller={c} />,
     contextSources: null,

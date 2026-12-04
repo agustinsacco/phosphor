@@ -162,6 +162,7 @@ export interface BaselineRemoteLaneCreate {
   provider?: string
   model?: string
   thinkingLevel?: string
+  claudeAccountId?: string
 }
 
 /** An attention event from any Host, for in-app and OS notifications (49). */

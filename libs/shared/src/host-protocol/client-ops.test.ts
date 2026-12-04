@@ -117,6 +117,10 @@ describe('command ops through the public entry', () => {
       expect(command({ ...minimal, thinkingLevel })).toStrictEqual(
         accepted({ ...minimal, thinkingLevel }),
       )
+    for (const claudeAccountId of ['default', '0b6f1f7e-5c4a-4b5e-9a39-0f3a7c1d2e4b'])
+      expect(command({ ...minimal, claudeAccountId })).toStrictEqual(
+        accepted({ ...minimal, claudeAccountId }),
+      )
   })
 
   it('refuses lane.create field by field', () => {
@@ -131,6 +135,8 @@ describe('command ops through the public entry', () => {
       { provider: 'p'.repeat(201) },
       { model: '' },
       { thinkingLevel: 'auto' },
+      { claudeAccountId: 'work' },
+      { claudeAccountId: 1 },
     ])
       expect(command({ ...minimal, ...patch }), JSON.stringify(patch)).toStrictEqual(
         refused('bad-request'),

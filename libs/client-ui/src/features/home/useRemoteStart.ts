@@ -1,6 +1,6 @@
 import { useHostTraits } from '@/platform/machineTraits'
 import { useWorktreesStore } from '@/stores/worktrees'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useRemoteModel } from '@/features/machines/useRemoteModel'
 import type { PendingAttachment } from '@/features/chat/attachments'
 import { useDraftsStore } from '@/stores/drafts'
@@ -8,6 +8,12 @@ import { useRemoteLanesStore } from '@/stores/remoteLanes'
 import { machineCaps } from '@/stores/machineCaps'
 import { rememberRemoteRepository, useRemoteComposer } from './remoteComposer'
 import { submitRemoteHome } from './submitRemoteHome'
+import {
+  CLAUDE_CLI_PROVIDER,
+  hostStartTargets,
+  takeStartAccount,
+  useStartAccounts,
+} from './startAccounts'
 
 const EMPTY_ATTACHMENTS: PendingAttachment[] = []
 
@@ -30,11 +36,23 @@ export function useRemoteStart(hostId: string, draftKey: string) {
   const swarm = draft?.swarm ?? false
   const [warning, setWarning] = useState<string | null>(null)
   const ready = machineCaps(host).can('sessions.control')
+  // Accounts are a settings read, so only a Host already granting configuration offers the chip.
+  const offersAccount =
+    ready &&
+    machineCaps(host).can('machine.configure') &&
+    selection.model?.provider === CLAUDE_CLI_PROVIDER
+  const account = useStartAccounts(
+    draftKey,
+    'remote',
+    useMemo(() => (offersAccount ? () => hostStartTargets(hostId) : null), [offersAccount, hostId]),
+  )
   const canSend =
     ready && !!repositoryId && !!selection.model && (!!text.trim() || !!attachments.length)
   const send = async (): Promise<void> => {
     if (!canSend || !selection.model) return
     setWarning(null)
+    const claudeAccountId = account.value
+    takeStartAccount(draftKey)
     // The composer clears at once; the create runs on behind its placeholder lane.
     await submitRemoteHome({
       hostId,
@@ -45,6 +63,7 @@ export function useRemoteStart(hostId: string, draftKey: string) {
         provider: selection.model.provider,
         model: selection.model.id,
         thinkingLevel: selection.thinking,
+        ...(claudeAccountId ? { claudeAccountId } : {}),
       },
     })
   }
@@ -53,6 +72,7 @@ export function useRemoteStart(hostId: string, draftKey: string) {
     repositoryId,
     repository,
     selection,
+    account,
     text,
     attachments,
     swarm,
