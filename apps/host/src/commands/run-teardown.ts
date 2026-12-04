@@ -10,6 +10,7 @@ import type { createLaneNamer } from '../lanes/naming'
 import type { HostStore } from '../lanes/store'
 import type { createHostLog } from '../machine/log'
 import type { HostWebPush } from '../push/web-push'
+import type { createQuotaHandoff } from '../settings/quota-handoff'
 import type { NativePushRelay } from '../push/native-relay'
 import type { HostRoutines } from '../routines/service'
 import type { HostRuntime } from '../session/runtime'
@@ -66,6 +67,10 @@ export interface RunParts {
   reach?: Pick<Reach, 'close'>
   /** The Host's Brain: it stops admitting writes with the lanes and releases before the store. */
   brain?: RunBrain
+  /** Reads the Host config's `quotaHandoff` switch, set before lanes start. */
+  quotaHandoffEnabled?: () => boolean
+  /** Moves a settled, opted-in lane to another Claude account (`settings/quota-handoff.ts`). */
+  quotaHandoff?: ReturnType<typeof createQuotaHandoff>
 }
 
 /** The parts of run a signal's drain waits on besides the started ones. */

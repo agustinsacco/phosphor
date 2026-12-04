@@ -59,6 +59,7 @@ export const BADGE_LABELS: Record<CommandBadge, string> = {
 const DEMOTED: Record<string, string> = {
   'phosphor-context-files': 'Phosphor runs this for you from the CLAUDE.md / AGENTS.md checkboxes.',
   'phosphor-reload': 'Phosphor runs this for you before your next message when connectors change.',
+  'phosphor-liveness': 'Phosphor runs this for you before moving a lane to another account.',
   'phosphor-swarm': 'Use the Swarm switch in the composer to change lane authorization.',
   'phosphor-prs': "Use the lane's pull request menu to track or hide a PR.",
 }

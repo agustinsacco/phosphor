@@ -78,7 +78,7 @@ it('an opted-in saved lane steers once at 95%, never at agent_end, and reports a
   const enabled = vi.fn((file: string) => file === '/lanes/a.jsonl')
   const spawn = createSessionStartup({
     ...h.runtime,
-    checkpointEnabled: enabled,
+    checkpoint: { enabled },
     usageReaders: {
       codex: vi.fn(),
       claude: async () => ({ ok: true, snapshot: { fetchedAt: Date.now(), windows: [five(95)] } }),
@@ -115,7 +115,7 @@ it('does not steer from provider-only Codex readings, even when the lane opted i
   const h = sessionFixture()
   const spawn = createSessionStartup({
     ...h.runtime,
-    checkpointEnabled: () => true,
+    checkpoint: { enabled: () => true },
     usageReaders: {
       codex: async () => ({ ok: true, snapshot: { fetchedAt: Date.now(), windows: [five(95)] } }),
       claude: vi.fn(),

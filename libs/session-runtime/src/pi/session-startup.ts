@@ -1,3 +1,4 @@
+import type { QuotaCheckpointPolicy } from './quota-checkpoint'
 import { basename } from 'node:path'
 import { createLaneUsage, bindLaneUsage, type UsageReaders } from './lane-usage'
 import type { CreateSessionOptions, LiveSessionInfo, SessionPush } from '@shared/models'
@@ -23,7 +24,7 @@ import {
 } from './spawn-contributions'
 
 export interface SessionStartupRuntime {
-  checkpointEnabled?: (file: string) => boolean
+  checkpoint?: QuotaCheckpointPolicy
   usageReaders?: UsageReaders
   registry: Pick<SessionRegistry, 'create' | 'dispose'>
   /** The real folder; an owner with reserved lanes admits their folders only to their own spawns. */
@@ -69,7 +70,7 @@ function bindStartupEvents(
       }
     },
   })
-  if (sample) bindLaneUsage(session, accountId, sample, emit, runtime.checkpointEnabled)
+  if (sample) bindLaneUsage(session, accountId, sample, emit, runtime.checkpoint)
 }
 
 function completeStartup(

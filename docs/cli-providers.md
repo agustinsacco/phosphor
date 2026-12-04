@@ -114,7 +114,17 @@ normal pi messages. Legacy markers remain readable for old records.
 
 A Host operator can opt in individual saved sessions with `quotaCheckpointSessions` in the Host config. The value is a list of absolute pi session `.jsonl` paths. The default is empty. A fork or another lane in the same folder does not inherit this choice.
 
-For an opted-in interactive Claude lane, the first applicable reading at or above 95% after a tool batch can send one native pi `steer` request. It asks the agent to record completed work, identify uncertain actions, and yield. The request does not stop tools. An agent can ignore it. Phosphor does not retry an uncertain delivery or treat `agent_end` as a safe stop. Review the transcript after `agent_settled`; switching accounts and continuing are still manual. The Host never takes this action for an unreadable config or a stale reading. Codex usage stays advisory because stock pi does not report the account that billed a turn.
+For an opted-in interactive Claude lane, the first applicable reading at or above 95% after a tool batch can send one native pi `steer` request. It asks the agent to record completed work, identify uncertain actions, and yield. The request does not stop tools. An agent can ignore it. Phosphor does not retry an uncertain delivery or treat `agent_end` as a safe stop. The Host never takes this action for an unreadable config or a stale reading. Codex usage stays advisory because stock pi does not report the account that billed a turn.
+
+With `quotaHandoff: true` the Host also moves the lane, Claude to Claude, once the checkpoint run settles. Without it, review the transcript after `agent_settled` and switch accounts manually. The automatic move, in order:
+
+1. Skip it if the run was aborted.
+2. Ask pi with `/phosphor-liveness` whether a turn or sub-agent work is live. pi-subagents reports into the same liveness registry `/phosphor-reload` reads. Anything but `idle`, an unknown command, or a new run since the settle leaves the lane where it is.
+3. Pick the first account in routing order that is signed in, not held, and has a reading under 15 minutes old with every window under 80%. A candidate without such a reading is read once, up to three of them. Unknown usage never qualifies.
+4. Post "Moving this lane to …" to the lane, then run the same fenced stop, rebind and resume as **Switch account**. The move checks the switch and the no-new-run condition before and after the stop.
+5. Send one prompt asking the agent to continue from its checkpoint without repeating completed tool calls. It is never retried.
+
+A refusal leaves the lane running on its current account with a notice. A failed move leaves the lane stopped, as a manual move does, and logs `quota.handoff_failed` with a token code. The model, transcript and lane stay the same; nothing crosses providers.
 
 ### One context budget
 

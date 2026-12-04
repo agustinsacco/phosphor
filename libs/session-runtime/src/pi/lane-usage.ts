@@ -1,4 +1,4 @@
-import { quotaCheckpoint } from './quota-checkpoint'
+import { quotaCheckpoint, type QuotaCheckpointPolicy } from './quota-checkpoint'
 import type { LiveSession } from './session-registry'
 import type { PlanUsageWindow, SessionPush } from '@shared/models'
 import { PLAN_USAGE_STATUS_KEY } from '@shared/plan-usage'
@@ -100,9 +100,9 @@ export function bindLaneUsage(
   accountId: string | undefined,
   sample: ReturnType<typeof createLaneUsage>,
   emit: (push: SessionPush) => void,
-  checkpointEnabled?: (file: string) => boolean,
+  policy?: QuotaCheckpointPolicy,
 ): void {
-  const checkpoint = checkpointEnabled && quotaCheckpoint(session, checkpointEnabled, emit)
+  const checkpoint = policy && quotaCheckpoint(session, policy, emit)
   let critical = false
   let last = ''
   session.client.on('event', (event) => {

@@ -1,3 +1,4 @@
+import type { QuotaCheckpointPolicy } from '@phosphor/session-runtime/pi/quota-checkpoint'
 import type { SpawnContribution } from '@phosphor/session-runtime/pi/spawn-contributions'
 import type { ContextFilePrefs } from '@phosphor/shared/context-files'
 import type { AppServices } from './app-services'
@@ -83,7 +84,7 @@ export interface RuntimeOptions {
   contextFiles?: () => ContextFilePrefs | undefined
   /** Whether the next lane starts at a lower CPU priority; off when absent. */
   lowPriorityLanes?: () => boolean
-  checkpointEnabled?: (file: string) => boolean
+  checkpoint?: QuotaCheckpointPolicy
   /** Agent control for the lanes (op channel and `phosphor` tool); absent spawns as before. */
   ops?: HostOpsLanePorts
 }

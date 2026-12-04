@@ -117,13 +117,20 @@ export async function startRuntime(
     liveness: (sessionId: string, subagents: number) =>
       parts.services?.pauses?.liveness(sessionId, subagents),
   } satisfies HostOpsLanePorts
-  const policy = hostLivePolicy(config.path, config.config)
+  const { checkpointEnabled, quotaHandoff, ...policy } = hostLivePolicy(config.path, config.config)
+  parts.quotaHandoffEnabled = quotaHandoff
   const runtime = createHostRuntime(
     runtimeMachine(context, parts, ports, { ...machine, log }, accounts),
     {
       leases,
       claudeAccounts: accounts,
       ...policy,
+      checkpoint: {
+        enabled: checkpointEnabled,
+        // Bound once lane administration exists; until then a settle keeps the default notice.
+        handoff: (file, quiet, say) =>
+          parts.quotaHandoff?.(file, quiet, say) ?? Promise.resolve(null),
+      },
       dialogs: 'forward',
       ...(ports.ops ? { ops: opsLanes } : {}),
       trashTranscript: trash.move,

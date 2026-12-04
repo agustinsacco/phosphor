@@ -1,4 +1,5 @@
 import type { RuntimeLog } from '@phosphor/session-runtime/file-log'
+import type { ClaudeUsageSnapshotResult } from '@phosphor/shared/models'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { lstatSync } from 'node:fs'
 import { join } from 'node:path'
@@ -60,6 +61,20 @@ export function createHostClaudeAccounts(options: {
   }
 }
 export type HostClaudeAccounts = ReturnType<typeof createHostClaudeAccounts>
+
+/** One account's plan usage, through the shared per-account cache the lane sampler uses. */
+export function hostClaudeUsageReader(
+  slots: Pick<HostClaudeAccounts, 'readMetadata' | 'usage' | 'accountUsageEnv'> | undefined,
+) {
+  return async (id: string): Promise<ClaudeUsageSnapshotResult | { ok: false }> => {
+    const account = slots?.readMetadata().accounts.find((a) => a.id === id)
+    if (!slots || !account) return { ok: false }
+    return slots.usage.fetchUsageSnapshot({
+      cacheKey: id,
+      extraEnv: slots.accountUsageEnv(account),
+    })
+  }
+}
 
 export function readHostClaudeEnvironment(options: {
   directory: string

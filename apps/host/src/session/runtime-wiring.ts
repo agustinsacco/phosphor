@@ -18,6 +18,7 @@ import { isReservedPath } from './reserved-lanes'
 import type { Delivery, RuntimeState } from './runtime-state'
 import { hostSpawnContributions } from './contributions'
 import { HOST_PID_ENV } from '../update/host-pid'
+import { hostClaudeUsageReader } from '../providers/accounts'
 
 const ignore: Delivery = () => {}
 /** The extension UI requests that wait for an answer. */
@@ -51,18 +52,10 @@ export function wireRuntimeStartup(
   const { machine, options, machineContext, registry, budget, agentDir, accounts } = state
   return createSessionStartup({
     registry,
-    checkpointEnabled: options.checkpointEnabled,
+    checkpoint: options.checkpoint,
     usageReaders: {
       codex: state.codexUsage,
-      claude: async (id) => {
-        const slots = options.claudeAccounts
-        const account = slots?.readMetadata().accounts.find((a) => a.id === id)
-        if (!slots || !account) return { ok: false }
-        return slots.usage.fetchUsageSnapshot({
-          cacheKey: id,
-          extraEnv: slots.accountUsageEnv(account),
-        })
-      },
+      claude: hostClaudeUsageReader(options.claudeAccounts),
     },
     log: machine.log.write,
     resolveWorkspace: resolveWorkspace(state),

@@ -311,14 +311,14 @@ one file per feature in each owner's `contributions/` folder
 (`apps/desktop/electron/pi/contributions/`, `apps/host/src/session/contributions/`).
 Ops and Brain contribute lane resources separately; a lane can have recall without the general-purpose agent tool.
 
-| File                   | Why it must run inside pi                                                                    |
-| ---------------------- | -------------------------------------------------------------------------------------------- |
-| `artifacts.ts`         | registers the artifact tools (see below)                                                     |
-| `context-breakdown.ts` | measures context composition — the parts are only visible in-process                         |
-| `worktree-paths.ts`    | refuses a file read that has escaped a worktree into the main checkout                       |
-| `tool-name-guard.ts`   | rewrites a malformed tool call before pi persists it and bricks the thread                   |
-| `headroom.ts`          | compresses large tool results through a local Headroom proxy at the moment they are produced |
-| `lane-reload.ts`       | reloads the lane between turns so MCP config changes apply ([mcp.md](mcp.md))                |
+| File                   | Why it must run inside pi                                                                                                                                                        |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `artifacts.ts`         | registers the artifact tools (see below)                                                                                                                                         |
+| `context-breakdown.ts` | measures context composition — the parts are only visible in-process                                                                                                             |
+| `worktree-paths.ts`    | refuses a file read that has escaped a worktree into the main checkout                                                                                                           |
+| `tool-name-guard.ts`   | rewrites a malformed tool call before pi persists it and bricks the thread                                                                                                       |
+| `headroom.ts`          | compresses large tool results through a local Headroom proxy at the moment they are produced                                                                                     |
+| `lane-reload.ts`       | reloads the lane between turns so MCP config changes apply ([mcp.md](mcp.md)); `/phosphor-liveness` reports `idle`, `busy` or `subagents` on the same key before a quota handoff |
 
 ### The artifact tools, and what each one costs
 
