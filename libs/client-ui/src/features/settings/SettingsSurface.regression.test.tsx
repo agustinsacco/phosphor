@@ -186,6 +186,18 @@ it('renders the shared surface on the browser settings page with device and Host
   expect(document.body.textContent).not.toContain('available in Desktop')
 })
 
+it('reserves the close-button gutter only on the Desktop dialog, not the shared page', async () => {
+  await renderBrowserPage()
+  const page = document.querySelector<HTMLElement>('.settings-panel')!
+  expect(page.classList.contains('pt-14')).toBe(false)
+  expect(page.classList.contains('md:pt-14')).toBe(false)
+  act(() => root.unmount())
+  root = createRoot(container)
+  await act(async () => root.render(<SettingsModal />))
+  const dialog = document.querySelector<HTMLElement>('.settings-panel')!
+  expect(dialog.classList.contains('pt-14')).toBe(true)
+  expect(dialog.classList.contains('md:pt-14')).toBe(true)
+})
 it('never lists hidden sections in search results', async () => {
   await renderBrowserPage()
   expect(await search('spelling')).toContain('No settings match')

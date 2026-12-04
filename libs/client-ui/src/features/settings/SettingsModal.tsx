@@ -18,13 +18,16 @@ export function SettingsModal(): React.JSX.Element | null {
         role="dialog"
         aria-modal="true"
         aria-label="Settings"
-        className="border-border bg-bg relative flex h-[86vh] w-[min(1200px,94vw)] overflow-hidden rounded-lg border shadow-2xl md:h-[78vh]"
+        className="border-border bg-bg relative flex h-[82vh] w-[min(1040px,94vw)] overflow-hidden rounded-lg border shadow-2xl md:h-[76vh]"
       >
-        <SettingsSurface title="Settings" asideClassName="pr-12" />
+        {/* The gutter under the close button keeps the scope-line banner and its
+            right-aligned controls clear at the top of every tab, not only the scoped
+            ones. The button's resting background masks content that scrolls beneath it. */}
+        <SettingsSurface title="Settings" asideClassName="pr-12" panelClassName="pt-14 md:pt-14" />
         <TooltipButton
           onClick={close}
           aria-label="Close settings"
-          className="text-text-tertiary hover:text-text hover:bg-bg-secondary absolute right-4 top-4 flex h-7 w-7 items-center justify-center rounded-md transition-colors"
+          className="text-text-tertiary hover:text-text hover:bg-bg-secondary bg-bg absolute right-4 top-4 z-10 flex h-7 w-7 items-center justify-center rounded-md transition-colors"
         >
           <CloseIcon size={14} />
         </TooltipButton>
