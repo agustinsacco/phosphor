@@ -1,13 +1,10 @@
 import { orderedHostIds, localServiceId } from '@/stores/localServiceScope'
 import { isUnseen } from './unseen'
 import { useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
 import { PhosphorLoader } from '@/components/PhosphorLoader'
 import { useMachinesStore } from '@/stores/machines'
 import { useRemoteLanesStore, machineLabel } from '@/stores/remoteLanes'
 import { useSessionsStore } from '@/stores/sessions'
-import { useChatStore } from '@/stores/chat'
-import { useExtensionUiStore } from '@/stores/extensionUi'
 import {
   activityText,
   MachineDot,
@@ -18,6 +15,7 @@ import {
   type MachineActivity,
 } from './machineIdentity'
 import { MachineScopeMenu, type MachineScopeChange } from './MachineScopeMenu'
+import { runningLaneCounts, useLocalRunningLanes } from './runningLanes'
 
 export function MachineLabelLine({ id }: { id: string }): React.JSX.Element {
   const host = useRemoteLanesStore((s) => s.hosts[id])
@@ -47,6 +45,10 @@ function useLocalMachineActivity(): MachineActivity {
   const disk = useSessionsStore((s) => s.disk)
   const seen = useSessionsStore((s) => s.seenSessions)
   const unread = useSessionsStore((s) => s.unread)
+  // The working and needs-you halves come from the lane list the scope menu opens,
+  // so a machine's number and its rows cannot disagree. `new` counts lanes nobody
+  // has read yet, which is a different question, so it stays here.
+  const { running, needsYou } = runningLaneCounts(useLocalRunningLanes())
   const newPaths = useMemo(
     () =>
       new Set(
@@ -64,25 +66,6 @@ function useLocalMachineActivity(): MachineActivity {
     }
     return paths.size
   }, [newPaths, unread, live])
-  const localIds = useMemo(
-    () =>
-      Object.values(live)
-        .filter((entry) => entry.target?.kind !== 'remote')
-        .map((entry) => entry.phosphorId),
-    [live],
-  )
-  const dialogIds = useExtensionUiStore(
-    useShallow((s) => localIds.filter((id) => s.dialogs.some((d) => d.sessionId === id))),
-  )
-  const [running, needsYou] = useChatStore(
-    useShallow(
-      (s) =>
-        [
-          localIds.filter((id) => s.sessions[id]?.isStreaming === true).length,
-          localIds.filter((id) => !!s.sessions[id]?.error || dialogIds.includes(id)).length,
-        ] as const,
-    ),
-  )
   return { running, new: newCount, needsYou }
 }
 const setFilter: MachineScopeChange = (scope) => useRemoteLanesStore.getState().setFilter(scope)

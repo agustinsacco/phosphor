@@ -6,7 +6,8 @@ import { REMOTE_TEST_TIMEOUT, remoteHostFixture } from './fixtures/remote-host'
  * a row, then **All machines**, then `+ Add machine`. A box capped only at
  * `max-h-[70vh]` measured nothing, so those last rows fell under the bottom edge
  * of the window with no scrollbar to say the list went on. The anchored box caps
- * itself at the room the window has left and sits above the sidebar that clips.
+ * itself at the room the window has left and sits above the sidebar that clips,
+ * and the two rows it lost are pinned below the part that scrolls.
  */
 test('the machine chooser opens inside the window it was opened from', async () => {
   test.setTimeout(REMOTE_TEST_TIMEOUT)
@@ -37,6 +38,29 @@ test('the machine chooser opens inside the window it was opened from', async () 
     expect(fit.clippedBy).toBe('nothing')
     expect(fit.bottom).toBeLessThanOrEqual(fit.viewport)
     expect(await h.page.evaluate(() => document.documentElement.scrollTop)).toBe(0)
+    // The box itself no longer scrolls. Its middle does, and the two rows that
+    // fell out of the window first sit in a footer outside it: a long machine
+    // list can run out of room, and **All machines** / `+ Add machine` cannot.
+    const model = await box.evaluate((el) => {
+      const scroller = [...el.children].find(
+        (child) => getComputedStyle(child).overflowY === 'auto',
+      )
+      return {
+        boxScrolls: getComputedStyle(el).overflowY === 'auto',
+        scrolls: !!scroller,
+        machineRow: scroller?.textContent?.includes('All machines') ?? null,
+        addRow: scroller?.textContent?.includes('+ Add machine') ?? null,
+        footerReadable:
+          el.textContent?.includes('All machines') && el.textContent?.includes('+ Add machine'),
+      }
+    })
+    expect(model).toEqual({
+      boxScrolls: false,
+      scrolls: true,
+      machineRow: false,
+      addRow: false,
+      footerReadable: true,
+    })
   } finally {
     await h.close()
   }

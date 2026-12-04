@@ -158,6 +158,9 @@ composer: it caps at the room the window has left under the
 field and opens above when that room runs out. A box that only asked for
 `max-h-[70vh]` put its last rows under the window's bottom edge, **All
 machines** and `+ Add machine` first, with nothing to say the list went on.
+Those two rows are pinned below the scroll: the open box is a column of a header
+that stays, the machine list that scrolls, and a footer that stays. The list can
+run out of room; the way out of the menu cannot.
 `MachineScopeMenu.tsx` owns the list; the marks and the state words it shares
 with the rest of the UI live in `machineIdentity.tsx`. The local
 machine is named in its platform's word everywhere in the UI: **This Mac** on
@@ -171,6 +174,23 @@ has no “elsewhere” activity. Nothing here is hover-only, and on a coarse poi
 the field is at least 44px tall, so it holds up on touch screens.
 The menu supports arrow keys, Enter, Escape with focus return, and outside-click
 dismissal. Add machine opens Machines with the existing add dialog.
+
+A machine whose words name lanes — “2 running · 1 needs you” — can open them.
+Its row gets a chevron on the right edge; a click on it, or →, lists up to three
+of those lanes (`RUNNING_VISIBLE`), needs-you first, each with its title, what it
+asks if it asks anything, and its age on the right. Choosing a lane opens it and
+closes the menu. The `+N more` row at the end of the list chooses that machine,
+because the rest of its lanes are that machine's own list. A machine with nothing
+running gets no chevron and no rows: zero renders nothing, as the counts already
+do. A Host still connecting gets neither, because it says `Connecting…` or **Host
+offline** instead of counts and keeps the stale lane list it still holds to
+itself. This Mac's rows come from what this window is watching, so a lane that
+crashed while it reported itself streaming is one **failed** row, not two counts.
+The counts on a machine's row and the rows under it are the same list:
+`runningLanes.ts` splits it the way `machineIdentity.tsx` counts it, so a number
+beside a machine and the lanes it opens cannot disagree. The disclosure is a
+second control beside the row, never inside it: the row is a `<button>`, and a
+nested button is invalid HTML.
 
 This Mac keeps the local workspace groups unchanged. Hosts use the same group
 header, lane row, indicator and subtitle primitives, grouped by configured
