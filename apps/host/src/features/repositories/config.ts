@@ -1,7 +1,10 @@
 import {
   mergeLegacyFolderChange,
   readOwnerFolders,
+  reorderOwnerFolders,
+  withoutOwnerFolder,
   writeOwnerFolders,
+  type OwnerFolders,
 } from '../../config/folders-file'
 import { randomUUID } from 'node:crypto'
 import { renameSync } from 'node:fs'
@@ -35,23 +38,43 @@ export async function loadRepositoryConfig(options: RepositoryConfigSource) {
   return loaded
 }
 
+/**
+ * What a publication changes besides the config's list. A Host that took the Desktop's folders
+ * lists them in the owner folders file, not the config, so removal and order apply there too.
+ */
+export interface RepositoryChange {
+  /** The folder being added, checked again just before commit. */
+  identity?: RepositoryIdentity
+  /** The real path of a folder being removed. */
+  removed?: string
+  /** Real paths in their new order. */
+  order?: readonly string[]
+}
+
 export function publishRepositoryConfig(
   options: RepositoryConfigOptions,
   repositories: string[],
   allowed: () => boolean,
-  identity?: RepositoryIdentity,
+  change: RepositoryChange = {},
 ) {
   return withSettingsFileLock(options.configPath, () =>
-    publishUnlocked(options, repositories, allowed, identity),
+    publishUnlocked(options, repositories, allowed, change),
   )
+}
+
+function changedOwnerFolders(file: OwnerFolders | null, { removed, order }: RepositoryChange) {
+  if (!file) return file
+  const kept = removed ? withoutOwnerFolder(file, removed) : file
+  return order ? reorderOwnerFolders(kept, order) : kept
 }
 
 async function publishUnlocked(
   options: RepositoryConfigOptions,
   repositories: string[],
   allowed: () => boolean,
-  identity?: RepositoryIdentity,
+  change: RepositoryChange,
 ) {
+  const { identity } = change
   const loaded = await loadRepositoryConfig(options)
   const target = await realpath(loaded.path)
   const parent = await realpath(dirname(target))
@@ -66,19 +89,23 @@ async function publishUnlocked(
     } finally {
       await handle.close()
     }
-    if (!allowed() || (await realpath(dirname(target))) !== parent)
+    // Ask again after the last await: a call cancelled while it waited must not commit.
+    if ((await realpath(dirname(target))) !== parent || !allowed())
       throw new FileFailure('forbidden')
     // No asynchronous seam between identity validation, commit and publication.
     if (identity) validateRepositoryIdentity(identity)
     const directory = dirname(loaded.path)
+    const owner = readOwnerFolders(directory, options.uid)
+    const file = changedOwnerFolders(owner, change)
     const { paths, snapshot } = mergeLegacyFolderChange(
-      readOwnerFolders(directory, options.uid),
+      file,
       loaded.config.repositories,
       repositories,
       !!options.local,
     )
     renameSync(temp, target)
-    if (snapshot) writeOwnerFolders(directory, options.uid, snapshot)
+    const folders = snapshot ?? (file === owner ? null : file)
+    if (folders) writeOwnerFolders(directory, options.uid, folders)
     const summaries = options.store.syncRepositories(paths, undefined, identity)
     options.changed(summaries.map((r) => r.path))
     options.resourceChanged?.({ kind: 'folders' })

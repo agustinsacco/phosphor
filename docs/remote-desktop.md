@@ -549,7 +549,8 @@ connected") in blue with an explicit empty state, never a bare "Setting up". A c
 Host with an empty repository shows “No lanes yet” and its capability-gated +. A
 ready Host with no folders shows “No folders yet” and, with `workspaces.write`,
 an Add folder on MACHINE… button that opens the Host folder browser.
-A Host's folders are listed in the Host config's order. Each current folder's
+A Host's folders are listed in the Host's folder order: the config's, or on a
+local service, `folders.json`'s. Each current folder's
 Workspace options menu takes This Mac's order: Select all lanes, Select merged
 lanes and Collapse lanes, then Move up, Move down, Remove from MACHINE and Add
 folder on MACHINE… (`RemoteFolderMenuRows`). A folder's collapse persists in the sidebar's one

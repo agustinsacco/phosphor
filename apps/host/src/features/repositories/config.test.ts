@@ -90,8 +90,10 @@ it('stages exclusively with mode 0600, fsyncs and closes before atomic publicati
   const info = await fs.stat(join(home, 'new'))
   const paths = [join(home, 'original'), join(home, 'new')]
   await publishRepositoryConfig(options, paths, () => true, {
-    home,
-    expected: { path: join(home, 'new'), dev: info.dev, ino: info.ino },
+    identity: {
+      home,
+      expected: { path: join(home, 'new'), dev: info.dev, ino: info.ino },
+    },
   })
   expect(events).toEqual([
     'writeFile',
@@ -151,8 +153,7 @@ it('refuses authority loss or a stale identity before rename and cleans staging'
   })
   await expect(
     publishRepositoryConfig(options, [join(home, 'new')], () => true, {
-      home,
-      expected: { path: join(home, 'new'), dev: 0, ino: 0 },
+      identity: { home, expected: { path: join(home, 'new'), dev: 0, ino: 0 } },
     }),
   ).rejects.toThrow()
   expect(await fs.readFile(configPath, 'utf8')).toBe(before)

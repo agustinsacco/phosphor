@@ -2361,15 +2361,19 @@ folder under home and returns no data. An existing name, including a file or
 symlink, is `conflict`. It never changes the config: adding the new folder is a
 separate `host.repositories.add`. Older Hosts answer `unsupported`.
 
+A local service that took Desktop's folders lists them in the owner folders file
+(`folders.json`), not the config; it owns their order there.
+
 Add accepts existing git or non-git directories, refuses duplicates and more than
-64 configured folders. It reads the validated config, preserves other fields,
+64 folders. A folder either the config or `folders.json` lists is a duplicate. It reads the validated config, preserves other fields,
 writes a 0600 exclusive temporary file, syncs it, then atomically renames it over
 the canonical config. The added directory's canonical path, device and inode
 are revalidated under home immediately before commit and publication, without an
 asynchronous gap. Roots configured by hand may remain outside home; this check
 applies only to newly added folders. Only then do the repository snapshot and runtime admission
 roots change. This is process-local serialization, not a cross-process config
-lock. Remove changes config only and refuses live repositories. The final folder
+lock. Remove refuses live repositories. It takes every spelling of the folder out of the
+config and out of `folders.json`. The final folder
 cannot be removed (`last-repository`). No repository files are deleted.
 
 The config's `repositories` order is the order `host.repositories` and the lane
@@ -2380,7 +2384,8 @@ one (a folder added or removed since the client looked) is `conflict` and
 writes nothing. It rewrites only the order, through the same atomic config
 write: active entries move as the user wrote them, symlinked spellings included,
 and a configured folder that is not active, such as one missing on disk, keeps
-its slot. It returns no data. Older Hosts answer `unsupported`.
+its slot. On a local service it also reorders `folders.json`, and config entries
+that file lists follow the same order. It returns no data. Older Hosts answer `unsupported`.
 
 ### Lane archives
 

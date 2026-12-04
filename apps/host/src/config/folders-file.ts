@@ -6,6 +6,7 @@ import { HOST_LIMITS } from '@phosphor/shared/host-protocol'
 import { parseMigrationFolders, type MigrationSection } from '@phosphor/shared/host-protocol-owner'
 import { isPinnedPath } from './schema'
 import { readSidecar, writeSidecar } from './sidecar'
+import { realOrLexical } from '@phosphor/session-runtime/sandboxes/folders'
 
 export type OwnerFolders = Omit<Extract<MigrationSection, { section: 'folders' }>, 'section'> & {
   version: 1
@@ -48,6 +49,57 @@ export function writeOwnerFolders(directory: string, uid: number | undefined, fi
 
 export function ownerFolderPaths(file: OwnerFolders) {
   return [...file.items].sort((a, b) => a.order - b.order).map((i) => i.path)
+}
+
+/**
+ * The file without every spelling of one folder (`real` is its real path), the rest renumbered in
+ * order. The same file back when it does not list the folder.
+ */
+export function withoutOwnerFolder(file: OwnerFolders, real: string): OwnerFolders {
+  const items = file.items.filter((i) => realOrLexical(i.path) !== real)
+  if (items.length === file.items.length) return file
+  const ordered = [...items].sort((a, b) => a.order - b.order)
+  return { ...file, items: ordered.map((i, order) => ({ ...i, order })) }
+}
+
+/** The owner folders moved since the client looked: a changed order cannot apply. */
+export class FolderConflict extends Error {
+  constructor() {
+    super('Owner folders changed.')
+  }
+}
+
+/**
+ * `items` with the ones whose key is in `wanted` put in that order, in the slots they hold now.
+ * Other items keep their slots. Null unless each wanted key names exactly one item.
+ */
+export function moveInSlots<T>(
+  items: readonly T[],
+  keys: readonly string[],
+  wanted: readonly string[],
+): T[] | null {
+  const slots = keys.flatMap((key, i) => (wanted.includes(key) ? [i] : []))
+  if (slots.length !== wanted.length) return null
+  const next = [...items]
+  slots.forEach((slot, i) => (next[slot] = items[keys.indexOf(wanted[i]!)]!))
+  return next
+}
+
+/** The file's items in order, with their real paths. */
+export function ownerFolderOrder(file: OwnerFolders) {
+  const items = [...file.items].sort((a, b) => a.order - b.order)
+  return { items, real: items.map((i) => realOrLexical(i.path)) }
+}
+
+/**
+ * The file with `wanted` (real paths) in that order, in the slots they hold now. Other items keep
+ * their slots. Throws `FolderConflict` unless the file lists each wanted folder exactly once.
+ */
+export function reorderOwnerFolders(file: OwnerFolders, wanted: readonly string[]): OwnerFolders {
+  const { items, real } = ownerFolderOrder(file)
+  const next = moveInSlots(items, real, wanted)
+  if (!next) throw new FolderConflict()
+  return { ...file, items: next.map((item, order) => ({ ...item, order })) }
 }
 
 export function activeFolderPaths(

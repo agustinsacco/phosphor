@@ -1,7 +1,8 @@
 import { mkdtemp, mkdir, writeFile, readFile, rm, symlink, stat, realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
+import { readOwnerFolders, writeOwnerFolders } from '../config/folders-file'
 import { openStore, type HostStore } from '../lanes/store'
 import { createRepositories, homeDirectory } from './repositories'
 import * as fs from 'node:fs/promises'
@@ -343,4 +344,127 @@ it('runs other folder-record writers in the same queue as folder changes', async
   release()
   await Promise.all([first, add])
   expect(order).toEqual(['sandbox', 'add'])
+})
+
+/**
+ * The shape a Mac Host has after Desktop moved its folders to the service: the config lists
+ * none, and the owner folders file (folders.json) lists every folder.
+ */
+async function ownerOnly(local: boolean, names: string[]) {
+  const config = JSON.parse(await readFile(configPath, 'utf8')) as Record<string, unknown>
+  await writeFile(configPath, JSON.stringify({ ...config, repositories: [] }), { mode: 0o600 })
+  const paths = names.map((name) => join(home, name))
+  for (const path of paths) await mkdir(path, { recursive: true })
+  writeOwnerFolders(home, process.getuid?.(), {
+    version: 1,
+    items: paths.map((path, order) => ({ path, name: basename(path), order })),
+  })
+  store.syncRepositories(paths)
+  const owned = createRepositories({
+    home,
+    configPath,
+    uid: process.getuid?.(),
+    store,
+    local,
+    live: () => false,
+    changed,
+  })
+  const idOf = (name: string) => {
+    const id = store.listRepositories().find((r) => r.path === join(home, name))?.id
+    if (!id) throw new Error('fixture')
+    return id
+  }
+  const owner = () =>
+    readOwnerFolders(home, process.getuid?.())?.items.map((i) => [i.name, i.order])
+  const configured = async () => JSON.parse(await readFile(configPath, 'utf8')).repositories
+  return { owned, idOf, owner, configured }
+}
+
+it.each([true, false])(
+  'removes a folder that only the owner folders file lists (local: %s)',
+  async (local) => {
+    const { owned, idOf, owner, configured } = await ownerOnly(local, ['original', 'Projects'])
+    const repositoryId = idOf('Projects')
+    expect(
+      await owned.execute({ type: 'host.repositories.remove', repositoryId }, () => true),
+    ).toEqual({ ok: true })
+    expect(store.listRepositories().map((r) => r.name)).toEqual(['original'])
+    expect(owner()).toEqual([['original', 0]])
+    expect(await configured()).toEqual([])
+  },
+)
+
+it.each([true, false])(
+  'refuses to add a folder the owner folders file already lists (local: %s)',
+  async (local) => {
+    const { owned, owner, configured } = await ownerOnly(local, ['original', 'Projects'])
+    expect(
+      await owned.execute({ type: 'host.repositories.add', path: 'Projects' }, () => true),
+    ).toEqual({ ok: false, code: 'conflict' })
+    expect(owner()).toEqual([
+      ['original', 0],
+      ['Projects', 1],
+    ])
+    expect(await configured()).toEqual([])
+  },
+)
+
+it('reorders folders that only the owner folders file lists on a local service', async () => {
+  const { owned, idOf, owner } = await ownerOnly(true, ['a', 'b', 'c'])
+  const order = (names: string[]) =>
+    owned.execute({ type: 'host.repositories.order', repositoryIds: names.map(idOf) }, () => true)
+  expect(await order(['c', 'a', 'b'])).toEqual({ ok: true })
+  expect(owner()).toEqual([
+    ['c', 0],
+    ['a', 1],
+    ['b', 2],
+  ])
+  expect(store.listRepositories().map((r) => r.name)).toEqual(['c', 'a', 'b'])
+  expect(await order(['a', 'b'])).toEqual({ ok: false, code: 'conflict' })
+})
+
+it('keeps the owner order when a local service also lists a folder in the config', async () => {
+  const { owned, idOf, owner, configured } = await ownerOnly(true, ['a', 'b', 'c'])
+  expect((await owned.execute({ type: 'host.repositories.add', path: 'd' }, () => true)).ok).toBe(
+    false,
+  )
+  await mkdir(join(home, 'd'))
+  await mkdir(join(home, 'e'))
+  for (const path of ['d', 'e'])
+    expect((await owned.execute({ type: 'host.repositories.add', path }, () => true)).ok).toBe(true)
+  expect(await configured()).toEqual([join(home, 'd'), join(home, 'e')])
+  const repositoryIds = ['e', 'a', 'd', 'b', 'c'].map(idOf)
+  expect(
+    await owned.execute({ type: 'host.repositories.order', repositoryIds }, () => true),
+  ).toEqual({ ok: true })
+  expect(owner()?.map(([name]) => name)).toEqual(['e', 'a', 'd', 'b', 'c'])
+  expect(await configured()).toEqual([join(home, 'e'), join(home, 'd')])
+  expect(store.listRepositories().map((r) => r.name)).toEqual(['e', 'a', 'd', 'b', 'c'])
+})
+
+it('publishes the requested order when a folder the config lists is offline', async () => {
+  const { owned, idOf, configured } = await ownerOnly(true, ['a', 'b'])
+  for (const path of ['d', 'e', 'f']) {
+    await mkdir(join(home, path))
+    expect((await owned.execute({ type: 'host.repositories.add', path }, () => true)).ok).toBe(true)
+  }
+  await rm(join(home, 'e'), { recursive: true })
+  store.syncRepositories(['a', 'b', 'd', 'f'].map((n) => join(home, n)))
+  const repositoryIds = ['d', 'f', 'a', 'b'].map(idOf)
+  expect(
+    await owned.execute({ type: 'host.repositories.order', repositoryIds }, () => true),
+  ).toEqual({ ok: true })
+  expect(store.listRepositories().map((r) => r.name)).toEqual(['d', 'f', 'a', 'b'])
+  expect(await configured()).toEqual(['d', 'f', 'e'].map((n) => join(home, n)))
+})
+
+it('refuses to add a folder the owner folders file lists while it is offline', async () => {
+  const { owned } = await ownerOnly(true, ['original', 'Projects'])
+  const projects = join(home, 'Projects')
+  await rm(projects, { recursive: true })
+  store.syncRepositories([join(home, 'original')])
+  await mkdir(projects)
+  expect(
+    await owned.execute({ type: 'host.repositories.add', path: 'Projects' }, () => true),
+  ).toEqual({ ok: false, code: 'conflict' })
 })
