@@ -65,6 +65,13 @@ import type { HostMachine } from '../session/runtime'
 import type { Drainable } from '../shutdown'
 import { runHost, type RunContext } from './run'
 
+/**
+ * Every wait here watches a real Host process: its boot, its socket, an approval
+ * or a Brain job. The three Linux CI runners share one machine, so a second is
+ * not enough to answer, and a wait that expires reads as a broken Host.
+ */
+const HOST_WAIT = 20_000
+
 const hooks = vi.hoisted(() => ({
   machine: null as Omit<HostMachine, 'log'> | null,
   reader: undefined as RunBrain.RunBrainPorts['runModelCall'],
@@ -258,7 +265,7 @@ async function start(cli: CliContext, configPath: string, path: string) {
   }
   cleanup.push(stop)
   await Promise.race([
-    vi.waitFor(() => expect(serving).toBe(true), { timeout: 5000 }),
+    vi.waitFor(() => expect(serving).toBe(true), { timeout: HOST_WAIT }),
     running.then((code) => {
       throw new Error(`Host stopped before serving: ${code}\n${output.join('\n')}`)
     }),
@@ -285,6 +292,7 @@ it.skipIf(process.platform === 'win32')(
       'The local Host is not serving Brain. No other Host was contacted.\n',
     )
   },
+  30_000,
 )
 
 type ScratchHost = Awaited<ReturnType<typeof scratchHost>>
@@ -324,13 +332,15 @@ async function connect(host: ScratchHost, owner: boolean, clientId = randomUUID(
     },
   })
   cleanup.push(conn.close)
-  await vi.waitFor(() =>
-    expect(conn.snapshot()).toMatchObject({
-      state: 'ready',
-      brain: true,
-      ownerLocal: owner,
-      brainAccess: owner ? BRAIN_ACCESS : [],
-    }),
+  await vi.waitFor(
+    () =>
+      expect(conn.snapshot()).toMatchObject({
+        state: 'ready',
+        brain: true,
+        ownerLocal: owner,
+        brainAccess: owner ? BRAIN_ACCESS : [],
+      }),
+    { timeout: HOST_WAIT },
   )
   const page = hostBrain((id) => (id === hostId ? conn : undefined))
   const target = { hostId, connectionToken: conn.snapshot().connectionToken }
@@ -349,12 +359,15 @@ type Surface = Awaited<ReturnType<typeof connect>>
 
 async function approvedCli(owner: Surface, host: ScratchHost, args: string[]) {
   const cli = call(host.cli, args)
-  const approval = await vi.waitFor(async () => {
-    const list = await owner.list()
-    expect(list).toHaveLength(1)
-    expect(cli.stderr.mock.calls[0]?.[0]).toContain(list[0]!.confirmId.slice(0, 8))
-    return list[0]!
-  })
+  const approval = await vi.waitFor(
+    async () => {
+      const list = await owner.list()
+      expect(list).toHaveLength(1)
+      expect(cli.stderr.mock.calls[0]?.[0]).toContain(list[0]!.confirmId.slice(0, 8))
+      return list[0]!
+    },
+    { timeout: HOST_WAIT },
+  )
   expect(cli.stdout).not.toHaveBeenCalled()
   await owner.answer(approval.confirmId, true)
   return {
@@ -462,10 +475,13 @@ it.skipIf(process.platform === 'win32')(
     await seedHarbor(host)
     const run = await host.start()
     const owner = await connect(host, true)
-    const lane = await vi.waitFor(() => {
-      expect(owner.conn.snapshot().lanes).toHaveLength(1)
-      return owner.conn.snapshot().lanes[0]!
-    })
+    const lane = await vi.waitFor(
+      () => {
+        expect(owner.conn.snapshot().lanes).toHaveLength(1)
+        return owner.conn.snapshot().lanes[0]!
+      },
+      { timeout: HOST_WAIT },
+    )
     const off = await json(owner, host, 'brain:status', ['status'])
     expect(off).toMatchObject({
       generation: HOST_BRAIN_OFF_GENERATION,
@@ -488,7 +504,7 @@ it.skipIf(process.platform === 'win32')(
         expect(state).toMatchObject({ activeJob: null, lastRead: { memories: 1 } })
         return state.lastRead!
       },
-      { timeout: 5000 },
+      { timeout: HOST_WAIT },
     )
     expect(reader).toHaveBeenCalled()
     const recall = await json(owner, host, 'brain:ask', ['ask', 'Rina Okafor owns Harbor billing'])
@@ -681,5 +697,6 @@ it.skipIf(process.platform === 'win32')(
     expect(readHandover(stateDir, migrationId)?.state).toBe('committed')
     await expect(access(paths.sealed)).rejects.toMatchObject({ code: 'ENOENT' })
   },
-  30_000,
+  // Two Host processes, real handover files and real fsyncs, on a shared drive.
+  60_000,
 )

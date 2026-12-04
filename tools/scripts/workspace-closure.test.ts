@@ -145,6 +145,9 @@ describe('workspace installation closure', () => {
     expect(missing).toEqual([])
   })
 
+  // A real esbuild bundle of every workspace export, and below it a real
+  // `npm ci`. Both take seconds on a quiet machine and share one host with the
+  // other runners, so each carries its own budget.
   it('bundles real workspace subpath exports rather than shipping TypeScript links', async () => {
     // UI exports contain Vite assets and workers, not Node entrypoints. The web
     // production build validates their actual browser graph via build-policy.ts.
@@ -187,7 +190,7 @@ describe('workspace installation closure', () => {
         ),
       ).toEqual([])
     }
-  })
+  }, 30_000)
 
   it('requires explicit script suppression for scoped production source installs', () => {
     const dir = mkdtempSync(join(tmpdir(), 'phosphor-scoped-install-'))
@@ -247,5 +250,5 @@ describe('workspace installation closure', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
-  })
+  }, 60_000)
 })

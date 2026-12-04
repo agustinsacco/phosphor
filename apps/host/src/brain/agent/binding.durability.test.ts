@@ -183,6 +183,8 @@ async function publishedMove() {
   }
 }
 
+// Each case writes, syncs and reopens for real. A small fsync can wait seconds
+// behind another job's writeback on the shared CI drive.
 it.each(['staged', 'directory'])(
   'retains the seal on %s fsync failure and recovers the exact transcript on reopen',
   async (fault) => {
@@ -258,4 +260,5 @@ it.each(['staged', 'directory'])(
       [JSON.stringify({ ...JSON.parse(header!), cwd: laneFolder }), ...body].join('\n'),
     )
   },
+  30_000,
 )

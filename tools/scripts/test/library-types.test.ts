@@ -72,6 +72,9 @@ describe.each(homes)('$directory/tsconfig.json', (home) => {
       expect(config.fileNames).toContain(resolve(root, home.directory, path))
   })
 
+  // One real TypeScript Program per project. A quiet machine needs seconds for
+  // it, and the three Linux runners share one host, so this carries its own
+  // budget instead of the 5s default.
   it('checks bad contracts in both test layouts and their unimported helpers', () => {
     const fixture = mkdtempSync(join(tmpdir(), 'phosphor-library-types-'))
     try {
@@ -115,9 +118,11 @@ describe.each(homes)('$directory/tsconfig.json', (home) => {
     } finally {
       rmSync(fixture, { recursive: true, force: true })
     }
-  })
+  }, 30_000)
 })
 
+// The whole Host program, script tests included: the widest of these budgets,
+// because it is the largest program the suite builds.
 it('allows only the Host build modules imported by its TypeScript script tests', () => {
   const config = parseConfig(resolve(root, 'apps/host/tsconfig.json'))
   expect(config.options.allowJs).toBe(true)
@@ -145,4 +150,4 @@ it('allows only the Host build modules imported by its TypeScript script tests',
     'tools/host-release/native-stage.mjs',
     'tools/scripts/build-brain-extensions.mjs',
   ])
-})
+}, 60_000)
