@@ -1,6 +1,14 @@
 import { lstat, mkdir, realpath } from 'node:fs/promises'
 import { dirname, join, relative } from 'node:path'
-import { FolderConflict, readOwnerFolders } from '../config/folders-file'
+import {
+  FolderConflict,
+  activeFolderPaths,
+  moveInSlots,
+  ownerFolderOrder,
+  readOwnerFolders,
+  reorderOwnerFolders,
+} from '../config/folders-file'
+import { HOST_LIMITS } from '@phosphor/shared/host-protocol'
 import { isHomePath, type RepositoryOp } from '@phosphor/shared/host-protocol-repositories'
 import type { RejectCode, RepositorySummary } from '@phosphor/shared/host-protocol'
 import { FileFailure } from './files'
@@ -40,12 +48,12 @@ async function executeRepository(
     if (op.type === 'host.repositories.add') {
       const folder = await homeDirectory(options.home, op.path)
       const info = await lstat(folder.full)
-      // Active folders include the owner folders file's, which the config does not list.
-      const active = options.store.listRepositories()
-      const existing = await Promise.all(paths.map((p) => realpath(p).catch(() => p)))
-      if (existing.includes(folder.full) || active.some((r) => r.path === folder.full))
-        return { ok: false, code: 'conflict' }
-      if (Math.max(paths.length, active.length) >= 64)
+      // Count what the Host publishes: the owner folders file's folders too, offline ones included.
+      const owner = readOwnerFolders(dirname(options.configPath), options.uid)
+      const listed = activeFolderPaths(owner, paths, !!options.local)
+      const existing = await Promise.all(listed.map((p) => realpath(p).catch(() => p)))
+      if (existing.includes(folder.full)) return { ok: false, code: 'conflict' }
+      if (Math.max(paths.length, listed.length) >= HOST_LIMITS.repositoriesPerHost)
         return { ok: false, code: 'too-many-requests' }
       paths.push(folder.full)
       const summaries = await publishRepositoryConfig(options, paths, allowed, {
@@ -110,13 +118,15 @@ async function reorder(
   const canonical = await Promise.all(paths.map((p) => realpath(p).catch(() => p)))
   const wanted = op.repositoryIds.map((id) => byId.get(id)!)
   const owner = options.local ? readOwnerFolders(dirname(options.configPath), options.uid) : null
-  const configured = owner ? wanted.filter((path) => canonical.includes(path)) : wanted
-  const slots = canonical.flatMap((path, i) => (configured.includes(path) ? [i] : []))
+  // On a local service the config's entries follow the new owner order, inactive ones too, so
+  // publishing (which places config entries into their owner slots) keeps that order.
+  const configured = owner
+    ? ownerFolderOrder(reorderOwnerFolders(owner, wanted)).real.filter((p) => canonical.includes(p))
+    : wanted
   // Every configured repository came from one config entry; anything else means the config moved.
-  if (slots.length !== configured.length) return { ok: false, code: 'conflict' }
   // Entries move as written: a symlinked spelling in the config stays as the user wrote it.
-  const next = [...paths]
-  slots.forEach((slot, i) => (next[slot] = paths[canonical.indexOf(configured[i]!)]!))
+  const next = moveInSlots(paths, canonical, configured)
+  if (!next) return { ok: false, code: 'conflict' }
   if (!allowed()) return { ok: false, code: 'forbidden' }
   await publishRepositoryConfig(options, next, allowed, owner ? { order: wanted } : {})
   return { ok: true }

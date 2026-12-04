@@ -70,16 +70,35 @@ export class FolderConflict extends Error {
 }
 
 /**
+ * `items` with the ones whose key is in `wanted` put in that order, in the slots they hold now.
+ * Other items keep their slots. Null unless each wanted key names exactly one item.
+ */
+export function moveInSlots<T>(
+  items: readonly T[],
+  keys: readonly string[],
+  wanted: readonly string[],
+): T[] | null {
+  const slots = keys.flatMap((key, i) => (wanted.includes(key) ? [i] : []))
+  if (slots.length !== wanted.length) return null
+  const next = [...items]
+  slots.forEach((slot, i) => (next[slot] = items[keys.indexOf(wanted[i]!)]!))
+  return next
+}
+
+/** The file's items in order, with their real paths. */
+export function ownerFolderOrder(file: OwnerFolders) {
+  const items = [...file.items].sort((a, b) => a.order - b.order)
+  return { items, real: items.map((i) => realOrLexical(i.path)) }
+}
+
+/**
  * The file with `wanted` (real paths) in that order, in the slots they hold now. Other items keep
  * their slots. Throws `FolderConflict` unless the file lists each wanted folder exactly once.
  */
 export function reorderOwnerFolders(file: OwnerFolders, wanted: readonly string[]): OwnerFolders {
-  const items = [...file.items].sort((a, b) => a.order - b.order)
-  const real = items.map((i) => realOrLexical(i.path))
-  const slots = real.flatMap((path, i) => (wanted.includes(path) ? [i] : []))
-  if (slots.length !== wanted.length) throw new FolderConflict()
-  const next = [...items]
-  slots.forEach((slot, i) => (next[slot] = items[real.indexOf(wanted[i]!)]!))
+  const { items, real } = ownerFolderOrder(file)
+  const next = moveInSlots(items, real, wanted)
+  if (!next) throw new FolderConflict()
   return { ...file, items: next.map((item, order) => ({ ...item, order })) }
 }
 

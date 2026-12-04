@@ -89,7 +89,8 @@ async function publishUnlocked(
     } finally {
       await handle.close()
     }
-    if (!allowed() || (await realpath(dirname(target))) !== parent)
+    // Ask again after the last await: a call cancelled while it waited must not commit.
+    if ((await realpath(dirname(target))) !== parent || !allowed())
       throw new FileFailure('forbidden')
     // No asynchronous seam between identity validation, commit and publication.
     if (identity) validateRepositoryIdentity(identity)
