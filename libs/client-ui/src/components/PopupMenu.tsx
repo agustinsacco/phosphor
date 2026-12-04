@@ -116,26 +116,19 @@ function useTriggerHintHidden(triggerRef: React.RefObject<HTMLElement | null> | 
   }, [triggerRef])
 }
 
-export function MenuRow({
-  type,
-  active,
-  disabled,
-  onClick,
-  onHover,
-  title,
-  trailing,
-  testId,
-  id,
-  role,
-  ariaSelected,
-  children,
-}: {
+/** One row in a popup menu. */
+export interface MenuRowProps {
   type?: 'button'
   active: boolean
   /** `option` inside a `PopupMenu role="listbox"`; the id is what its `aria-activedescendant` names. */
   id?: string
   role?: 'option'
   ariaSelected?: boolean
+  /**
+   * What a screen reader hears in place of the row's markup, for a row whose
+   * markup is icons and abbreviations. The disclosure rows need it.
+   */
+  ariaLabel?: string
   /**
    * Renders the row inert: no click, no hover highlight, dimmed. Callers must
    * also skip disabled rows in their own ↑/↓ handling — this only stops the
@@ -157,7 +150,23 @@ export function MenuRow({
   /** `data-testid` on the row button, so a suite can select rows and not their controls. */
   testId?: string
   children: React.ReactNode
-}): React.JSX.Element {
+}
+
+export function MenuRow({
+  type,
+  active,
+  disabled,
+  onClick,
+  onHover,
+  title,
+  trailing,
+  testId,
+  id,
+  role,
+  ariaSelected,
+  ariaLabel,
+  children,
+}: MenuRowProps): React.JSX.Element {
   const ref = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (active) ref.current?.scrollIntoView({ block: 'nearest' })
@@ -169,6 +178,7 @@ export function MenuRow({
       type={type}
       id={id}
       role={role}
+      aria-label={ariaLabel}
       aria-selected={ariaSelected}
       onMouseMove={disabled ? undefined : onHover}
       onClick={disabled ? undefined : onClick}
@@ -190,8 +200,9 @@ export function MenuRow({
   if (!trailing) return row
   return (
     // `group/row` lets a trailing control fade in on row hover — it is a
-    // sibling of the row, so it cannot use the row's own :hover.
-    <div className="group/row relative">
+    // sibling of the row, so it cannot use the row's own :hover. `presentation`
+    // keeps the wrapper out of the way of the `listbox` that owns this row.
+    <div role="presentation" className="group/row relative">
       {row}
       <span className="absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center">
         {trailing}

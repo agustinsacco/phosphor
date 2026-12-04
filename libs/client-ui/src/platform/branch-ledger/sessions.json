@@ -8,7 +8,7 @@
     "same-machine": 0
   },
   "features/sessions/MachineSwitcher.tsx": {
-    "protocol": 2,
+    "protocol": 1,
     "same-machine": 0
   },
   "features/sessions/RemoteLaneList.tsx": {
@@ -73,6 +73,10 @@
   },
   "stores/sessions.ts": {
     "protocol": 9,
+    "same-machine": 0
+  },
+  "features/sessions/runningLanes.ts": {
+    "protocol": 1,
     "same-machine": 0
   }
 }
